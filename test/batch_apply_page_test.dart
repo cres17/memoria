@@ -55,6 +55,8 @@ void main() {
             builder: (_) => BatchApplyPage(
               service: service,
               pickPhotos: () async => ['/tmp/a.jpg', '/tmp/b.jpg'],
+              // 실제 저장소는 파일을 읽으므로 가짜 시계 안에서 끝나지 않는다.
+              loadCustomPresets: () async => const [],
             ),
           )),
           child: const Text('열기'),

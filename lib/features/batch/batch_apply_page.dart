@@ -17,8 +17,14 @@ import 'package:memoria/features/editor/editor_look_clipboard.dart';
 class BatchApplyPage extends StatefulWidget {
   final BatchApplyService? service;
   final Future<List<String>> Function()? pickPhotos;
+  final Future<List<FilterPreset>> Function()? loadCustomPresets;
 
-  const BatchApplyPage({super.key, this.service, this.pickPhotos});
+  const BatchApplyPage({
+    super.key,
+    this.service,
+    this.pickPhotos,
+    this.loadCustomPresets,
+  });
 
   @override
   State<BatchApplyPage> createState() => _BatchApplyPageState();
@@ -57,7 +63,8 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
   Future<void> _loadSources() async {
     try {
       final saved = await CustomAdjustmentRepository().getAll();
-      final custom = await FilterRepositoryImpl().getCustomPresets();
+      final custom = await (widget.loadCustomPresets ??
+          FilterRepositoryImpl().getCustomPresets)();
       if (!mounted) return;
       setState(() {
         _saved = saved;
