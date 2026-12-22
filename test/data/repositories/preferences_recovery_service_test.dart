@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:memoria/data/repositories/preferences_recovery_service.dart';
+import 'package:memoria/domain/models/adjust_params.dart';
+import 'package:memoria/domain/models/custom_adjustment.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -77,4 +79,57 @@ void main() {
     expect(prefs.getString('custom_adjustments_v1_corrupt_backup'), isNull);
     expect(prefs.getString('custom_adjustments_v1_recovery_archive'), isNull);
   });
+
+  test('recovery keeps items created after the corruption', () async {
+    SharedPreferences.setMockInitialValues({
+      'filter_favorites_v1': '["new"]',
+      'filter_favorites_v1_corrupt_backup': '["old", 42]',
+      'custom_adjustments_v1': jsonEncode([
+        _adjustment('shared', 'edited later'),
+        _adjustment('new', 'made later'),
+      ]),
+      'custom_adjustments_v1_corrupt_backup': jsonEncode([
+        _adjustment('old', 'made earlier'),
+        _adjustment('shared', 'original'),
+        {'broken': true},
+      ]),
+    });
+    final service = PreferencesRecoveryService();
+
+    await service.tryRecover(PreferenceRecoveryItem.favorites);
+    final attempt =
+        await service.tryRecover(PreferenceRecoveryItem.customAdjustments);
+
+    expect(attempt.recoveredItemCount, 2);
+    final prefs = await SharedPreferences.getInstance();
+    expect(jsonDecode(prefs.getString('filter_favorites_v1')!), ['new', 'old']);
+    final names = {
+      for (final item
+          in jsonDecode(prefs.getString('custom_adjustments_v1')!) as List)
+        (item as Map)['id']: item['name'],
+    };
+    expect(names, {
+      'old': 'made earlier',
+      'shared': 'edited later',
+      'new': 'made later',
+    });
+  });
+
+  test('recovery still works when the live collection is unreadable', () async {
+    SharedPreferences.setMockInitialValues({
+      'filter_favorites_v1': '{broken',
+      'filter_favorites_v1_corrupt_backup': '["old"]',
+    });
+    await PreferencesRecoveryService()
+        .tryRecover(PreferenceRecoveryItem.favorites);
+    final prefs = await SharedPreferences.getInstance();
+    expect(jsonDecode(prefs.getString('filter_favorites_v1')!), ['old']);
+  });
 }
+
+Map<String, dynamic> _adjustment(String id, String name) => CustomAdjustment(
+      id: id,
+      name: name,
+      params: AdjustParams.zero,
+      createdAt: DateTime.utc(2026, 12, 1),
+    ).toJson();

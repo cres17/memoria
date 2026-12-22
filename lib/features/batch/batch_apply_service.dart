@@ -20,6 +20,15 @@ class BatchItemResult {
   const BatchItemResult(this.path, this.status, [this.message]);
 }
 
+/// 룩에 쓴 필터를 찾거나 읽을 수 없다. 필터 없이 저장하면 고른 것과 다른 결과가
+/// '저장됨'으로 남으므로 시작하지 않는다.
+class BatchFilterUnavailableException implements Exception {
+  const BatchFilterUnavailableException();
+
+  @override
+  String toString() => 'BatchFilterUnavailableException';
+}
+
 /// 같은 보정 룩을 여러 장에 적용해 순서대로 내보낸다.
 ///
 /// 인물 보정은 사진마다 사람 영역을 새로 찾아야 해서 일괄 적용에서는 제외한다.
@@ -72,7 +81,13 @@ class BatchApplyService {
     void Function(int index, double progress)? onProgress,
   }) async {
     _cancelled = false;
+    if (look.presetId != null && preset?.id != look.presetId) {
+      throw const BatchFilterUnavailableException();
+    }
     final lut = preset == null ? null : await _loadLut(preset.lutPath);
+    if (preset != null && preset.lutPath.isNotEmpty && lut == null) {
+      throw const BatchFilterUnavailableException();
+    }
     final recipe = buildRecipe(look, preset, lut);
     final results = <BatchItemResult>[];
 

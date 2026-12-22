@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -33,6 +34,8 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
   String _sourceKey = 'copied';
   bool _running = false;
   bool _finished = false;
+  bool _sourcesLoaded = false;
+  String? _startError;
   double _itemProgress = 0;
   int _currentIndex = -1;
 
@@ -42,6 +45,13 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
     _copied = EditorLookClipboard.value;
     if (_copied == null) _sourceKey = '';
     _loadSources();
+  }
+
+  @override
+  void dispose() {
+    // 화면을 벗어난 뒤 사용자가 모르는 사이에 갤러리에 계속 저장하지 않는다.
+    if (_running) unawaited(_service.cancel());
+    super.dispose();
   }
 
   Future<void> _loadSources() async {
@@ -62,7 +72,16 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
         error.runtimeType,
         stackTrace,
       );
+      if (mounted) setState(() => _presets = BuiltinPresets.all);
+    } finally {
+      if (mounted) setState(() => _sourcesLoaded = true);
     }
+  }
+
+  /// 룩에 쓴 필터가 삭제됐거나 읽히지 않는다.
+  bool _isFilterMissing(EditorLook? look) {
+    if (!_sourcesLoaded || look == null || look.presetId == null) return false;
+    return _presetOf(look) == null;
   }
 
   EditorLook? _selectedLook() {
@@ -111,6 +130,7 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
     setState(() {
       _running = true;
       _finished = false;
+      _startError = null;
       _currentIndex = 0;
       _itemProgress = 0;
       _results = [
@@ -118,38 +138,87 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
           BatchItemResult(path, BatchItemStatus.pending)
       ];
     });
-    final results = await _service.run(
-      paths: _paths,
-      look: look,
-      preset: _presetOf(look),
-      onItem: (index, result) {
-        if (!mounted) return;
-        setState(() {
-          _currentIndex = index;
-          _itemProgress = 0;
-          _results[index] = result;
-        });
-      },
-      onProgress: (index, value) {
-        if (!mounted) return;
-        setState(() => _itemProgress = value);
-      },
-    );
+    List<BatchItemResult>? results;
+    String? startError;
+    try {
+      results = await _service.run(
+        paths: _paths,
+        look: look,
+        preset: _presetOf(look),
+        onItem: (index, result) {
+          if (!mounted) return;
+          setState(() {
+            _currentIndex = index;
+            _itemProgress = 0;
+            _results[index] = result;
+          });
+        },
+        onProgress: (index, value) {
+          if (!mounted) return;
+          setState(() => _itemProgress = value);
+        },
+      );
+    } on BatchFilterUnavailableException {
+      startError = _missingFilterMessage;
+    } catch (error, stackTrace) {
+      ErrorLogger.log('Batch apply stopped', error.runtimeType, stackTrace);
+      startError = '적용하지 못했어요. 잠시 후 다시 시도해 주세요.';
+    }
     if (!mounted) return;
     setState(() {
       _running = false;
-      _finished = true;
-      _results = results;
+      _finished = results != null;
+      _startError = startError;
+      if (results != null) _results = results;
     });
+  }
+
+  static const _missingFilterMessage = '이 보정에 쓴 필터를 찾을 수 없어요. 다른 보정을 골라 주세요.';
+
+  Future<void> _confirmLeave() async {
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('적용을 중단할까요?'),
+        content: const Text('이미 저장한 사진은 갤러리에 남고, 남은 사진에는 적용하지 않아요.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('계속 적용'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('중단하고 나가기'),
+          ),
+        ],
+      ),
+    );
+    if (leave != true || !mounted) return;
+    await _service.cancel();
+    if (mounted) Navigator.of(context).pop();
   }
 
   int _count(BatchItemStatus status) =>
       _results.where((r) => r.status == status).length;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+        canPop: !_running,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _confirmLeave();
+        },
+        child: _buildPage(context),
+      );
+
+  Widget _buildPage(BuildContext context) {
     final look = _selectedLook();
-    final canStart = look != null && _paths.isNotEmpty && !_running;
+    final filterMissing = _isFilterMissing(look);
+    // 필터를 쓰는 룩은 필터 목록을 읽은 뒤에 시작할 수 있다.
+    final filterReady =
+        look?.presetId == null || (_sourcesLoaded && !filterMissing);
+    final canStart =
+        look != null && filterReady && _paths.isNotEmpty && !_running;
+    final notice = filterMissing ? _missingFilterMessage : _startError;
     final completed = _count(BatchItemStatus.done) +
         _count(BatchItemStatus.failed) +
         _count(BatchItemStatus.cancelled);
@@ -175,7 +244,10 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
             groupValue: _sourceKey,
             onChanged: (value) {
               if (_running || value == null) return;
-              setState(() => _sourceKey = value);
+              setState(() {
+                _sourceKey = value;
+                _startError = null;
+              });
             },
             child: Column(
               children: [
@@ -229,6 +301,17 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
             ),
             const SizedBox(height: 12),
           ],
+          if (notice != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                notice,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Theme.of(context).colorScheme.error,
+                ),
+              ),
+            ),
           if (_running)
             OutlinedButton(
               onPressed: _service.cancel,

@@ -102,4 +102,42 @@ void main() {
       isTrue,
     );
   });
+
+  test('an unreadable preset stays indexed while a deleted one is dropped',
+      () async {
+    final repo = FilterRepositoryImpl();
+    final createdAt = DateTime.utc(2026, 12, 1);
+    FilterPreset preset(String id) => FilterPreset(
+          id: id,
+          name: id,
+          type: FilterPresetType.custom,
+          lutPath: '',
+          params: AdjustParams.zero,
+          defaultIntensity: 1,
+          thumbnailPath: '',
+          createdAt: createdAt,
+          updatedAt: createdAt,
+        );
+    for (final id in ['good', 'unreadable', 'deleted']) {
+      await repo.savePreset(preset(id));
+    }
+    final filters = '${tempDir.path}/filters';
+    final meta = File('$filters/unreadable/meta.json');
+    final original = await meta.readAsString();
+    await meta.writeAsString('{broken');
+    await Directory('$filters/deleted').delete(recursive: true);
+
+    expect((await repo.getCustomPresets()).map((p) => p.id), ['good']);
+    expect(
+      jsonDecode(await File('$filters/filters_index.json').readAsString()),
+      ['good', 'unreadable'],
+    );
+
+    // Once the file can be read again the filter comes back by itself.
+    await meta.writeAsString(original);
+    expect(
+      (await repo.getCustomPresets()).map((p) => p.id),
+      ['good', 'unreadable'],
+    );
+  });
 }

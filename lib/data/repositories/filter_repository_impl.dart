@@ -74,18 +74,27 @@ class FilterRepositoryImpl implements FilterRepository {
   Future<List<FilterPreset>> getCustomPresets() async {
     final ids = await _readIndex();
     final results = <FilterPreset>[];
-    final validIds = <String>[];
+    final storedIds = <String>[];
     for (final id in ids) {
       final preset = await getPresetById(id);
       if (preset != null) {
         results.add(preset);
-        validIds.add(id);
+        storedIds.add(id);
+      } else if (await _hasMetadata(id)) {
+        // The files are still on disk but could not be read this time. Dropping
+        // the id here would hide the filter for good after one failed read.
+        storedIds.add(id);
       }
     }
-    if (validIds.length != ids.length) {
-      await _writeIndex(validIds);
+    if (storedIds.length != ids.length) {
+      await _writeIndex(storedIds);
     }
     return results;
+  }
+
+  Future<bool> _hasMetadata(String id) async {
+    final dir = await _filtersDir;
+    return File('${dir.path}/$id/meta.json').exists();
   }
 
   @override
