@@ -11,6 +11,7 @@ import 'package:memoria/features/create_filter/create_filter_page.dart';
 import 'package:memoria/features/create_filter/create_filter_reference_analyzer.dart';
 import 'package:memoria/features/create_filter/create_filter_services.dart';
 import 'package:memoria/engine/reference_coverage_router.dart';
+import 'package:memoria/engine/reference_tone_summary.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -168,23 +169,65 @@ void main() {
       1,
       const CreateFilterReferenceAnalysis(
         palette: [Colors.blue],
-        tags: ['Cool'],
+        tags: [ToneTag.cool],
       ),
     );
     await tester.pump();
-    expect(find.text('Cool'), findsOneWidget);
+    expect(find.text('차갑게'), findsOneWidget);
 
     analyzer.complete(
       0,
       const CreateFilterReferenceAnalysis(
         palette: [Colors.orange],
-        tags: ['Warm'],
+        tags: [ToneTag.warm],
       ),
     );
     await tester.pump();
 
-    expect(find.text('Cool'), findsOneWidget);
-    expect(find.text('Warm'), findsNothing);
+    expect(find.text('차갑게'), findsOneWidget);
+    expect(find.text('따뜻하게'), findsNothing);
+  });
+
+  testWidgets('직접 지은 이름은 두고 제안한 이름만 톤을 따라 바뀐다', (tester) async {
+    final analyzer = _ControlledReferenceAnalyzer();
+    await pumpPage(
+      tester,
+      generator: _PendingGenerator(),
+      repository: _MemoryRepository(),
+      previewRenderer: const _NullPreviewRenderer(),
+      referenceAnalyzer: analyzer,
+      recentPaths: [sourceImage.path, secondSourceImage.path],
+    );
+    String name() =>
+        tester.widget<TextField>(find.byType(TextField)).controller!.text;
+    CreateFilterReferenceAnalysis tone(ToneTag tag) =>
+        CreateFilterReferenceAnalysis(
+          palette: const [Colors.blue],
+          tags: [tag],
+          outlierPaths: [secondSourceImage.path],
+        );
+
+    analyzer.complete(0, tone(ToneTag.cool));
+    await tester.pump();
+    expect(name(), '화이트박스 필터');
+    expect(find.text('사진 1장은 톤이 달라 적게 반영해요.'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '');
+    final second = find.byKey(const ValueKey('recent-photo-1'));
+    await tester.ensureVisible(second);
+    await tester.tap(second);
+    await tester.pump();
+    analyzer.complete(1, tone(ToneTag.warm));
+    await tester.pump();
+    expect(name(), '웜 필름');
+
+    await tester.ensureVisible(second);
+    await tester.pump();
+    await tester.tap(second);
+    await tester.pump();
+    analyzer.complete(2, tone(ToneTag.mono));
+    await tester.pump();
+    expect(name(), '모노 필름');
   });
 }
 

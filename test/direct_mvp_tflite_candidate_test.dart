@@ -66,8 +66,8 @@ void main() {
       final firstBytes = await File(first['lutPath'] as String).readAsBytes();
       final secondBytes = await File(second['lutPath'] as String).readAsBytes();
 
-      expect(first['generatorType'], 'neural');
-      expect(recipe['generatorType'], 'neural');
+      expect(first['generatorType'], 'reference_tone_with_neural');
+      expect(recipe['generatorType'], 'reference_tone_with_neural');
       expect(recipe['modelId'], kColorTransferModelId);
       expect(recipe['modelVersion'], kColorTransferModelVersion);
       expect(secondBytes, orderedEquals(firstBytes));

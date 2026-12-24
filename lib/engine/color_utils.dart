@@ -152,3 +152,37 @@ RgbColor oklabToRgb(OklabColor oklab) {
     _delinearize(bl.clamp(0.0, 1.0)),
   ).clamp01();
 }
+
+/// 화면이 못 내는 색이면 채널을 자르지 않고, 색상을 지킨 채 중간 회색 쪽으로 당긴다.
+///
+/// 채널을 자르면 진한 색끼리 뭉쳐 결이 사라지고, 채도만 줄이면 밝은 노랑이 갑자기 흰색이 된다.
+RgbColor oklabToRgbInGamut(OklabColor color) {
+  OklabColor toward(double scale) => OklabColor(
+        0.5 + (color.l - 0.5) * scale,
+        color.a * scale,
+        color.b * scale,
+      );
+  bool fits(double scale) {
+    final c = toward(scale);
+    final l = c.l + 0.3963377774 * c.a + 0.2158037573 * c.b;
+    final m = c.l - 0.1055613458 * c.a - 0.0638541728 * c.b;
+    final s = c.l - 0.0894841775 * c.a - 1.2914855480 * c.b;
+    final l3 = l * l * l, m3 = m * m * m, s3 = s * s * s;
+    bool inside(double value) => value >= 0.0005 && value <= 0.9995;
+    return inside(4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3) &&
+        inside(-1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3) &&
+        inside(-0.0041960863 * l3 - 0.7034186147 * m3 + 1.7076147010 * s3);
+  }
+
+  if (fits(1)) return oklabToRgb(color);
+  var low = 0.0, high = 1.0;
+  for (var i = 0; i < 12; i++) {
+    final middle = (low + high) / 2;
+    if (fits(middle)) {
+      low = middle;
+    } else {
+      high = middle;
+    }
+  }
+  return oklabToRgb(toward(low));
+}

@@ -13,6 +13,7 @@ import '../domain/models/adjust_params.dart';
 import '../domain/models/filter_recipe.dart';
 import 'color_utils.dart';
 import 'custom_lut_core.dart';
+import 'reference_tone.dart';
 
 // ── HSL helpers ───────────────────────────────────────────
 
@@ -1090,10 +1091,12 @@ img.Image _applyGrainImage(
   return result;
 }
 
-const int _dim = customLutDim;
-
 typedef LutProgressCallback = void Function(String stage, double progress);
 
+/// 참조 사진 1~5장의 톤을 추정해 필터 하나로 저장한다.
+///
+/// 사진은 한 장씩 읽고 필요한 정보만 남긴 뒤 버린다. 신경망은 있으면 보조로 섞고, 없거나
+/// 실패해도 톤 추정만으로 필터를 만든다.
 Future<Map<String, dynamic>> generateLutFromStyle(
   List<String> styleImagePaths, {
   String? basePath,
@@ -1103,34 +1106,100 @@ Future<Map<String, dynamic>> generateLutFromStyle(
   if (styleImagePaths.isEmpty) {
     throw ArgumentError('styleImagePaths cannot be empty');
   }
-  if (styleImagePaths.length == 1 &&
-      (neuralModelPath != null || AiManager.instance.colorTransferReady)) {
+
+  final samples = <ReferenceToneSample>[];
+  final neuralInputs = <img.Image>[];
+  img.Image? thumbnail;
+  var skippedReferenceCount = 0;
+  for (var i = 0; i < styleImagePaths.length; i++) {
+    onProgress?.call(
+      i == 0 ? 'style_loading' : 'style_analyze',
+      0.10 + 0.35 * i / styleImagePaths.length,
+    );
     try {
-      return await _generateLutNeural(
-        styleImagePaths.first,
-        basePath: basePath,
-        neuralModelPath: neuralModelPath,
-        onProgress: onProgress,
-      );
-    } catch (error) {
-      // The algorithmic path is intentionally retained as a safe local fallback.
-      // Do not expose the original exception or image path in persisted metadata.
-      return _generateLutAlgorithmic(
-        styleImagePaths,
-        basePath: basePath,
-        onProgress: onProgress,
-        fallbackReason: 'neural_inference_failed',
-      );
+      final path = styleImagePaths[i];
+      final image = _decodeStyleImage(File(path).readAsBytesSync(), path);
+      samples.add(ReferenceToneSample.fromImage(image));
+      neuralInputs.add(LutPredictor.resizeForInput(image));
+      thumbnail ??= img.copyResizeCropSquare(image, size: 128);
+    } on Object {
+      // Invalid references are counted in diagnostics without persisting paths.
+      skippedReferenceCount++;
     }
   }
-  return _generateLutAlgorithmic(
-    styleImagePaths,
-    basePath: basePath,
-    onProgress: onProgress,
-    fallbackReason: styleImagePaths.length == 1
-        ? 'neural_model_unavailable'
-        : 'multi_reference_neural_unsupported',
+  if (samples.isEmpty) {
+    throw Exception('Failed to decode any style images');
+  }
+
+  final tone = ReferenceTone.estimate(samples);
+  final isMonochrome = tone.monochrome >= 0.5;
+
+  Float32List? neural;
+  String? neuralFailure;
+  if (tone.monochrome < 1) {
+    onProgress?.call('model_inference', 0.45);
+    try {
+      neural = await _predictNeuralLut(
+        neuralInputs,
+        tone.weights,
+        modelPath: neuralModelPath,
+      );
+      if (neural == null) neuralFailure = 'neural_model_unavailable';
+    } on Object {
+      // Do not expose the original exception or image path in persisted metadata.
+      neuralFailure = 'neural_inference_failed';
+    }
+  }
+
+  onProgress?.call('lut_build', 0.65);
+  final constrained = constrainCustomLut(
+    tone.buildLut(neural: neural),
+    monochrome: isMonochrome,
   );
+
+  final id = const Uuid().v4();
+  final base = basePath != null
+      ? Directory(basePath)
+      : await getApplicationDocumentsDirectory();
+  final dir = Directory('${base.path}/filters/$id')
+    ..createSync(recursive: true);
+  final lutPath = '${dir.path}/lut.bin';
+  File(lutPath).writeAsBytesSync(constrained.bytes);
+
+  onProgress?.call('thumbnail', 0.90);
+  final thumbPath = '${dir.path}/thumbnail.jpg';
+  File(thumbPath).writeAsBytesSync(img.encodeJpg(thumbnail!, quality: 80));
+
+  onProgress?.call('saving', 0.96);
+  final fallbackReason = constrained.fallbackReason ?? neuralFailure;
+  final recipe = FilterRecipe(
+    lutDimension: customLutDim,
+    engineVersion: 'on_device_lut_engine_v2',
+    generatorType:
+        neural == null ? 'reference_tone' : 'reference_tone_with_neural',
+    lutStrength: constrained.appliedStrength,
+    referenceCount: samples.length,
+    safetyMetrics: constrained.report.toJson(),
+    referenceFusion: tone.toJson(),
+    fallbackReason: fallbackReason,
+    modelId: neural == null ? null : kColorTransferModelId,
+    modelVersion: neural == null ? null : kColorTransferModelVersion,
+  );
+  return {
+    'presetId': id,
+    'lutPath': lutPath,
+    'thumbnailPath': thumbPath,
+    // 필름 입자는 참조 사진에서 믿을 만하게 잴 수 없어 넣지 않는다. 편집 화면에서 직접 올린다.
+    'defaultParams': AdjustParams.zero.toJson(),
+    'defaultIntensity': 1.0,
+    'generatorType': recipe.generatorType,
+    'lutStrength': recipe.lutStrength,
+    'safetyMetrics': recipe.safetyMetrics,
+    'fallbackReason': fallbackReason,
+    'skippedReferenceCount': skippedReferenceCount,
+    'referenceFusion': recipe.referenceFusion,
+    'filterRecipe': recipe.toJson(),
+  };
 }
 
 img.Image _decodeStyleImage(Uint8List bytes, String path) {
@@ -1141,162 +1210,29 @@ img.Image _decodeStyleImage(Uint8List bytes, String path) {
   return img.bakeOrientation(decoded);
 }
 
-Future<Map<String, dynamic>> _generateLutNeural(
-  String styleImagePath, {
-  String? basePath,
-  String? neuralModelPath,
-  LutProgressCallback? onProgress,
+/// 사진마다 예측한 LUT를 톤 추정과 같은 비율로 평균한다. 모델이 없으면 null.
+Future<Float32List?> _predictNeuralLut(
+  List<img.Image> inputs,
+  List<double> weights, {
+  String? modelPath,
 }) async {
-  onProgress?.call('style_loading', 0.10);
-  final id = const Uuid().v4();
-  final base = basePath != null
-      ? Directory(basePath)
-      : await getApplicationDocumentsDirectory();
-  final dir = Directory('${base.path}/filters/$id')
-    ..createSync(recursive: true);
-
-  onProgress?.call('model_inference', 0.25);
-  final predictor = neuralModelPath == null
+  if (modelPath == null && !AiManager.instance.colorTransferReady) return null;
+  final predictor = modelPath == null
       ? await LutPredictor.instance
-      : await LutPredictor.fromPath(neuralModelPath);
-  late final Float32List lut65;
+      : await LutPredictor.fromPath(modelPath);
   try {
-    lut65 = await predictor.predict(styleImagePath);
-  } finally {
-    if (neuralModelPath != null) predictor.dispose();
-  }
-
-  onProgress?.call('lut_encode', 0.70);
-  const total = _dim * _dim * _dim;
-  final lutData = Uint16List(total * 3);
-  for (int i = 0; i < total * 3; i++) {
-    lutData[i] = floatToHalf(lut65[i]);
-  }
-  final constrained = constrainCustomLut(lutData.buffer.asUint8List());
-
-  final lutPath = '${dir.path}/lut.bin';
-  File(lutPath).writeAsBytesSync(constrained.bytes);
-
-  onProgress?.call('thumbnail', 0.88);
-  final bytes = File(styleImagePath).readAsBytesSync();
-  final image = _decodeStyleImage(bytes, styleImagePath);
-  final thumb = img.copyResizeCropSquare(image, size: 128);
-  final thumbPath = '${dir.path}/thumbnail.jpg';
-  File(thumbPath).writeAsBytesSync(img.encodeJpg(thumb, quality: 80));
-
-  final grain = analyzeGrainParameters(image);
-
-  final defaultParams = AdjustParams.zero.copyWith(
-    grainStrength: grain.strength,
-    grainSize: grain.size,
-  );
-
-  onProgress?.call('saving', 0.96);
-  return {
-    'presetId': id,
-    'lutPath': lutPath,
-    'thumbnailPath': thumbPath,
-    'defaultParams': defaultParams.toJson(),
-    'generatorType': 'neural',
-    'lutStrength': constrained.appliedStrength,
-    'safetyMetrics': constrained.report.toJson(),
-    'fallbackReason': constrained.fallbackReason,
-    'filterRecipe': FilterRecipe(
-      lutDimension: customLutDim,
-      engineVersion: 'on_device_lut_engine_v1',
-      generatorType: 'neural',
-      lutStrength: constrained.appliedStrength,
-      referenceCount: 1,
-      safetyMetrics: constrained.report.toJson(),
-      fallbackReason: constrained.fallbackReason,
-      modelId: kColorTransferModelId,
-      modelVersion: kColorTransferModelVersion,
-    ).toJson(),
-  };
-}
-
-Future<Map<String, dynamic>> _generateLutAlgorithmic(
-  List<String> styleImagePaths, {
-  String? basePath,
-  LutProgressCallback? onProgress,
-  String? fallbackReason,
-}) async {
-  onProgress?.call('style_loading', 0.10);
-  final id = const Uuid().v4();
-  final base = basePath != null
-      ? Directory(basePath)
-      : await getApplicationDocumentsDirectory();
-  final dir = Directory('${base.path}/filters/$id')
-    ..createSync(recursive: true);
-
-  final images = <img.Image>[];
-  var skippedReferenceCount = 0;
-  for (final path in styleImagePaths) {
-    try {
-      final bytes = File(path).readAsBytesSync();
-      images.add(_decodeStyleImage(bytes, path));
-    } on Object {
-      // Invalid references are counted in diagnostics without persisting paths.
-      skippedReferenceCount++;
+    Float32List? mean;
+    for (var i = 0; i < inputs.length; i++) {
+      final lut = predictor.predictImage(inputs[i]);
+      mean ??= Float32List(lut.length);
+      for (var v = 0; v < lut.length; v++) {
+        mean[v] += lut[v] * weights[i];
+      }
     }
+    return mean;
+  } finally {
+    if (modelPath != null) predictor.dispose();
   }
-
-  if (images.isEmpty) {
-    throw Exception('Failed to decode any style images');
-  }
-
-  final build = buildCustomLutFromStyleImagesWithDiagnostics(
-    images,
-    onProgress: onProgress,
-  );
-  final constrained = constrainCustomLut(build.bytes);
-
-  onProgress?.call('thumbnail', 0.90);
-  final lutPath = '${dir.path}/lut.bin';
-  File(lutPath).writeAsBytesSync(constrained.bytes);
-
-  final thumb = img.copyResizeCropSquare(images.first, size: 128);
-  final thumbPath = '${dir.path}/thumbnail.jpg';
-  File(thumbPath).writeAsBytesSync(img.encodeJpg(thumb, quality: 80));
-
-  var grainStr = 0.0;
-  var grainSz = 0.0;
-  for (final img in images) {
-    final grain = analyzeGrainParameters(img);
-    grainStr += grain.strength;
-    grainSz += grain.size;
-  }
-  grainStr /= images.length;
-  grainSz /= images.length;
-
-  final defaultParams = AdjustParams.zero.copyWith(
-    grainStrength: grainStr,
-    grainSize: grainSz,
-  );
-
-  onProgress?.call('saving', 0.96);
-  return {
-    'presetId': id,
-    'lutPath': lutPath,
-    'thumbnailPath': thumbPath,
-    'defaultParams': defaultParams.toJson(),
-    'generatorType': 'algorithmic',
-    'lutStrength': constrained.appliedStrength,
-    'safetyMetrics': constrained.report.toJson(),
-    'fallbackReason': fallbackReason ?? constrained.fallbackReason,
-    'skippedReferenceCount': skippedReferenceCount,
-    'referenceFusion': build.fusion.toJson(),
-    'filterRecipe': FilterRecipe(
-      lutDimension: customLutDim,
-      engineVersion: 'on_device_lut_engine_v1',
-      generatorType: 'algorithmic',
-      lutStrength: constrained.appliedStrength,
-      referenceCount: images.length,
-      safetyMetrics: constrained.report.toJson(),
-      referenceFusion: build.fusion.toJson(),
-      fallbackReason: fallbackReason ?? constrained.fallbackReason,
-    ).toJson(),
-  };
 }
 
 RgbColor applyLut(Uint8List lutBytes, RgbColor rgb) {

@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:image/image.dart' as img;
 
+import 'reference_tone.dart';
+
 const double colorV3ReferenceCoverageThreshold = 0.03;
 
 class LowReferenceCoverageException implements Exception {
@@ -18,10 +20,16 @@ class LowReferenceCoverageException implements Exception {
 class ReferenceCoverageResult {
   final double fraction;
 
-  const ReferenceCoverageResult(this.fraction);
+  /// 흑백·세피아 사진. 색이 적은 것이 곧 톤이므로 색 정보가 부족하다고 보지 않는다.
+  final bool monochrome;
+
+  const ReferenceCoverageResult(this.fraction, {this.monochrome = false});
 
   bool get belowCandidateThreshold =>
       fraction < colorV3ReferenceCoverageThreshold;
+
+  /// 이 사진 한 장만으로는 톤을 알 수 없다.
+  bool get needsAnotherPhoto => belowCandidateThreshold && !monochrome;
 }
 
 ReferenceCoverageResult analyzeReferenceCoverage(String imagePath) {
@@ -89,6 +97,7 @@ ReferenceCoverageResult analyzeReferenceCoverage(String imagePath) {
   }
   return ReferenceCoverageResult(
     observed / (cubeDim * cubeDim * cubeDim),
+    monochrome: ReferenceToneSample.fromImage(image).monochrome >= 0.5,
   );
 }
 

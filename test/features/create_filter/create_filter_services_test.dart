@@ -230,7 +230,7 @@ void main() {
     final generator = IsolateCreateFilterGenerator(
       timeout: const Duration(seconds: 5),
     );
-    final reference = await writeCoverageFixture(tempDirectory, 'monochrome');
+    final reference = await writeCoverageFixture(tempDirectory, 'narrow');
 
     await expectLater(
       generator.generateStyle(
@@ -249,6 +249,25 @@ void main() {
 
     final filters = Directory('${tempDirectory.path}/filters');
     expect(await filters.exists(), isFalse);
+  });
+
+  test('흑백 사진은 막지 않고 흑백 필터로 만든다', () async {
+    final generator = IsolateCreateFilterGenerator(
+      timeout: const Duration(seconds: 20),
+    );
+    final reference = await writeCoverageFixture(tempDirectory, 'monochrome');
+
+    final result = await generator.generateStyle(
+      [reference],
+      basePath: tempDirectory.path,
+      onProgress: (_, __) {},
+    );
+
+    final fusion = Map<String, dynamic>.from(result['referenceFusion'] as Map);
+    expect(fusion['monochrome'], 1);
+    expect(result['generatorType'], 'reference_tone');
+    expect(result['lutStrength'], 1);
+    expect(File(result['lutPath'] as String).existsSync(), isTrue);
   });
 
   test('CF-14 cancel kills the worker and cleans its partial directory',
@@ -314,7 +333,7 @@ void main() {
       );
       final recipe = Map<String, dynamic>.from(result['filterRecipe'] as Map);
 
-      expect(result['generatorType'], 'neural');
+      expect(result['generatorType'], 'reference_tone_with_neural');
       expect(recipe['modelId'], kColorTransferModelId);
       expect(recipe['modelVersion'], kColorTransferModelVersion);
       expect(

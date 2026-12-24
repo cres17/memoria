@@ -40,7 +40,7 @@ void main() {
       final temp = await getTemporaryDirectory();
       final lowReference = File('${temp.path}/blackbox_low_coverage.png');
       final highReference = File('${temp.path}/blackbox_high_coverage.jpg');
-      await lowReference.writeAsBytes(img.encodePng(_grayscaleFixture()));
+      await lowReference.writeAsBytes(img.encodePng(_singleColorFixture()));
       await _copyAsset('assets/images/summer_sapporo.jpg', highReference);
 
       final modelBytes = await rootBundle.load(
@@ -173,12 +173,11 @@ void main() {
   );
 }
 
-img.Image _grayscaleFixture() {
+img.Image _singleColorFixture() {
   final image = img.Image(width: 256, height: 256);
   for (var y = 0; y < image.height; y++) {
     for (var x = 0; x < image.width; x++) {
-      final value = ((x + y) / 2).round().clamp(0, 255);
-      image.setPixelRgb(x, y, value, value, value);
+      image.setPixelRgb(x, y, 200, 80, 40);
     }
   }
   return image;
@@ -265,12 +264,10 @@ class _RecordingRepository implements FilterRepository {
   Future<void> deletePreset(String id) => delegate.deletePreset(id);
 
   @override
-  Future<List<FilterPreset>> getCustomPresets() =>
-      delegate.getCustomPresets();
+  Future<List<FilterPreset>> getCustomPresets() => delegate.getCustomPresets();
 
   @override
-  Future<FilterPreset?> getPresetById(String id) =>
-      delegate.getPresetById(id);
+  Future<FilterPreset?> getPresetById(String id) => delegate.getPresetById(id);
 
   @override
   Future<void> savePreset(FilterPreset preset) async {

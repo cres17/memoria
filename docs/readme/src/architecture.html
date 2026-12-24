@@ -31,19 +31,19 @@
     <div class="node " style="left:278px;top:50px;width:222px;height:104px"><b>조건부 LUT 모델</b><span class="m">mobilenetv3_small</span><span>사진 → 17³ LUT</span></div>
     <div class="node " style="left:532px;top:50px;width:222px;height:104px"><b>평가</b><span>LUT 단위로 나눈 시험</span><span>ΔE2000, 부트스트랩 CI</span></div>
     <div class="node " style="left:786px;top:50px;width:222px;height:104px"><b>변환</b><span>ONNX로 출력 비교</span><span>LiteRT, float16</span></div>
-    <div class="node " style="left:24px;top:272px;width:222px;height:104px"><b>참조 사진</b><span>한 장, 여러 장,</span><span>보정 전후 한 쌍</span></div>
+    <div class="node " style="left:24px;top:272px;width:222px;height:104px"><b>참조 사진</b><span>1~5장, 또는</span><span>보정 전후 한 쌍</span></div>
     <div class="node k" style="left:278px;top:272px;width:222px;height:104px"><i>3</i><b>색 범위 검사</b><span class="m">reference_coverage</span><span>3% 미만이면 중단</span></div>
-    <div class="node " style="left:532px;top:272px;width:222px;height:104px"><b>LutPredictor</b><span class="m">LiteRT</span><span>17³ → 65³ 보간</span></div>
+    <div class="node k" style="left:532px;top:272px;width:222px;height:104px"><i>4</i><b>ReferenceTone</b><span>사진 통계로 톤 추정</span><span>LiteRT 예측 20%</span></div>
     <div class="node " style="left:786px;top:272px;width:222px;height:104px"><b>내 필터</b><span class="m">filters/&lt;id&gt;/</span><span>LUT, 썸네일, recipe</span></div>
     <div class="node " style="left:24px;top:498px;width:222px;height:194px"><b>편집 화면</b><span>Flutter</span><span>도구, 되돌리기 100번</span><span>500ms 뒤 자동 저장</span></div>
-    <div class="node k" style="left:278px;top:498px;width:222px;height:194px"><i>4</i><b>EditorRenderRecipe</b><span>크롭, 노출, 커브,</span><span>HSL, LUT, 인물 마스크</span><span>불변 객체 하나</span></div>
+    <div class="node k" style="left:278px;top:498px;width:222px;height:194px"><i>5</i><b>EditorRenderRecipe</b><span>크롭, 노출, 커브,</span><span>HSL, LUT, 인물 마스크</span><span>불변 객체 하나</span></div>
     <div class="node " style="left:532px;top:498px;width:222px;height:88px"><b>미리보기 isolate</b><span>긴 변 720px</span></div>
     <div class="node " style="left:532px;top:604px;width:222px;height:88px"><b>저장 isolate</b><span>원본 크기, 취소 가능</span></div>
-    <div class="node k" style="left:786px;top:498px;width:222px;height:88px"><i>4</i><b>EditorRenderer</b><span>7단계, 같은 순서</span></div>
+    <div class="node k" style="left:786px;top:498px;width:222px;height:88px"><i>5</i><b>EditorRenderer</b><span>7단계, 같은 순서</span></div>
     <div class="node " style="left:786px;top:604px;width:222px;height:88px"><b>인코딩</b><span>JPEG, PNG, TIFF</span><span>WebP는 Swift ImageIO</span></div>
     <div class="tag" style="left:770px;top:197px">앱에 번들, SHA-256 확인</div>
     <div class="tag" style="left:643px;top:423px">65³ LUT, R이 가장 빠른 순서</div>
   </div>
-  <div class="legend"><div><i>1 · 2</i>학습 데이터</div><div><i>3</i>색 범위 검사</div><div><i>4</i>같은 렌더링</div></div>
+  <div class="legend"><div><i>1 · 2</i>학습 데이터</div><div><i>3</i>색 범위 검사</div><div><i>4</i>톤 추정</div><div><i>5</i>같은 렌더링</div></div>
 </section>
 </html>

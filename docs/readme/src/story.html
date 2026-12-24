@@ -20,16 +20,16 @@
     <ul>
       <li><span>1</span><b>LUT의 색 축을 통일</b><p>평가기는 <code>[R,G,B]</code>로, 앱은 <code>r + g·D + b·D²</code>로 읽어 빨강과 파랑이 뒤집힘. 축 검사를 자동화</p></li>
       <li><span>2</span><b>카메라 색공간 변환을 바로잡음</b><p>Canon LUT 82개가 요구하는 Cinema Gamut 변환이 빠져 있었음. 고친 뒤 3,000쌍을 다시 만들어 학습</p></li>
-      <li><span>3</span><b>색이 모자란 사진은 걸러 냄</b><p>사진이 17³ 색 격자를 얼마나 덮는지 재고, 3%에 못 미치면 필터를 만들지 않음</p></li>
+      <li><span>3</span><b>장면과 톤을 통계로 나눔</b><p>처음 보는 보정에서는 모델이 필터 없음보다 나빴음(9.1 대 8.2). 무보정 사진의 통계로 톤만 추정하고 모델은 20%만 섞음</p></li>
       <li><span>4</span><b>미리보기와 저장이 같은 엔진을 씀</b><p>보정값을 불변 객체로 묶어 별도 isolate에 전달. 720px 미리보기와 원본 저장이 같은 순서로 계산</p></li>
     </ul>
   </div>
   <div class="box result w2">
     <div class="no"><i>04</i>결과</div>
-    <div class="num"><strong><s>12.87 →</s> 12.04</strong><span>시험 LUT 12개의 평균 색 차이<br>ΔE2000, 왼쪽은 보간</span></div>
-    <div class="num"><strong>135ms</strong><span>필터 생성 추론 p95<br>iPhone 17, 30회</span></div>
+    <div class="num"><strong><s>9.11 →</s> 7.48</strong><span>사진 한 장으로 만든 필터의 색 차이<br>ΔE2000, 왼쪽은 이전 앱. 다섯 장이면 5.89</span></div>
+    <div class="num"><strong>135ms</strong><span>모델 추론 p95, 사진 한 장<br>iPhone 17, 30회</span></div>
     <div class="num"><strong>2.5초</strong><span>4K JPEG 저장, iPhone 17</span></div>
-    <p class="note">기준을 먼저 고정하고 한 번만 채점. 색이 모자란 5개는 보간이 맡은 값</p>
+    <p class="note">학습에 쓰지 않은 보정을 포함한 46가지로 잰 값. 필터를 입히지 않으면 8.18</p>
   </div>
 </section>
 </html>

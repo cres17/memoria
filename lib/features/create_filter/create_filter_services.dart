@@ -156,7 +156,7 @@ class IsolateCreateFilterGenerator implements CreateFilterGenerator {
         );
         _throwIfCancelled(generationVersion);
         referenceCoverage = coverage.fraction;
-        if (coverage.belowCandidateThreshold) {
+        if (coverage.needsAnotherPhoto) {
           throw LowReferenceCoverageException(coverage.fraction);
         }
       } on LowReferenceCoverageException {
@@ -171,18 +171,18 @@ class IsolateCreateFilterGenerator implements CreateFilterGenerator {
           stackTrace,
         );
       }
-      try {
-        neuralModelPath = await AiManager.instance.require(kModelColorTransfer);
-        _throwIfCancelled(generationVersion);
-      } catch (error, stackTrace) {
-        if (error is CreateFilterCancelledException) rethrow;
-        // The engine records the unavailable-model fallback in its recipe.
-        ErrorLogger.log(
-          'Color-transfer model unavailable; using algorithmic generation',
-          error.runtimeType,
-          stackTrace,
-        );
-      }
+    }
+    try {
+      neuralModelPath = await AiManager.instance.require(kModelColorTransfer);
+      _throwIfCancelled(generationVersion);
+    } catch (error, stackTrace) {
+      if (error is CreateFilterCancelledException) rethrow;
+      // The engine records the unavailable-model fallback in its recipe.
+      ErrorLogger.log(
+        'Color-transfer model unavailable; using tone estimation only',
+        error.runtimeType,
+        stackTrace,
+      );
     }
     return _run(
       basePath: basePath,

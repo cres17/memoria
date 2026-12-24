@@ -38,7 +38,7 @@ void main() {
           [imagePath],
           basePath: output.path,
         );
-        expect(result['generatorType'], 'algorithmic', reason: id);
+        expect(result['generatorType'], 'reference_tone', reason: id);
         evidence.add(<String, dynamic>{
           'id': id,
           'sourceLut': row['sourceLut'],

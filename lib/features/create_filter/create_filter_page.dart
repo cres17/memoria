@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:go_router/go_router.dart';
 import '../../core/l10n/app_locale.dart';
 import '../../core/l10n/strings.dart';
@@ -16,6 +17,7 @@ import '../../domain/models/filter_preset.dart';
 import '../../domain/models/filter_recipe.dart';
 import '../../domain/repositories/filter_repository.dart';
 import '../../engine/reference_coverage_router.dart';
+import '../../engine/reference_tone_summary.dart';
 import '../../monetization/feature_flags_service.dart';
 import '../../monetization/fullscreen_ad_service.dart';
 import 'create_filter_reference_analyzer.dart';
@@ -23,6 +25,7 @@ import 'create_filter_services.dart';
 
 part 'create_filter_result_widgets.dart';
 part 'create_filter_stage_widgets.dart';
+part 'create_filter_tone_text.dart';
 
 const bool kPhotoFilterGenerationEnabled = true;
 const bool kPhotoFilterGenerationIsBeta = true;
@@ -30,162 +33,6 @@ const bool kPhotoFilterGenerationIsBeta = true;
 enum _CreateFilterMode { style, pair }
 
 enum _PairSlot { before, after }
-
-// ── Stage label helper ────────────────────────────────────
-
-String _stageLabel(String stage, String lang) {
-  const cleanKo = {
-    'style_loading': '이미지를 불러오는 중...',
-    'style_analyze': '스타일을 분석하는 중...',
-    'lab_analyze': '색 공간을 분석하는 중...',
-    'lut_build': 'LUT를 생성하는 중...',
-    'model_inference': 'AI 모델을 실행하는 중...',
-    'pair_loading': '보정 전·후 사진을 불러오는 중...',
-    'pair_analyze': '편집 차이를 분석하는 중...',
-    'global_fit': '전역 변환을 맞추는 중...',
-    'residual_fit': '잔차 LUT를 맞추는 중...',
-    'lut_encode': 'LUT를 인코딩하는 중...',
-    'thumbnail': '썸네일을 생성하는 중...',
-    'saving': '저장하는 중...',
-  };
-  const cleanEn = {
-    'style_loading': 'Loading image...',
-    'style_analyze': 'Analyzing style...',
-    'lab_analyze': 'Analyzing colors...',
-    'lut_build': 'Building LUT...',
-    'model_inference': 'Running AI model...',
-    'pair_loading': 'Loading before/after...',
-    'pair_analyze': 'Analyzing edit pair...',
-    'global_fit': 'Fitting global transform...',
-    'residual_fit': 'Fitting residual LUT...',
-    'lut_encode': 'Encoding LUT...',
-    'thumbnail': 'Generating thumbnail...',
-    'saving': 'Saving...',
-  };
-  final clean = lang == 'en' ? cleanEn[stage] : cleanKo[stage];
-  if (clean != null) return clean;
-
-  const ko = {
-    'style_loading': '이미지 불러오는 중...',
-    'style_analyze': '스타일 분석 중...',
-    'lab_analyze': '색공간 분석 중...',
-    'lut_build': 'LUT 생성 중...',
-    'model_inference': 'AI 추론 중...',
-    'pair_loading': '보정 전·후 사진 불러오는 중...',
-    'pair_analyze': '편집 쌍 분석 중...',
-    'global_fit': '전역 변환 맞추는 중...',
-    'residual_fit': '잔차 LUT 맞추는 중...',
-    'lut_encode': 'LUT 인코딩 중...',
-    'thumbnail': '썸네일 생성 중...',
-    'saving': '저장 중...',
-  };
-  const en = {
-    'style_loading': 'Loading image...',
-    'style_analyze': 'Analyzing style...',
-    'lab_analyze': 'Analyzing colors...',
-    'lut_build': 'Building LUT...',
-    'model_inference': 'Running AI model...',
-    'pair_loading': 'Loading before/after...',
-    'pair_analyze': 'Analyzing edit pair...',
-    'global_fit': 'Fitting global transform...',
-    'residual_fit': 'Fitting residual LUT...',
-    'lut_encode': 'Encoding LUT...',
-    'thumbnail': 'Generating thumbnail...',
-    'saving': 'Saving...',
-  };
-  return (lang == 'en' ? en[stage] : ko[stage]) ?? stage;
-}
-
-// ── Style-tag → suggested name ────────────────────────────
-
-String _suggestName(List<String> tags, String lang) {
-  if (tags.isEmpty) return '';
-  final key = tags.take(2).join(' ');
-  const cleanKo = {
-    'Dark': '딥 무드',
-    'Bright': '라이트 톤',
-    'Natural': '내추럴 톤',
-    'Warm': '웜 필름',
-    'Cool': '쿨 브리즈',
-    'Ocean': '오션 블루',
-    'Blue': '블루 톤',
-    'Green': '그린 무드',
-    'Vintage': '빈티지 필름',
-    'Moody': '무디 톤',
-    'Dark Moody': '다크 무드',
-    'Dark Cool': '딥 블루',
-    'Dark Warm': '앤틱 브라운',
-    'Dark Ocean': '딥 오션',
-    'Bright Warm': '선셋 골드',
-    'Bright Cool': '클리어 스카이',
-    'Bright Ocean': '서머 시안',
-    'Warm Vintage': '필름 빈티지',
-    'Warm Moody': '트와일라잇',
-    'Cool Ocean': '아쿠아 드림',
-    'Ocean Green': '포레스트 톤',
-    'Vintage Warm': '레트로 앰버',
-  };
-  const cleanEn = {
-    'Dark': 'Deep Mood',
-    'Bright': 'Light Tone',
-    'Natural': 'Natural Tone',
-    'Warm': 'Warm Film',
-    'Cool': 'Cool Breeze',
-    'Ocean': 'Ocean Blue',
-    'Blue': 'Blue Tone',
-    'Green': 'Green Mood',
-    'Vintage': 'Vintage Film',
-    'Moody': 'Moody Tone',
-    'Dark Moody': 'Dark Mood',
-    'Dark Cool': 'Deep Blue',
-    'Dark Warm': 'Antique Brown',
-    'Dark Ocean': 'Deep Ocean',
-    'Bright Warm': 'Sunset Gold',
-    'Bright Cool': 'Clear Sky',
-    'Bright Ocean': 'Summer Cyan',
-    'Warm Vintage': 'Film Vignette',
-    'Warm Moody': 'Twilight',
-    'Cool Ocean': 'Aqua Dream',
-    'Ocean Green': 'Forest Tone',
-    'Vintage Warm': 'Retro Amber',
-  };
-  final cleanMap = lang == 'en' ? cleanEn : cleanKo;
-  final cleanName = cleanMap[key] ?? cleanMap[tags.first];
-  if (cleanName != null) return cleanName;
-
-  const ko = {
-    'Dark Moody': '다크 무드',
-    'Dark Cool': '딥 블루',
-    'Dark Warm': '앤틱 브라운',
-    'Dark Ocean': '딥 오션',
-    'Bright Warm': '선셋 골드',
-    'Bright Cool': '클리어 스카이',
-    'Bright Ocean': '서머 시안',
-    'Warm Vintage': '필름 비네트',
-    'Warm Moody': '황혼의 빛',
-    'Cool Ocean': '아쿠아 드림',
-    'Ocean Green': '포레스트 토닝',
-    'Vintage Warm': '레트로 앰버',
-  };
-  const en = {
-    'Dark Moody': 'Dark Mood',
-    'Dark Cool': 'Deep Blue',
-    'Dark Warm': 'Antique Brown',
-    'Dark Ocean': 'Deep Ocean',
-    'Bright Warm': 'Sunset Gold',
-    'Bright Cool': 'Clear Sky',
-    'Bright Ocean': 'Summer Cyan',
-    'Warm Vintage': 'Film Vignette',
-    'Warm Moody': 'Twilight',
-    'Cool Ocean': 'Aqua Dream',
-    'Ocean Green': 'Forest Tone',
-    'Vintage Warm': 'Retro Amber',
-  };
-  final map = lang == 'en' ? en : ko;
-  return map[key] ?? map[tags.first] ?? '';
-}
-
-// ─────────────────────────────────────────────────────────
 
 class CreateFilterPage extends StatefulWidget {
   final CreateFilterGenerator? generator;
@@ -228,7 +75,9 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
   double _progress = 0.0;
   String _stageMsg = '';
   List<Color> _palette = [];
-  List<String> _tags = [];
+  List<ToneTag> _tags = [];
+  int _outlierCount = 0;
+  String _suggestedName = '';
 
   final _nameCtrl = TextEditingController();
   FullScreenAdService? _adService;
@@ -478,13 +327,13 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
         setState(() {
           _palette = analysis.palette;
           _tags = analysis.tags;
+          _outlierCount = analysis.outlierPaths.length;
         });
-        if (_nameCtrl.text.isEmpty) {
-          final lang = localeNotifier.value.languageCode;
-          final suggestion = _suggestName(analysis.tags, lang);
-          if (suggestion.isNotEmpty) {
-            _nameCtrl.text = suggestion;
-          }
+        // 사진을 더하면 톤이 달라진다. 직접 지은 이름이 아니면 제안도 따라 바꾼다.
+        if (_nameCtrl.text.isEmpty || _nameCtrl.text == _suggestedName) {
+          _suggestedName =
+              _suggestName(analysis.tags, localeNotifier.value.languageCode);
+          _nameCtrl.text = _suggestedName;
         }
       }
     } catch (error, stackTrace) {
@@ -573,10 +422,8 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
       final fusionInfo = fusion is Map
           ? Map<String, dynamic>.from(fusion)
           : const <String, dynamic>{};
-      final fusionConfidence =
-          (fusionInfo['confidence'] as num?)?.toDouble() ?? 1.0;
-      final excludedReferenceCount =
-          (fusionInfo['excludedReferenceCount'] as num?)?.toInt() ?? 0;
+      final outlierReferenceCount =
+          (fusionInfo['outlierReferenceCount'] as num?)?.toInt() ?? 0;
       final fitReport = result['fitReport'];
       final fitInfo = fitReport is Map
           ? Map<String, dynamic>.from(fitReport)
@@ -584,8 +431,7 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
       final referenceGuidance = _buildReferenceGuidance(
         fitInfo: fitInfo,
         mode: _mode,
-        excludedReferenceCount: excludedReferenceCount,
-        fusionConfidence: fusionConfidence,
+        outlierReferenceCount: outlierReferenceCount,
       );
 
       final now = DateTime.now();
@@ -600,7 +446,8 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
         type: FilterPresetType.custom,
         lutPath: result['lutPath'] as String,
         params: AdjustParams.fromJson(defaultParamsMap),
-        defaultIntensity: 0.8,
+        defaultIntensity:
+            (result['defaultIntensity'] as num?)?.toDouble() ?? 0.8,
         thumbnailPath: result['thumbnailPath'] as String,
         createdAt: now,
         updatedAt: now,
@@ -610,7 +457,7 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
 
       final previewSourcePath = _mode == _CreateFilterMode.pair
           ? _beforeImagePath
-          : (_styleImagePaths.isEmpty ? null : _styleImagePaths.first);
+          : await _samplePhotoPath();
       commitTransactionStarted = true;
       final committedResult = await _commitTransaction.commit(
         preset: preset,
@@ -657,6 +504,19 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
     }
   }
 
+  /// 참조 사진에는 이미 톤이 들어 있어 미리보기로 쓰면 두 번 입힌 결과가 보인다.
+  /// 앱에 들어 있는 무보정 사진에 입혀 보여 준다.
+  Future<String> _samplePhotoPath() async {
+    final data = await rootBundle.load('assets/images/summer_sapporo.jpg');
+    final file =
+        File('${(await getTemporaryDirectory()).path}/filter_sample.jpg');
+    await file.writeAsBytes(
+      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+      flush: true,
+    );
+    return file.path;
+  }
+
   Future<void> _cancelGeneration() async {
     if (!_generating || _cancelRequested) return;
     setState(() {
@@ -686,17 +546,14 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
   String? _buildReferenceGuidance({
     required Map<String, dynamic> fitInfo,
     required _CreateFilterMode mode,
-    required int excludedReferenceCount,
-    required double fusionConfidence,
+    required int outlierReferenceCount,
   }) {
     final isEnglish = localeNotifier.value.languageCode == 'en';
     if (mode == _CreateFilterMode.style) {
-      final needsReferenceGuidance =
-          excludedReferenceCount > 0 || fusionConfidence < 0.70;
-      if (!needsReferenceGuidance) return null;
+      if (outlierReferenceCount == 0) return null;
       return isEnglish
-          ? 'Some reference photos had different color looks, so the filter was softened. Choose photos with similar lighting and colors for a closer match.'
-          : '참조 사진의 색감 차이가 커서 필터 강도를 낮췄어요. 비슷한 조명과 색감의 사진으로 다시 선택하면 더 정확해집니다.';
+          ? '$outlierReferenceCount reference photo(s) had a different tone and were counted less. Choose photos with a similar mood for a closer match.'
+          : '참조 사진 $outlierReferenceCount장은 톤이 달라 적게 반영했어요. 분위기가 비슷한 사진으로 다시 고르면 더 정확해집니다.';
     }
 
     final fitMetrics = fitInfo['fitMetrics'];
@@ -962,6 +819,7 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
               stageMsg: _stageMsg,
               palette: _palette,
               tags: _tags,
+              outlierCount: _outlierCount,
               pickLabel: isPairMode
                   ? S.get('create.btn_select')
                   : S.get('create.btn_image'),

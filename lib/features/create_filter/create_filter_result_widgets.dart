@@ -6,7 +6,8 @@ class _ControlPanel extends StatelessWidget {
   final double progress;
   final String stageMsg;
   final List<Color> palette;
-  final List<String> tags;
+  final List<ToneTag> tags;
+  final int outlierCount;
   final String pickLabel;
   final VoidCallback onPick;
   final VoidCallback onGenerate;
@@ -19,6 +20,7 @@ class _ControlPanel extends StatelessWidget {
     required this.stageMsg,
     required this.palette,
     required this.tags,
+    required this.outlierCount,
     required this.pickLabel,
     required this.onPick,
     required this.onGenerate,
@@ -79,6 +81,7 @@ class _ControlPanel extends StatelessWidget {
                   _AnalysisSummary(
                     palette: palette,
                     tags: tags,
+                    outlierCount: outlierCount,
                   ),
                 if (!generating) const SizedBox(height: 18),
 
@@ -201,9 +204,14 @@ class _StageProgressBar extends StatelessWidget {
 
 class _AnalysisSummary extends StatelessWidget {
   final List<Color> palette;
-  final List<String> tags;
+  final List<ToneTag> tags;
+  final int outlierCount;
 
-  const _AnalysisSummary({required this.palette, required this.tags});
+  const _AnalysisSummary({
+    required this.palette,
+    required this.tags,
+    required this.outlierCount,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -280,13 +288,32 @@ class _AnalysisSummary extends StatelessWidget {
                     child: Wrap(
                       spacing: 6,
                       runSpacing: 6,
-                      children: tags.map((tag) => _TagChip(tag)).toList(),
+                      children: [
+                        for (final tag in tags)
+                          _TagChip(
+                            _toneLabel(tag, localeNotifier.value.languageCode),
+                          ),
+                      ],
                     ),
                   ),
                 ),
               ],
             ],
           ),
+          if (outlierCount > 0) ...[
+            const SizedBox(height: 12),
+            Text(
+              localeNotifier.value.languageCode == 'en'
+                  ? '$outlierCount photo(s) have a different tone and will count less.'
+                  : '사진 $outlierCount장은 톤이 달라 적게 반영해요.',
+              key: const ValueKey('create-filter-outlier-note'),
+              style: const TextStyle(
+                fontSize: 12,
+                height: 1.4,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
         ],
       ),
     );

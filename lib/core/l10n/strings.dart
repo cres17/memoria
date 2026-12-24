@@ -44,7 +44,8 @@ class S {
     'filters.delete_message': '이 커스텀 필터를 삭제할까요?',
 
     'create.heading': '스타일 분석',
-    'create.subheading': '선택한 사진의 색감, 팔레트, 분위기 태그를 분석해 65³ LUT 필터를 자동 생성합니다.',
+    'create.subheading':
+        '사진 속 톤을 모아 필터로 만들어요. 분위기가 비슷한 사진을 5장까지 고를 수 있고, 여러 장일수록 정확해져요.',
     'create.heading_pair': '개인 필터 만들기',
     'create.subheading_pair': '보정 전/후 한 쌍으로, 개인이 직접 다듬은 색감을 그대로 필터로 압축합니다.',
     'create.mode_style': '무드 스타일',
@@ -57,7 +58,7 @@ class S {
     'create.pair_select': '보정 전 사진을 먼저 선택하세요',
     'create.pair_ready': '보정 전·후 사진 준비 완료',
     'create.palette': '팔레트',
-    'create.detected': '감지된 스타일',
+    'create.detected': '모은 톤',
     'create.name_label': '필터 이름',
     'create.name_hint': '예: 여름 필름, 저녁 산책',
     'create.btn_image': '이미지 선택',
@@ -483,7 +484,7 @@ class S {
 
     'create.heading': 'Style Analysis',
     'create.subheading':
-        'Analyze the palette, colors, and style tags from a photo and auto-generate a 65³ LUT filter.',
+        'Turns the tone of your photos into a filter. Pick up to 5 photos with a similar mood; more photos make it more accurate.',
     'create.heading_pair': 'Build a Personal Filter',
     'create.subheading_pair':
         'Compress the color decisions from a before/after pair into a reusable filter.',
@@ -497,7 +498,7 @@ class S {
     'create.pair_select': 'Select BEFORE first',
     'create.pair_ready': 'Before/After Ready',
     'create.palette': 'Palette',
-    'create.detected': 'Detected',
+    'create.detected': 'Tone',
     'create.name_label': 'Filter name',
     'create.name_hint': 'Summer Film, Evening Walk...',
     'create.btn_image': 'Choose image',

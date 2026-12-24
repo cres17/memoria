@@ -88,7 +88,10 @@ void main() {
 
       final reloaded = await FilterRepositoryImpl().getPresetById(preset.id);
       expect(reloaded, isNotNull);
-      expect(reloaded!.effectiveRecipe.generatorType, 'neural');
+      expect(
+        reloaded!.effectiveRecipe.generatorType,
+        'reference_tone_with_neural',
+      );
       expect(reloaded.effectiveRecipe.modelId, kColorTransferModelId);
       expect(reloaded.effectiveRecipe.modelVersion, kColorTransferModelVersion);
       expect(File(committed.previewPath).existsSync(), isTrue);

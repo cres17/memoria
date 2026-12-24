@@ -600,96 +600,53 @@ class _ImageStage extends StatelessWidget {
   }
 
   Widget _buildCollage(List<String> paths) {
-    if (paths.length == 1) {
-      return Image.file(File(paths.first), fit: BoxFit.cover);
-    }
-    if (paths.length == 2) {
-      return Row(
-        children: [
-          Expanded(child: Image.file(File(paths[0]), fit: BoxFit.cover)),
-          const VerticalDivider(width: 2, color: AppColors.cloudWhite),
-          Expanded(child: Image.file(File(paths[1]), fit: BoxFit.cover)),
+    // 세로 칸마다 들어갈 사진의 순번.
+    final columns = switch (paths.length) {
+      1 => const [
+          [0]
         ],
-      );
-    }
-    if (paths.length == 3) {
-      return Row(
-        children: [
-          Expanded(child: Image.file(File(paths[0]), fit: BoxFit.cover)),
-          const VerticalDivider(width: 2, color: AppColors.cloudWhite),
-          Expanded(
-            child: Column(
-              children: [
-                Expanded(child: Image.file(File(paths[1]), fit: BoxFit.cover)),
-                const Divider(height: 2, color: AppColors.cloudWhite),
-                Expanded(child: Image.file(File(paths[2]), fit: BoxFit.cover)),
-              ],
-            ),
-          ),
+      2 => const [
+          [0],
+          [1]
         ],
-      );
-    }
-    if (paths.length == 4) {
-      return Column(
-        children: [
-          Expanded(
-            child: Row(
-              children: [
-                Expanded(child: Image.file(File(paths[0]), fit: BoxFit.cover)),
-                const VerticalDivider(width: 2, color: AppColors.cloudWhite),
-                Expanded(child: Image.file(File(paths[1]), fit: BoxFit.cover)),
-              ],
-            ),
-          ),
-          const Divider(height: 2, color: AppColors.cloudWhite),
-          Expanded(
-            child: Row(
-              children: [
-                Expanded(child: Image.file(File(paths[2]), fit: BoxFit.cover)),
-                const VerticalDivider(width: 2, color: AppColors.cloudWhite),
-                Expanded(child: Image.file(File(paths[3]), fit: BoxFit.cover)),
-              ],
-            ),
-          ),
+      3 => const [
+          [0],
+          [1, 2]
         ],
-      );
-    }
-    return Row(
-      children: [
-        Expanded(child: Image.file(File(paths[0]), fit: BoxFit.cover)),
-        const VerticalDivider(width: 2, color: AppColors.cloudWhite),
-        Expanded(
-          child: Column(
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
+      4 => const [
+          [0, 2],
+          [1, 3]
+        ],
+      _ => const [
+          [0],
+          [1, 3],
+          [2, 4]
+        ],
+    };
+    return ColoredBox(
+      color: AppColors.cloudWhite,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (at, column) in columns.indexed) ...[
+            if (at > 0) const SizedBox(width: 2),
+            Expanded(
+              flex: at == 0 && columns.length == 3 ? 2 : 1,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (row, index) in column.indexed) ...[
+                    if (row > 0) const SizedBox(height: 2),
                     Expanded(
-                        child: Image.file(File(paths[1]), fit: BoxFit.cover)),
-                    const VerticalDivider(
-                        width: 2, color: AppColors.cloudWhite),
-                    Expanded(
-                        child: Image.file(File(paths[2]), fit: BoxFit.cover)),
+                      child: Image.file(File(paths[index]), fit: BoxFit.cover),
+                    ),
                   ],
-                ),
+                ],
               ),
-              const Divider(height: 2, color: AppColors.cloudWhite),
-              Expanded(
-                child: Row(
-                  children: [
-                    Expanded(
-                        child: Image.file(File(paths[3]), fit: BoxFit.cover)),
-                    const VerticalDivider(
-                        width: 2, color: AppColors.cloudWhite),
-                    Expanded(
-                        child: Image.file(File(paths[4]), fit: BoxFit.cover)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
