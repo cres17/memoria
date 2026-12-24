@@ -76,7 +76,7 @@ Fuji 18종과 Leica 5종의 LUT 필터를 제공하며, 노출·커브·HSL을 �
 
 JPEG·PNG·TIFF는 Dart에서 인코딩하고, iOS의 WebP는 MethodChannel을 통해 Swift ImageIO로 전달합니다. 완성한 이미지는 사진 앱에 저장하거나 공유할 수 있습니다.
 
-편집 draft는 사진 경로별 키로 SharedPreferences에 보관합니다. 사용자 필터는 앱 문서 디렉터리의 `filters/<id>/` 아래에 LUT, 썸네일, recipe와 메타데이터를 함께 둡니다.
+편집 draft는 사진 경로별 키로 SharedPreferences에 보관하고, 최근에 편집한 20장만 남깁니다. 사용자 필터는 앱 문서 디렉터리의 `filters/<id>/` 아래에 LUT, 썸네일, recipe와 메타데이터를 함께 둡니다.
 
 ## 필터 생성
 

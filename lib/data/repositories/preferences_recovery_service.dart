@@ -30,10 +30,11 @@ class PreferenceRecoveryAttempt {
 
 /// User-facing recovery boundary for corrupted SharedPreferences collections.
 ///
-/// Recovered data replaces the live collection only after it has been parsed
-/// successfully. Every reset that keeps the original moves it to an archive,
-/// so a future app version or support workflow can still inspect it without
-/// trapping the user in the same recovery prompt on every launch.
+/// Recovered data is merged into the live collection only after it has been
+/// parsed successfully, so items created after the corruption are kept. Every
+/// reset that keeps the original moves it to an archive, so a future app
+/// version or support workflow can still inspect it without trapping the user
+/// in the same recovery prompt on every launch.
 class PreferencesRecoveryService {
   static const _favoritesKey = 'filter_favorites_v1';
   static const _adjustmentsKey = 'custom_adjustments_v1';
@@ -83,7 +84,18 @@ class PreferencesRecoveryService {
           recovered: false, recoveredItemCount: 0);
     }
 
-    await prefs.setString(_liveKeyFor(item), jsonEncode(recoveredJson.values));
+    final live = prefs.getString(_liveKeyFor(item));
+    final merged = switch (item) {
+      PreferenceRecoveryItem.favorites => _mergeFavorites(
+          recoveredJson.values,
+          live == null ? null : _recoverFavoriteIds(live)?.values,
+        ),
+      PreferenceRecoveryItem.customAdjustments => _mergeAdjustments(
+          recoveredJson.values,
+          live == null ? null : _recoverCustomAdjustments(live)?.values,
+        ),
+    };
+    await prefs.setString(_liveKeyFor(item), jsonEncode(merged));
     await _archiveAndClearPending(prefs, item, raw);
     return PreferenceRecoveryAttempt(
       recovered: true,
@@ -116,6 +128,21 @@ class PreferencesRecoveryService {
   ) async {
     await prefs.setString(_archiveKeyFor(item), raw);
     await prefs.remove(_backupKeyFor(item));
+  }
+
+  List<dynamic> _mergeFavorites(List<dynamic> recovered, List<dynamic>? live) =>
+      <dynamic>{...recovered, ...?live}.cast<String>().toList()..sort();
+
+  /// The live version wins when both sides hold the same id: it is newer.
+  List<dynamic> _mergeAdjustments(
+    List<dynamic> recovered,
+    List<dynamic>? live,
+  ) {
+    final byId = <Object?, dynamic>{
+      for (final value in [...recovered, ...?live])
+        (value as Map<String, dynamic>)['id']: value,
+    };
+    return byId.values.toList();
   }
 
   _RecoveredJson? _recoverFavoriteIds(String raw) {

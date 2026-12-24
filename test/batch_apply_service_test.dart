@@ -5,6 +5,7 @@ import 'package:image/image.dart' as img;
 import 'package:memoria/domain/models/adjust_params.dart';
 import 'package:memoria/domain/models/edit_operation.dart';
 import 'package:memoria/domain/models/editor_look.dart';
+import 'package:memoria/domain/models/filter_preset.dart';
 import 'package:memoria/features/batch/batch_apply_service.dart';
 import 'package:memoria/features/editor/editor_media_export_coordinator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -129,5 +130,31 @@ void main() {
     );
     expect(recipe.portrait.isZero, isTrue);
     expect(recipe.adjustParams.exposure, 0.3);
+  });
+
+  test('필터를 찾거나 읽지 못하면 필터 없이 저장하지 않고 멈춘다', () async {
+    var exports = 0;
+    BatchApplyService service() => BatchApplyService(
+          coordinatorFactory: () {
+            exports++;
+            return EditorMediaExportCoordinator();
+          },
+          loadLut: (_) async => null,
+        );
+    final preset = BuiltinPresets.all.firstWhere((p) => p.lutPath.isNotEmpty);
+    final look = EditorLook(params: AdjustParams.zero, presetId: preset.id);
+
+    for (final resolved in [null, preset]) {
+      await expectLater(
+        service().run(
+          paths: ['test/원본_1.jpg'],
+          look: look,
+          preset: resolved,
+          onItem: (_, __) {},
+        ),
+        throwsA(isA<BatchFilterUnavailableException>()),
+      );
+    }
+    expect(exports, 0);
   });
 }
