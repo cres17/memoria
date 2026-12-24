@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko">
 <meta charset="utf-8">
-<title>메모리아 이야기</title>
+<title>메모리아 문제 해결</title>
 <link rel="stylesheet" href="style.css">
 <style>:root { --main:#203d2b; --point:#476551; --tint:#e2f3e6; }</style>
 <section class="story">
@@ -12,24 +12,24 @@
   </div>
   <div class="box w3">
     <div class="no"><i>02</i>풀어야 했던 문제</div>
-    <h2>처음 만든 모델이<br>단순 계산보다 못했음</h2>
-    <p>시험한 필터 <b>15개 모두에서 뒤처짐</b>. 모델이 아니라 빨강과 파랑의 순서를 반대로 읽은 것이 원인</p>
+    <h2>학습한 모델이<br>단순 보간보다 못했음</h2>
+    <p>앱의 전처리와 보간까지 그대로 재현해 702장을 채점하니 평균 ΔE 21.6 대 13.7. <b>시험한 LUT 15개 모두에서</b> 뒤처짐</p>
   </div>
   <div class="box how w4 to">
     <div class="no"><i>03</i>어떻게 풀었나</div>
     <ul>
-      <li><span>1</span><b>모델보다 데이터를 먼저 고침</b><p>색 순서와 카메라 색공간을 바로잡아 학습 사진 3,000쌍을 다시 만듦</p></li>
-      <li><span>2</span><b>색이 모자란 사진으로는 만들지 않음</b><p>초록이 없는 사진만 보고 초록을 바꿀 수는 없음. 이유를 알려 주고 다른 사진을 권함</p></li>
-      <li><span>3</span><b>시험은 한 번만 봄</b><p>기준을 먼저 정해 두고, 남겨 둔 필터 12개로 딱 한 번 채점</p></li>
-      <li><span>4</span><b>미리보기와 저장을 같은 계산으로</b><p>움직일 때는 작게, 저장할 때는 원본 크기로. 보정값과 순서는 하나</p></li>
+      <li><span>1</span><b>LUT의 색 축을 통일</b><p>평가기는 <code>[R,G,B]</code>로, 앱은 <code>r + g·D + b·D²</code>로 읽어 빨강과 파랑이 뒤집힘. 축 검사를 자동화</p></li>
+      <li><span>2</span><b>카메라 색공간 변환을 바로잡음</b><p>Canon LUT 82개가 요구하는 Cinema Gamut 변환이 빠져 있었음. 고친 뒤 3,000쌍을 다시 만들어 학습</p></li>
+      <li><span>3</span><b>색이 모자란 사진은 걸러 냄</b><p>사진이 17³ 색 격자를 얼마나 덮는지 재고, 3%에 못 미치면 필터를 만들지 않음</p></li>
+      <li><span>4</span><b>미리보기와 저장이 같은 엔진을 씀</b><p>보정값을 불변 객체로 묶어 별도 isolate에 전달. 720px 미리보기와 원본 저장이 같은 순서로 계산</p></li>
     </ul>
   </div>
   <div class="box result w2">
     <div class="no"><i>04</i>결과</div>
-    <div class="num"><strong><s>12.9 →</s> 12.0</strong><span>시험 필터 12개의 색 차이<br>(ΔE, 작을수록 비슷함)</span></div>
-    <div class="num"><strong>0.14초</strong><span>사진 한 장으로<br>필터를 만드는 시간</span></div>
-    <div class="num"><strong>2.5초</strong><span>4K 사진 한 장 저장</span></div>
-    <p class="note">왼쪽 값은 단순 계산. 시간은 iPhone 17에서 잰 값</p>
+    <div class="num"><strong><s>12.87 →</s> 12.04</strong><span>시험 LUT 12개의 평균 색 차이<br>ΔE2000, 왼쪽은 보간</span></div>
+    <div class="num"><strong>135ms</strong><span>필터 생성 추론 p95<br>iPhone 17, 30회</span></div>
+    <div class="num"><strong>2.5초</strong><span>4K JPEG 저장, iPhone 17</span></div>
+    <p class="note">기준을 먼저 고정하고 한 번만 채점. 색이 모자란 5개는 보간이 맡은 값</p>
   </div>
 </section>
 </html>
