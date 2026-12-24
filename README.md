@@ -30,13 +30,19 @@
 ## 화면
 
 <p align="center">
-  <img src="docs/readme/screens/home.webp" width="23%" alt="홈">
-  <img src="docs/readme/screens/filter.webp" width="23%" alt="편집기에서 Classic Chrome 필터를 입힌 하코다테 고료카쿠 사진">
-  <img src="docs/readme/screens/tools.webp" width="23%" alt="도구 목록. 보정, 구성, 부분과 인물, 효과, 합성으로 나뉜다">
-  <img src="docs/readme/screens/create.webp" width="23%" alt="필터 만들기. 고른 사진의 색을 분석해 팔레트와 분위기를 보여 준다">
+  <img src="docs/readme/screens/filters.webp" width="100%" alt="같은 전차 사진을 네 칸으로 나눠 원본, Classic Chrome, ACROS, Velvia 필터를 비교한 모습">
 </p>
 
-Fuji 느낌 18종과 Leica 느낌 5종이 기본으로 들어 있습니다.
+<p align="center">
+  <img src="docs/readme/screens/compare.webp" width="49%" alt="가운데 선을 끌어 원본과 비교. 하코다테 고료카쿠 사진의 왼쪽은 원본, 오른쪽은 보정 후">
+  <img src="docs/readme/screens/strength.webp" width="49%" alt="필터를 고르고 강도를 조절. Velvia를 85%로 입힌 모습">
+</p>
+<p align="center">
+  <img src="docs/readme/screens/create.webp" width="49%" alt="사진 한 장에서 필터 만들기. 팔레트와 분위기를 분석하고 이름을 제안한다">
+  <img src="docs/readme/screens/tools.webp" width="49%" alt="보정 도구 28가지. 보정 7가지와 부분·인물 7가지가 보인다">
+</p>
+
+Fuji 느낌 18종과 Leica 느낌 5종이 기본으로 들어 있습니다. 첫 번째 그림은 앱에서 필터를 하나씩 입힌 화면을 나란히 붙인 것입니다.
 
 ## 아키텍처
 
