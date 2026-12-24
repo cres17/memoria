@@ -31,10 +31,10 @@ iPhone 17에서 필터 하나를 만드는 데 0.14초, 4K 사진 한 장을 저
 ## 화면
 
 <p align="center">
-  <img src="docs/readme/screens/home.webp" width="24%" alt="홈">
-  <img src="docs/readme/screens/filter.webp" width="24%" alt="편집기에서 Classic Chrome 필터를 입힌 하코다테 고료카쿠 사진">
-  <img src="docs/readme/screens/tools.webp" width="24%" alt="도구 목록. 보정, 구성, 부분과 인물, 효과, 합성으로 나뉜다">
-  <img src="docs/readme/screens/create.webp" width="24%" alt="필터 만들기. 고른 사진의 색을 분석해 팔레트와 분위기를 보여 준다">
+  <img src="docs/readme/screens/home.webp" width="23%" alt="홈">
+  <img src="docs/readme/screens/filter.webp" width="23%" alt="편집기에서 Classic Chrome 필터를 입힌 하코다테 고료카쿠 사진">
+  <img src="docs/readme/screens/tools.webp" width="23%" alt="도구 목록. 보정, 구성, 부분과 인물, 효과, 합성으로 나뉜다">
+  <img src="docs/readme/screens/create.webp" width="23%" alt="필터 만들기. 고른 사진의 색을 분석해 팔레트와 분위기를 보여 준다">
 </p>
 
 Fuji 느낌 18종과 Leica 느낌 5종이 기본으로 들어 있습니다. 되돌리기는 100번까지 되고, 편집하다 앱을 닫아도 이어서 할 수 있습니다.
