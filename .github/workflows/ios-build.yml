@@ -157,10 +157,26 @@ jobs:
           XCODE_XCCONFIG_FILE: ${{ github.workspace }}/ios/Flutter/SimulatorCI.xcconfig
         run: |
           set -euo pipefail
-          flutter test integration_test/settings_recovery_ui_test.dart --device-id "$IOS_SIMULATOR_ID" --reporter compact
-          flutter test integration_test/editor_whitebox_device_test.dart --device-id "$IOS_SIMULATOR_ID" --reporter compact
-          flutter test integration_test/editor_performance_test.dart --device-id "$IOS_SIMULATOR_ID" --reporter compact
-          flutter test integration_test/ios_native_webp_test.dart --device-id "$IOS_SIMULATOR_ID" --reporter compact
+          # 빌드가 끝난 뒤 시뮬레이터에서 앱이 시작되지 않아 작업 제한 시간까지 멈춘 적이 있다.
+          # 10분을 넘긴 때만 시뮬레이터를 다시 켜고 한 번 더 실행한다(보통 3~4분). 테스트 실패는
+          # 다시 실행하지 않는다. macOS에는 timeout 명령이 없어 perl의 alarm(종료 코드 142)을 쓴다.
+          run_test() {
+            perl -e 'alarm shift; exec @ARGV or die' 600 \
+              flutter test "$1" --device-id "$IOS_SIMULATOR_ID" --reporter compact
+          }
+          for target in settings_recovery_ui editor_whitebox_device editor_performance ios_native_webp; do
+            status=0
+            run_test "integration_test/${target}_test.dart" || status=$?
+            if [ "$status" -eq 142 ]; then
+              echo "::warning::${target}: 시뮬레이터에서 시작되지 않아 다시 실행합니다."
+              xcrun simctl shutdown "$IOS_SIMULATOR_ID" || true
+              xcrun simctl boot "$IOS_SIMULATOR_ID"
+              xcrun simctl bootstatus "$IOS_SIMULATOR_ID" -b
+              status=0
+              run_test "integration_test/${target}_test.dart" || status=$?
+            fi
+            [ "$status" -eq 0 ] || exit "$status"
+          done
 
       - name: Build unsigned iOS release (no codesign)
         run: |
