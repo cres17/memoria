@@ -30,3 +30,8 @@ onnxruntime>=1.16.0
 
 # 이미지 다운로드
 requests>=2.33.0
+
+# timm(huggingface_hub) · requests가 끌어오는 하위 의존성 중 알려진 취약점이 있는 버전 제외
+certifi>=2026.10.18
+httpcore2>=2.10.0
+httpx2>=2.12.0
