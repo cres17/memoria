@@ -9,7 +9,8 @@ import 'tone_math.dart';
 //
 // 1. 조심스러운 추정: 장면 때문일 수 있는 차이를 빼고 남은 보정만 되짚는다.
 // 2. 가까운 색끼리 옮기기: 1을 입힌 보통 사진의 색들을 참조 사진에 있는 가까운 색 쪽으로 당긴다.
-//    참조에 비슷한 색이 없으면 그대로 둔다. 숲 사진으로 만들어도 파란 하늘은 파랗게 남는다.
+//    밝기를 먼저 맞추고 비슷한 밝기끼리 색을 맞춘다. 참조에 비슷한 색이 없으면 그대로 둔다. 숲
+//    사진으로 만들어도 파란 하늘은 파랗게 남는다.
 //
 // ml_pipeline/reference_tone.py와 같은 계산이다.
 
@@ -34,13 +35,15 @@ const _slopeLow = 0.3, _slopeHigh = 2.4;
 /// 넓이가 이보다 작은 색은 버린다.
 const _paletteFloor = 2e-4;
 
-/// 이보다 먼 색끼리는 옮기지 않는 편이 낫다고 본다.
-const _reach = 0.30;
+/// 옮길 때 가깝다고 볼 폭과, 밝기 차이를 색 차이의 몇 배로 칠지. 색을 맞출 때는 밝기가 비슷한
+/// 것끼리 본다.
+typedef _Step = ({double width, double lightScale});
+const _Step _lightStep = (width: 0.08, lightScale: 0.5);
+const _Step _colorStep = (width: 0.06, lightScale: 1.5);
 
-/// 가깝다고 볼 폭. 밝기 차이는 색 차이의 절반으로 친다.
-const _width = 0.08, _lightScale = 0.5;
+/// 짝을 짓는 세기. 1이면 아무리 멀어도 짝을 지어 옮긴다.
+const _slack = 0.875;
 const _rounds = 40;
-const double _slack = _reach * _reach / (_reach * _reach + 2 * _width * _width);
 
 /// 기본 세기와 '사진 그대로'에서 2단계를 진행하는 비율.
 const _shares = [0.45, 1.0];
@@ -121,7 +124,15 @@ class ToneField {
   final careful = _CarefulTone.estimate(samples, weights);
   final plain = _Palette.plain().map(careful.move);
   final target = _Palette.of(samples, weights);
-  final toTarget = _demand(plain, target), toPlain = _demand(plain, plain);
+
+  // 밝기와 색을 한 번에 옮기면 노을의 밝은 주황이 중간 밝기의 푸른빛과 섞여 사라진다.
+  final light = _Mover(plain, target, _lightStep);
+  final lit = plain.map((color) => (
+        (color.$1 + light.move(color).$1).clamp(0.0, 1.0),
+        color.$2,
+        color.$3,
+      ));
+  final colors = _Mover(lit, target, _colorStep);
 
   final after = [for (final _ in _shares) Float64List(toneNodes * 3)];
   for (var i = 0; i < toneLights; i++) {
@@ -133,18 +144,16 @@ class ToneField {
           toneFirstB + b * toneColorStep,
         );
         final start = careful.move(node);
-        final (there, strength) = _pulled(start, target, toTarget);
-        final (here, crowd) = _pulled(start, plain, toPlain);
-        final share =
-            math.pow(math.min(1.0, strength / (crowd + 1e-12)), 1 - _slack) *
-                math.min(1.0, crowd / 0.002);
+        final rise = light.move(start).$1;
+        final (_, da, db) = colors
+            .move(((start.$1 + rise).clamp(0.0, 1.0), start.$2, start.$3));
         final at = toneNode(i, a, b) * 3;
         for (var s = 0; s < _shares.length; s++) {
-          final amount = _shares[s] * share;
+          final share = _shares[s];
           final color = _limitTurn(node, (
-            (start.$1 + amount * (there.$1 - here.$1)).clamp(0.0, 1.0),
-            start.$2 + amount * (there.$2 - here.$2),
-            start.$3 + amount * (there.$3 - here.$3),
+            (start.$1 + share * rise).clamp(0.0, 1.0),
+            start.$2 + share * da,
+            start.$3 + share * db,
           ));
           after[s][at] = color.$1;
           after[s][at + 1] = color.$2;
@@ -303,63 +312,89 @@ class _Palette {
   }
 }
 
-/// [source]의 색을 [target]으로 옮길 때 target의 색마다 끌어당기는 힘(불균형 최적 수송).
+/// [source]를 [target]으로 옮기는 방법. 색을 넣으면 옮길 양이 나온다.
 ///
 /// 모든 색을 억지로 옮기지 않는다. 멀리 있는 색은 짝을 찾지 못한 채 남는다.
-Float64List _demand(_Palette source, _Palette target) {
-  final m = source.length, n = target.length;
-  final from = source.rows, to = target.rows;
-  final kernel = Float64List(m * n);
-  for (var i = 0, k = 0; i < m; i++) {
-    for (var j = 0; j < n; j++, k++) {
-      kernel[k] = 1e-30 +
-          _nearness(from[i * 4], from[i * 4 + 1], from[i * 4 + 2], to, j * 4);
-    }
-  }
-  final push = Float64List(m);
-  final pull = Float64List(n)..fillRange(0, n, 1);
-  final sums = Float64List(n);
-  for (var round = 0; round < _rounds; round++) {
-    sums.fillRange(0, n, 0);
-    for (var i = 0; i < m; i++) {
-      final row = i * n;
-      var sum = 0.0;
-      for (var j = 0; j < n; j++) {
-        sum += kernel[row + j] * pull[j];
-      }
-      final force = math.pow(from[i * 4 + 3] / sum, _slack).toDouble();
-      push[i] = force;
-      for (var j = 0; j < n; j++) {
-        sums[j] += force * kernel[row + j];
-      }
-    }
-    for (var j = 0; j < n; j++) {
-      pull[j] = math.pow(to[j * 4 + 3] / sums[j], _slack).toDouble();
-    }
-  }
-  return pull;
-}
+class _Mover {
+  final _Palette source, target;
+  final _Step step;
 
-/// (끌려가는 자리, 끌어당기는 힘의 합)
-(_Lab, double) _pulled(_Lab point, _Palette target, Float64List pull) {
-  final rows = target.rows;
-  var total = 0.0, l = 0.0, a = 0.0, b = 0.0;
-  for (var j = 0; j < pull.length; j++) {
-    final weight =
-        pull[j] * _nearness(point.$1, point.$2, point.$3, rows, j * 4);
-    total += weight;
-    l += weight * rows[j * 4];
-    a += weight * rows[j * 4 + 1];
-    b += weight * rows[j * 4 + 2];
-  }
-  final sum = total + 1e-12;
-  return ((l / sum, a / sum, b / sum), total);
-}
+  /// target과 source의 색마다 끌어당기는 힘.
+  final Float64List _toTarget, _toSource;
 
-double _nearness(double l, double a, double b, Float64List rows, int at) {
-  final dl = (l - rows[at]) * _lightScale;
-  final da = a - rows[at + 1], db = b - rows[at + 2];
-  return math.exp(-(dl * dl + da * da + db * db) / (2 * _width * _width));
+  _Mover(this.source, this.target, this.step)
+      : _toTarget = _demand(source, target, step),
+        _toSource = _demand(source, source, step);
+
+  _Lab move(_Lab color) {
+    final (there, strength) = _pulled(color, target, _toTarget);
+    final (here, crowd) = _pulled(color, source, _toSource);
+    final share =
+        math.pow(math.min(1.0, strength / (crowd + 1e-12)), 1 - _slack) *
+            math.min(1.0, crowd / 0.002);
+    return (
+      (there.$1 - here.$1) * share,
+      (there.$2 - here.$2) * share,
+      (there.$3 - here.$3) * share,
+    );
+  }
+
+  /// (끌려가는 자리, 끌어당기는 힘의 합)
+  (_Lab, double) _pulled(_Lab color, _Palette palette, Float64List pull) {
+    final rows = palette.rows;
+    var total = 0.0, l = 0.0, a = 0.0, b = 0.0;
+    for (var j = 0; j < pull.length; j++) {
+      final weight =
+          pull[j] * _nearness(color.$1, color.$2, color.$3, rows, j * 4, step);
+      total += weight;
+      l += weight * rows[j * 4];
+      a += weight * rows[j * 4 + 1];
+      b += weight * rows[j * 4 + 2];
+    }
+    final sum = total + 1e-12;
+    return ((l / sum, a / sum, b / sum), total);
+  }
+
+  /// 불균형 최적 수송을 푼다.
+  static Float64List _demand(_Palette source, _Palette target, _Step step) {
+    final m = source.length, n = target.length;
+    final from = source.rows, to = target.rows;
+    final kernel = Float64List(m * n);
+    for (var i = 0, k = 0; i < m; i++) {
+      final l = from[i * 4], a = from[i * 4 + 1], b = from[i * 4 + 2];
+      for (var j = 0; j < n; j++, k++) {
+        kernel[k] = 1e-30 + _nearness(l, a, b, to, j * 4, step);
+      }
+    }
+    final pull = Float64List(n)..fillRange(0, n, 1);
+    final sums = Float64List(n);
+    for (var round = 0; round < _rounds; round++) {
+      sums.fillRange(0, n, 0);
+      for (var i = 0; i < m; i++) {
+        final row = i * n;
+        var sum = 0.0;
+        for (var j = 0; j < n; j++) {
+          sum += kernel[row + j] * pull[j];
+        }
+        final push = math.pow(from[i * 4 + 3] / sum, _slack).toDouble();
+        for (var j = 0; j < n; j++) {
+          sums[j] += push * kernel[row + j];
+        }
+      }
+      for (var j = 0; j < n; j++) {
+        pull[j] = math.pow(to[j * 4 + 3] / sums[j], _slack).toDouble();
+      }
+    }
+    return pull;
+  }
+
+  static double _nearness(
+      double l, double a, double b, Float64List rows, int at, _Step step) {
+    final dl = (l - rows[at]) * step.lightScale;
+    final da = a - rows[at + 1], db = b - rows[at + 2];
+    return math
+        .exp(-(dl * dl + da * da + db * db) / (2 * step.width * step.width));
+  }
 }
 
 /// 색마다 정체성을 지킨다. 피부색은 거의 돌지 않게, 진한 색은 이웃한 색까지만 돌게 한다.

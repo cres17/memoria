@@ -3,7 +3,8 @@
 사진 한 장의 색은 "원래 장면의 색 + 보정"이라 둘을 완전히 나눌 수 없다. 그래서 두 단계로 옮긴다.
   1. 조심스러운 추정: 장면 때문일 수 있는 차이를 빼고 남은 보정만 되짚는다. 사진이 적으면 약해진다.
   2. 가까운 색끼리 옮기기: 1을 입힌 보통 사진의 색들을, 참조 사진에 있는 가까운 색 쪽으로 당긴다.
-     참조에 비슷한 색이 없으면 그대로 둔다. 숲 사진으로 만들어도 파란 하늘은 파랗게 남는다.
+     밝기를 먼저 맞추고 비슷한 밝기끼리 색을 맞춘다. 참조에 비슷한 색이 없으면 그대로 둔다.
+     숲 사진으로 만들어도 파란 하늘은 파랗게 남는다.
 2를 조금만 하면 기본 세기, 끝까지 하면 '사진 그대로'다. 결과는 Oklab의 작은 격자에 담아 이어 읽는다.
 """
 
@@ -37,9 +38,10 @@ SLOPE_LOW, SLOPE_HIGH = 0.3, 2.4         # 밝기 기울기의 한계
 
 PALETTE_LIGHT, PALETTE_COLOUR = 0.05, 0.025    # 비슷한 색을 하나로 묶는 칸의 크기
 PALETTE_FLOOR = 2e-4     # 넓이가 이보다 작은 색은 버린다
-REACH = 0.30             # 이보다 먼 색끼리는 옮기지 않는 편이 낫다고 본다
-WIDTH = 0.08             # 가깝다고 볼 폭
-LIGHT_SCALE = 0.5        # 밝기 차이는 색 차이의 절반으로 친다
+# 옮길 때 가깝다고 볼 폭과, 밝기 차이를 색 차이의 몇 배로 칠지. 색을 맞출 때는 밝기가 비슷한 것끼리 본다.
+LIGHT_STEP = (0.08, 0.5)
+COLOUR_STEP = (0.06, 1.5)
+SLACK = 0.875            # 짝을 짓는 세기. 1이면 아무리 멀어도 짝을 지어 옮긴다
 ROUNDS = 40
 SHARES = (0.45, 1.0)     # 기본 세기와 '사진 그대로'에서 옮기는 비율
 
@@ -237,32 +239,42 @@ def palette(labs: list[np.ndarray], weight: np.ndarray) -> np.ndarray:
     return np.c_[rows[:, :3] / rows[:, 3:], rows[:, 3] / rows[:, 3].sum()]
 
 
-def nearness(x: np.ndarray, y: np.ndarray) -> np.ndarray:
-    gap = (x[:, None] - y[None]) * np.array([LIGHT_SCALE, 1, 1])
-    return np.exp(-(gap ** 2).sum(-1) / (2 * WIDTH ** 2))
+def nearness(x: np.ndarray, y: np.ndarray, step: tuple[float, float]) -> np.ndarray:
+    width, light_scale = step
+    gap = (x[:, None] - y[None]) * np.array([light_scale, 1, 1])
+    return np.exp(-(gap ** 2).sum(-1) / (2 * width ** 2))
 
 
-_SLACK = REACH ** 2 / (REACH ** 2 + 2 * WIDTH ** 2)
-
-
-def demand(source: np.ndarray, target: np.ndarray) -> np.ndarray:
+def demand(source: np.ndarray, target: np.ndarray, step: tuple[float, float]) -> np.ndarray:
     """source의 색을 target으로 옮길 때 target의 색마다 끌어당기는 힘(불균형 최적 수송).
 
     모든 색을 억지로 옮기지 않는다. 멀리 있는 색은 짝을 찾지 못한 채 남는다.
     """
-    kernel = nearness(source[:, :3], target[:, :3]) + 1e-30
+    kernel = nearness(source[:, :3], target[:, :3], step) + 1e-30
     pull = np.ones(len(target))
     for _ in range(ROUNDS):
-        push = (source[:, 3] / (kernel @ pull)) ** _SLACK
-        pull = (target[:, 3] / (push @ kernel)) ** _SLACK
+        push = (source[:, 3] / (kernel @ pull)) ** SLACK
+        pull = (target[:, 3] / (push @ kernel)) ** SLACK
     return pull
 
 
-def pulled(points: np.ndarray, target: np.ndarray, pull: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """(points가 끌려가는 자리, 끌어당기는 힘의 합)"""
-    weight = nearness(points, target[:, :3]) * pull
-    total = weight.sum(1)
-    return weight @ target[:, :3] / (total[:, None] + 1e-12), total
+def mover(source: np.ndarray, target: np.ndarray, step: tuple[float, float]):
+    """source를 target으로 옮기는 방법을 구한다. 돌려주는 함수에 색을 넣으면 옮길 양이 나온다."""
+    to_target, to_source = demand(source, target, step), demand(source, source, step)
+
+    def pulled(points: np.ndarray, rows: np.ndarray, pull: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """(points가 끌려가는 자리, 끌어당기는 힘의 합)"""
+        weight = nearness(points, rows[:, :3], step) * pull
+        total = weight.sum(1)
+        return weight @ rows[:, :3] / (total[:, None] + 1e-12), total
+
+    def move(points: np.ndarray) -> np.ndarray:
+        there, strength = pulled(points, target, to_target)
+        here, crowd = pulled(points, source, to_source)
+        share = np.minimum(1, strength / (crowd + 1e-12)) ** (1 - SLACK) * np.minimum(1, crowd / 0.002)
+        return (there - here) * share[:, None]
+
+    return move
 
 
 def turn_limit(before: np.ndarray, after: np.ndarray) -> np.ndarray:
@@ -323,10 +335,12 @@ def absorb(labs: list[np.ndarray], feats: np.ndarray, weight: np.ndarray, prior:
     plain = np.c_[careful_move(params, prior["palette"][:, :3]), prior["palette"][:, 3]]
     target = palette(labs, weight)
     start = careful_move(params, NODES)
-    there, strength = pulled(start, target, demand(plain, target))
-    here, crowd = pulled(start, plain, demand(plain, plain))
-    share = (np.minimum(1, strength / (crowd + 1e-12)) ** (1 - _SLACK) * np.minimum(1, crowd / 0.002))[:, None]
-    move = (there - here) * share
+
+    # 밝기와 색을 한 번에 옮기면 노을의 밝은 주황이 중간 밝기의 푸른빛과 섞여 사라진다.
+    light = mover(plain, target, LIGHT_STEP)
+    lit = lambda colours: np.c_[np.clip(colours[:, 0] + light(colours[:, :3])[:, 0], 0, 1), colours[:, 1:]]
+    colour = mover(lit(plain), target, COLOUR_STEP)
+    move = np.c_[light(start)[:, 0], colour(lit(start))[:, 1:]]
     fields = []
     for amount in SHARES:
         after = start + amount * move

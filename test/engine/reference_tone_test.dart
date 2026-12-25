@@ -240,6 +240,30 @@ void main() {
     }
   });
 
+  test('노을처럼 밝은 곳에만 있는 색은 밝은 곳에만 담는다', () {
+    // 어두운 곳은 푸르고, 넓지 않은 밝은 곳만 주황인 사진.
+    List<double> sunset(double r, double g, double b) {
+      final light = math.pow(0.3 * r + 0.59 * g + 0.11 * b, 1.3).toDouble();
+      final glow = ((light - 0.55) * 5).clamp(0.0, 1.0);
+      return [
+        (light + 0.12 * glow - 0.05 * (1 - glow)).clamp(0.0, 1.0),
+        light,
+        (light + 0.09 * (1 - glow) - 0.25 * glow).clamp(0.0, 1.0),
+      ];
+    }
+
+    var bright = 0.0, dark = 0.0;
+    for (var seed = 1; seed <= 6; seed++) {
+      final look = _toneOf([toneScene(seed, grade: sunset)]).look(_fullMix);
+      double warmth(double grey) =>
+          rgbToOklab(look.apply(RgbColor(grey, grey, grey))).b;
+      bright += warmth(0.9) / 6;
+      dark += warmth(0.3) / 6;
+    }
+    expect(bright, greaterThan(0.028));
+    expect(dark, lessThan(-0.03));
+  });
+
   test('담지 않으면 원본 그대로이고, 항목마다 따로 담긴다', () {
     final tone = _toneOf([toneScene(1, grade: warmGrade)]);
     final none = tone.look(_none);
