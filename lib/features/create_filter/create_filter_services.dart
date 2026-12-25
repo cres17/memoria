@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, listEquals, visibleForTesting;
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 import 'package:photo_manager/photo_manager.dart';
@@ -424,8 +426,27 @@ class PhotoManagerRecentPhotoSource implements RecentPhotoSource {
     final asset = _assetsById[assetId] ?? await AssetEntity.fromId(assetId);
     if (asset == null) return null;
     _assetsById[assetId] = asset;
-    return (await asset.file)?.path;
+    return (await openableFile(asset))?.path;
   }
+}
+
+/// 사진 보관함의 사진을 앱이 열 수 있는 파일로 받는다. 카메라가 적어 둔 촬영 기록은 되도록 남긴다.
+///
+/// iOS의 [AssetEntity.file]은 사진을 JPEG로 다시 저장하면서 촬영 기록을 지운다. 처음부터 JPEG인
+/// 사진은 원본을 받고, 앱의 모든 화면이 열지는 못하는 HEIC와 RAW만 다시 저장한 것을 쓴다.
+@visibleForTesting
+Future<File?> openableFile(AssetEntity asset) async {
+  if (defaultTargetPlatform == TargetPlatform.iOS &&
+      await asset.mimeTypeAsync == 'image/jpeg') {
+    final original = await asset.originFile;
+    if (original != null && await _isJpeg(original)) return original;
+  }
+  return asset.file;
+}
+
+Future<bool> _isJpeg(File file) async {
+  final start = await file.openRead(0, 2).expand((bytes) => bytes).toList();
+  return listEquals(start, const [0xFF, 0xD8]);
 }
 
 abstract class CreateFilterPreviewRenderer {
