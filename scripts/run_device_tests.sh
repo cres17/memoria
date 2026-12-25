@@ -10,6 +10,7 @@ tests=(
   integration_test/editor_whitebox_device_test.dart
   integration_test/ios_native_webp_test.dart
   integration_test/settings_recovery_ui_test.dart
+  integration_test/tone_filter_device_test.dart
 )
 for target in "${tests[@]}"; do
   if [ ! -f "$target" ]; then
