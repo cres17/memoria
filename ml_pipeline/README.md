@@ -170,20 +170,21 @@ affine color transform을 맞추고, 그 잔차를 coarse residual LUT로 보강
 ### Reference Tone — 참조 사진 1~5장의 톤
 
 앱이 참조 사진으로 필터를 만들 때 쓰는 통계를 구한다. 무보정 사진에 무작위 보정을 입혀
-특징이 보정 때문에 얼마나, 장면 때문에 얼마나 달라지는지 나눠 재고, 무보정 사진의 평균적인
-밝기와 색 분포도 함께 구한다.
+특징이 보정 때문에 얼마나, 장면 때문에 얼마나 달라지는지 나눠 재고, 무보정 사진의 색을 모은
+팔레트도 함께 만든다.
 
 ```bash
 # 통계(lib/engine/reference_tone_prior.dart)와 검증용 자료를 다시 만든다
-python ml_pipeline/54_fit_reference_tone_prior.py --photos <무보정 사진 폴더>
+python ml_pipeline/54_fit_reference_tone_prior.py --photos <무보정 사진 폴더> [<폴더> ...]
 
-# 정답 보정과의 색 차이, 참조 사진과의 분위기 거리를 잰다
-python ml_pipeline/55_evaluate_reference_tone.py --photos <무보정 사진 폴더>
+# 정답 보정과의 색 차이, 참조 사진과의 분위기 거리, 피부색이 벗어나는 비율을 잰다
+python ml_pipeline/55_evaluate_reference_tone.py --photos <무보정 사진 폴더> [<폴더> ...]
 ```
 
-계산은 `reference_tone.py`에 있고 앱의 `lib/engine/reference_tone.dart`와 같아야 한다.
-지금 통계는 무보정 사진 27장(직접 찍은 사진, 저장소의 예시 사진, scikit-image와 scikit-learn의
-표본 사진, Wikimedia Commons의 공개 사진)으로 구했다. 사진은 저장소에 넣지 않았다.
+계산은 `reference_tone.py`에 있고 앱의 `lib/engine/reference_tone.dart`, `tone_transport.dart`와
+같아야 한다. 지금 통계는 무보정 사진 51장(직접 찍은 사진, 저장소의 예시 사진, scikit-image와
+scikit-learn의 표본 사진, Wikimedia Commons의 공개 사진 27장과 Kodak 표본 사진 24장)으로 구했다.
+색 프로필이 있는 사진은 sRGB로 바꿔 읽는다. 사진은 저장소에 넣지 않았다.
 
 ---
 
