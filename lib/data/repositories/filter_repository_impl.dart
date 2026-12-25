@@ -104,7 +104,10 @@ class FilterRepositoryImpl implements FilterRepository {
     if (!await metaFile.exists()) return null;
     try {
       final raw = await metaFile.readAsString();
-      return FilterPreset.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      return _relocate(
+        FilterPreset.fromJson(jsonDecode(raw) as Map<String, dynamic>),
+        dir.path,
+      );
     } catch (error, stackTrace) {
       ErrorLogger.log(
         'Custom filter metadata was unreadable; skipping the preset',
@@ -113,6 +116,22 @@ class FilterRepositoryImpl implements FilterRepository {
       );
       return null;
     }
+  }
+
+  /// 아이폰은 앱을 업데이트하면 문서 폴더의 위치가 바뀐다. 저장할 때 적어 둔 절대 경로를 믿지 않고
+  /// 지금 폴더에 있는 같은 파일을 가리키게 한다.
+  FilterPreset _relocate(FilterPreset preset, String filtersPath) {
+    final marker = '/filters/${preset.id}/';
+    String here(String path) {
+      final at = path.lastIndexOf(marker);
+      if (at < 0) return path;
+      return '$filtersPath/${preset.id}/${path.substring(at + marker.length)}';
+    }
+
+    return preset.copyWith(
+      lutPath: here(preset.lutPath),
+      thumbnailPath: here(preset.thumbnailPath),
+    );
   }
 
   @override
