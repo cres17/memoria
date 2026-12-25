@@ -101,6 +101,7 @@ class S {
     'tone.level_full': '사진 그대로',
     'tone.hint_tone': '장면의 색은 빼고 톤만 담아요. 사진이 많을수록 정확해요.',
     'tone.hint_recorded': '원본에 적힌 {look} 톤만 담아요.',
+    'tone.hint_standard': 'Provia는 표준 톤이라 색이 거의 그대로예요.',
     'tone.hint_default': '톤에 사진의 분위기를 조금 더해 담아요.',
     'tone.hint_strong': '사진의 분위기를 더 많이 담아요.',
     'tone.hint_full': '장면의 색까지 사진과 가장 비슷하게 담아요.',
@@ -582,6 +583,8 @@ class S {
     'tone.level_full': 'Like the photo',
     'tone.hint_tone': 'Only the tone, without the scene\'s colors.',
     'tone.hint_recorded': 'Only the {look} tone recorded in the original.',
+    'tone.hint_standard':
+        'Provia is the standard tone, so colors barely change.',
     'tone.hint_default': 'The tone plus a little of the photo\'s mood.',
     'tone.hint_strong': 'More of the photo\'s mood.',
     'tone.hint_full':

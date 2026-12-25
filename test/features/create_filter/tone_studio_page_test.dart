@@ -121,6 +121,13 @@ void main() {
     expect(find.text('원본에 적힌 Velvia 톤만 담아요.'), findsOneWidget);
   });
 
+  testWidgets('표준 톤으로 찍은 사진은 톤만 담아도 색이 그대로라고 알려 준다', (tester) async {
+    await open(tester, [recordedSample(CameraLook.standard)]);
+    await tester.tap(find.text('톤만'));
+    await tester.pump();
+    expect(find.text('Provia는 표준 톤이라 색이 거의 그대로예요.'), findsOneWidget);
+  });
+
   testWidgets('사진마다 쓰임을 고르면 반영 비율이 바뀐다', (tester) async {
     final result = await open(tester, warm(3));
     await tester.tap(find.text('사진 쓰임'));

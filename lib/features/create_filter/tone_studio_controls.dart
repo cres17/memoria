@@ -214,6 +214,7 @@ class _AmountControls extends StatelessWidget {
           child: Center(
             child: Text(
               switch ((chosen?.$1, look)) {
+                ('tone', CameraLook.standard) => S.get('tone.hint_standard'),
                 ('tone', final look?) =>
                   S.get('tone.hint_recorded').replaceAll('{look}', look.label),
                 (final name, _) => S.get('tone.hint_${name ?? 'custom'}'),
