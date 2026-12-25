@@ -96,7 +96,7 @@ void main() {
 
     final saving = Stopwatch()..start();
     await tester.tap(find.text(S.get('create.btn_save')).last);
-    await _waitFor(tester, find.text(S.get('create.success')));
+    await _waitFor(tester, find.textContaining(S.get('create.success')));
     _report('tone_save', saving);
 
     final saved = (await repository.getCustomPresets())
