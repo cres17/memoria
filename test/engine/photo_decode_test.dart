@@ -7,6 +7,8 @@ import 'package:memoria/core/utils/photo_pixels.dart';
 import 'package:memoria/engine/color_profile.dart';
 import 'package:memoria/engine/photo_decode.dart';
 
+import '../../integration_test/support/heic_fixture.dart';
+
 // 여섯 칸에 같은 색을 칠하고 Display P3와 Adobe RGB로 저장한 사진이다.
 const _colors = [
   (200, 40, 40),
@@ -48,14 +50,10 @@ void main() {
   }
 
   test('파일에서 프로필만 떼어 내고 나머지는 그대로 둔다', () {
-    for (final (name, size) in [
-      ('display_p3.jpg', 480),
-      ('adobe_rgb.png', 374),
-    ]) {
+    for (final name in ['display_p3.jpg', 'adobe_rgb.png']) {
       final file = read(name);
       final (profile, rest) = ColorProfile.detach(file);
-      expect(profile, hasLength(size));
-      expect(ColorProfile.parse(profile!)!.isSrgb, isFalse);
+      expect(profile!.isSrgb, isFalse);
       expect(rest.length, lessThan(file.length));
 
       final before = img.decodeImage(file)!, after = img.decodeImage(rest)!;
@@ -68,12 +66,38 @@ void main() {
     final other = Uint8List.fromList(List.generate(64, (i) => i));
     expect(ColorProfile.detach(other), (null, other));
     // 중간에 잘린 파일에서도 멈추거나 예외를 던지지 않는다.
-    for (final name in ['display_p3.jpg', 'adobe_rgb.png']) {
-      final file = read(name);
+    for (final file in [
+      read('display_p3.jpg'),
+      read('adobe_rgb.png'),
+      buildP3Heic(),
+    ]) {
       for (var length = 0; length < file.length; length += 7) {
         ColorProfile.detach(Uint8List.sublistView(file, 0, length));
       }
     }
+  });
+
+  test('HEIC는 상자의 자리를 지키며 프로필만 가린다', () {
+    final file = buildP3Heic();
+    final (profile, rest) = ColorProfile.detach(file);
+    expect(profile!.isSrgb, isFalse);
+    expect(rest, hasLength(file.length));
+    final changed = [
+      for (var i = 0; i < file.length; i++)
+        if (file[i] != rest[i]) i,
+    ];
+    final name = String.fromCharCodes(file).indexOf('colr');
+    expect(changed, everyElement(inInclusiveRange(name, name + 3)));
+    expect(String.fromCharCodes(rest, name, name + 4), 'free');
+    expect(ColorProfile.detach(rest).$1, isNull);
+  });
+
+  test('읽지 못하는 프로필은 떼지 않고 디코더에 맡긴다', () {
+    final file = buildP3Heic();
+    file[String.fromCharCodes(file).indexOf('acsp')] = 0;
+    final (profile, rest) = ColorProfile.detach(file);
+    expect(profile, isNull);
+    expect(rest, same(file));
   });
 
   test('프로필이 없거나 읽을 수 없으면 화소를 건드리지 않는다', () {

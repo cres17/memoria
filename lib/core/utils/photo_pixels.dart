@@ -24,8 +24,7 @@ class PhotoPixels {
     Uint8List bytes, {
     required int longestSide,
   }) async {
-    final (icc, file) = ColorProfile.detach(bytes);
-    final profile = icc == null ? null : ColorProfile.parse(icc);
+    final (profile, file) = ColorProfile.detach(bytes);
     final codec = await ui.instantiateImageCodecWithSize(
       await ui.ImmutableBuffer.fromUint8List(file),
       getTargetSize: (width, height) {

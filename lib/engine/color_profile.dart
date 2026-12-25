@@ -40,18 +40,21 @@ class ColorProfile {
     return null;
   }
 
-  /// JPEG나 PNG 파일에서 프로필을 떼어 낸다. (프로필, 프로필을 뺀 파일)을 돌려준다.
+  /// JPEG, PNG, HEIC 파일에서 프로필을 떼어 낸다. (프로필, 프로필을 뺀 파일)을 돌려준다.
   ///
   /// 기기의 디코더는 프로필을 반영할 때도 있고 무시할 때도 있다. 떼어 내고 열면 어디서나 파일에 적힌
-  /// 화소 그대로 나오므로, 색은 [convert]로 한 번만 바꾸면 된다.
-  static (Uint8List?, Uint8List) detach(Uint8List file) {
-    if (file.length > 12 && file[0] == 0xFF && file[1] == 0xD8) {
-      return _detachJpeg(file);
-    }
-    if (file.length > 12 && file[0] == 0x89 && file[1] == 0x50) {
-      return _detachPng(file);
-    }
-    return (null, file);
+  /// 화소 그대로 나오므로, 색은 [convert]로 한 번만 바꾸면 된다. 여기서 읽지 못하는 프로필이면 파일을
+  /// 그대로 두고 디코더에 맡긴다.
+  static (ColorProfile?, Uint8List) detach(Uint8List file) {
+    if (file.length < 12) return (null, file);
+    final (bytes, rest) = switch (file) {
+      [0xFF, 0xD8, ...] => _detachJpeg(file),
+      [0x89, 0x50, ...] => _detachPng(file),
+      _ when String.fromCharCodes(file, 4, 8) == 'ftyp' => _detachHeic(file),
+      _ => (null, file),
+    };
+    final profile = bytes == null ? null : parse(bytes);
+    return profile == null ? (null, file) : (profile, rest);
   }
 
   /// sRGB와 눈에 띄는 차이가 없는 프로필. 바꿔도 달라지는 화소가 없다.
@@ -222,6 +225,50 @@ class ColorProfile {
       }
     }
     return (null, file);
+  }
+
+  /// HEIC는 상자를 겹쳐 담은 꼴이고 프로필은 meta/iprp/ipco/colr 상자에 있다.
+  ///
+  /// 상자들이 파일 안의 위치와 순서로 서로를 가리키므로, 빼지 않고 이름만 빈 자리(free)로 바꾼다.
+  static (Uint8List?, Uint8List) _detachHeic(Uint8List file) {
+    final data = ByteData.sublistView(file);
+    final rest = Uint8List.fromList(file);
+    final numbers = <int>[]; // 색 공간을 번호로 적은 상자의 위치
+    Uint8List? profile;
+
+    void walk(int at, int limit) {
+      while (at + 8 <= limit) {
+        var size = data.getUint32(at), head = 8;
+        if (size == 1 && at + 16 <= limit) {
+          size = data.getUint32(at + 12); // 64비트 크기. 앞쪽 절반은 늘 0이다.
+          head = 16;
+        }
+        final end = size == 0 ? limit : at + size;
+        if (end < at + head || end > limit) return;
+        switch (_tag(data, at + 4)) {
+          case 'meta':
+            walk(at + head + 4, end);
+          case 'iprp' || 'ipco':
+            walk(at + head, end);
+          case 'colr' when end >= at + head + 8:
+            final kind = _tag(data, at + head);
+            if (kind == 'prof' || kind == 'rICC') {
+              profile ??= Uint8List.sublistView(file, at + head + 4, end);
+              rest.setAll(at + 4, 'free'.codeUnits);
+            } else if (kind == 'nclx') {
+              numbers.add(at + head + 4);
+            }
+        }
+        at = end;
+      }
+    }
+
+    walk(0, file.length);
+    // 프로필이 없어지면 디코더가 번호를 보고 바꿀 수 있다. Display P3(12)를 sRGB(1)로 고쳐 막는다.
+    for (final at in numbers) {
+      if (data.getUint16(at) == 12) rest.setAll(at, const [0, 1]);
+    }
+    return (profile, rest);
   }
 
   static String _tag(ByteData data, int offset) => String.fromCharCodes(
