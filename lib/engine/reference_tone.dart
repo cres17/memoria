@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'camera_look.dart';
 import 'color_utils.dart';
 import 'custom_lut_core.dart';
 import 'reference_tone_prior.dart';
@@ -8,17 +9,18 @@ import 'reference_tone_sample.dart';
 import 'tone_math.dart';
 import 'tone_transport.dart';
 
+export 'camera_look.dart';
 export 'reference_tone_sample.dart';
 
-// 참조 사진 1~5장의 톤을 LUT로 옮긴다.
+// 참조 사진 한 장부터 여러 장까지의 톤을 LUT로 옮긴다.
 //
 // 사진의 색은 "원래 장면의 색 + 보정"이라 둘을 완전히 나눌 수 없다. 어디까지 담고 싶은지는
-// 사용자만 알기 때문에 기본 세기와 '사진 그대로' 두 가지로 읽어 두고 그 사이를 고르게 한다.
+// 사용자만 알기 때문에 장면의 색을 뺀 톤, 기본 세기, '사진 그대로'로 읽어 두고 고르게 한다.
 // 읽는 방법은 tone_transport.dart에 있다. 기준 구현은 ml_pipeline/reference_tone.py다.
 
 const int _features = ReferenceToneSample.featureCount;
 const _distanceShrink = 0.3;
-const _distanceLimit = 1.3;
+const _distanceLimit = 1.05;
 const _leadWeight = 3.0;
 const _monoLow = 0.35, _monoHigh = 0.65;
 const _monoTintCount = 17;
@@ -47,6 +49,7 @@ enum ReferenceRole {
 /// 톤을 항목별로 얼마나 담고, 그 위에서 무엇을 더 조절할지.
 ///
 /// 담는 정도는 0이 담지 않음, 1이 기본, 2가 사진 그대로다. 직접 조절은 -1부터 1까지다.
+/// [toneOnly]면 장면의 색을 빼고 톤만 담는다. 이때 1은 읽은 그대로, 2는 두 배로 진하게다.
 class ToneMix {
   static const double max = 2;
 
@@ -61,6 +64,8 @@ class ToneMix {
 
   final double brightness, contrast, warmth;
 
+  final bool toneOnly;
+
   const ToneMix({
     this.light = 1,
     this.color = 1,
@@ -68,6 +73,7 @@ class ToneMix {
     this.brightness = 0,
     this.contrast = 0,
     this.warmth = 0,
+    this.toneOnly = false,
   });
 
   factory ToneMix.fromJson(Map<String, dynamic> json) {
@@ -85,15 +91,23 @@ class ToneMix {
       brightness: read('brightness', 0, -1, 1),
       contrast: read('contrast', 0, -1, 1),
       warmth: read('warmth', 0, -1, 1),
+      toneOnly: json['toneOnly'] == true,
     );
   }
 
   /// 세 항목을 모두 [amount]만큼 담는다. 직접 조절한 값은 그대로 둔다.
-  ToneMix withLevel(double amount) =>
-      copyWith(light: amount, color: amount, saturation: amount);
+  ToneMix withLevel(double amount, {bool toneOnly = false}) => copyWith(
+        light: amount,
+        color: amount,
+        saturation: amount,
+        toneOnly: toneOnly,
+      );
 
-  bool isLevel(double amount) =>
-      light == amount && color == amount && saturation == amount;
+  bool isLevel(double amount, {bool toneOnly = false}) =>
+      this.toneOnly == toneOnly &&
+      light == amount &&
+      color == amount &&
+      saturation == amount;
 
   bool get isAdjusted => brightness != 0 || contrast != 0 || warmth != 0;
 
@@ -104,6 +118,7 @@ class ToneMix {
     double? brightness,
     double? contrast,
     double? warmth,
+    bool? toneOnly,
   }) =>
       ToneMix(
         light: light ?? this.light,
@@ -112,15 +127,17 @@ class ToneMix {
         brightness: brightness ?? this.brightness,
         contrast: contrast ?? this.contrast,
         warmth: warmth ?? this.warmth,
+        toneOnly: toneOnly ?? this.toneOnly,
       );
 
-  Map<String, double> toJson() => {
+  Map<String, Object> toJson() => {
         'light': light,
         'color': color,
         'saturation': saturation,
         'brightness': brightness,
         'contrast': contrast,
         'warmth': warmth,
+        'toneOnly': toneOnly,
       };
 
   @override
@@ -131,15 +148,19 @@ class ToneMix {
       other.saturation == saturation &&
       other.brightness == brightness &&
       other.contrast == contrast &&
-      other.warmth == warmth;
+      other.warmth == warmth &&
+      other.toneOnly == toneOnly;
 
   @override
-  int get hashCode =>
-      Object.hash(light, color, saturation, brightness, contrast, warmth);
+  int get hashCode => Object.hash(
+      light, color, saturation, brightness, contrast, warmth, toneOnly);
 }
 
 /// 참조 사진들에서 읽은 톤. [look]으로 담는 정도를 정해 필터로 만든다.
 class ReferenceTone {
+  /// 장면의 색을 빼고 조심스럽게 읽은 톤.
+  final ToneField careful;
+
   /// 기본 세기의 톤.
   final ToneField balanced;
 
@@ -158,16 +179,21 @@ class ReferenceTone {
   /// 흑백·단색조로 만들 정도(0~1).
   final double monochrome;
 
+  /// 쓰는 사진 절반 넘게 원본에 적혀 있고, 사진의 색도 그렇게 보이는 카메라 톤.
+  final CameraLook? recordedLook;
+
   /// 단색조에서 밝기마다 도는 색. (a, b)가 번갈아 [_monoTintCount]쌍 들어 있다.
   final Float64List _monoTint;
 
   ReferenceTone._({
+    required this.careful,
     required this.balanced,
     required this.full,
     required this.weights,
     required this.distances,
     required this.outliers,
     required this.monochrome,
+    required this.recordedLook,
     required Float64List monoTint,
   }) : _monoTint = monoTint;
 
@@ -206,12 +232,13 @@ class ReferenceTone {
     final weights = _normalize(
         [for (var i = 0; i < light.length; i++) light[i] + color[i]]);
 
-    var (balanced, full) = _absorb(samples, color);
+    var (:careful, :balanced, :full, :look) = _absorb(samples, color);
     if (role.any(
         (r) => r == ReferenceRole.lightOnly || r == ReferenceRole.colorOnly)) {
-      final (softLight, fullLight) = _absorb(samples, light);
-      balanced = balanced.withLightOf(softLight);
-      full = full.withLightOf(fullLight);
+      final lit = _absorb(samples, light);
+      careful = careful.withLightOf(lit.careful);
+      balanced = balanced.withLightOf(lit.balanced);
+      full = full.withLightOf(lit.full);
     }
 
     var mono = 0.0;
@@ -222,6 +249,7 @@ class ReferenceTone {
         ((mono - _monoLow) / (_monoHigh - _monoLow)).clamp(0.0, 1.0);
     final most = [for (final i in used) trust[i]].fold(0.0, math.max);
     return ReferenceTone._(
+      careful: careful,
       balanced: balanced,
       full: full,
       weights: weights,
@@ -231,6 +259,11 @@ class ReferenceTone {
           if (role[i] == ReferenceRole.even && trust[i] < 0.6 * most) i,
       ],
       monochrome: monochrome,
+      recordedLook:
+          used.where((i) => samples[i].recordedLook == look).length * 2 >
+                  used.length
+              ? look
+              : null,
       monoTint: monochrome == 0
           ? Float64List(_monoTintCount * 2)
           : _tintByLight(samples, color),
@@ -248,18 +281,30 @@ class ReferenceTone {
 
   /// [mix]만큼 담은 필터.
   ToneLook look([ToneMix mix = const ToneMix()]) {
-    double level(int at, double amount) => amount <= 1
-        ? balanced.values[at] * amount
-        : balanced.values[at] * (2 - amount) + full.values[at] * (amount - 1);
+    double level(int at, double amount) {
+      if (mix.toneOnly) return careful.values[at] * amount;
+      return amount <= 1
+          ? balanced.values[at] * amount
+          : balanced.values[at] * (2 - amount) + full.values[at] * (amount - 1);
+    }
 
     final change = Float64List(toneNodes * 3);
     for (var node = 0; node < toneNodes; node++) {
       final at = node * ToneField.channels;
-      change[node * 3] = level(at, mix.light);
-      for (var c = 1; c <= 2; c++) {
-        change[node * 3 + c] =
-            level(at + c, mix.color) + level(at + c + 2, mix.saturation);
+      var radialA = level(at + 3, mix.saturation);
+      var radialB = level(at + 4, mix.saturation);
+      if (mix.toneOnly) {
+        // 두 배로 담으면 색이 빠지는 톤이 반대 색으로 넘어간다. 무채색에서 멈춘다.
+        final a = toneFirstA + node ~/ toneBs % toneAs * toneColorStep;
+        final b = toneFirstB + node % toneBs * toneColorStep;
+        if (radialA * a + radialB * b < -(a * a + b * b)) {
+          radialA = -a;
+          radialB = -b;
+        }
       }
+      change[node * 3] = level(at, mix.light);
+      change[node * 3 + 1] = level(at + 1, mix.color) + radialA;
+      change[node * 3 + 2] = level(at + 2, mix.color) + radialB;
     }
     final tint = mix.color <= 1 ? mix.color : 1 + (mix.color - 1) / 2;
     final look = ToneLook._(
@@ -288,13 +333,14 @@ class ReferenceTone {
 
   static const double _format = 1;
   static const int _storedLength =
-      2 + _monoTintCount * 2 + toneNodes * ToneField.channels * 2;
+      2 + _monoTintCount * 2 + toneNodes * ToneField.channels * 3;
 
   /// 나중에 사진 없이 다시 조절할 수 있게 읽어 둔 톤을 저장한다. 사진 정보는 들어가지 않는다.
   Uint8List toBytes() => Float32List.fromList([
         _format,
         monochrome,
         ..._monoTint,
+        ...careful.values,
         ...balanced.values,
         ...full.values,
       ]).buffer.asUint8List();
@@ -311,12 +357,14 @@ class ReferenceTone {
     ToneField field(int from) => ToneField(Float64List.fromList(
         Float32List.sublistView(values, from, from + size)));
     return ReferenceTone._(
-      balanced: field(start),
-      full: field(start + size),
+      careful: field(start),
+      balanced: field(start + size),
+      full: field(start + size * 2),
       weights: const [],
       distances: const [],
       outliers: const [],
       monochrome: values[1],
+      recordedLook: null,
       monoTint: Float64List.fromList(Float32List.sublistView(values, 2, start)),
     );
   }
@@ -336,24 +384,9 @@ class ToneLook {
 
   RgbColor apply(RgbColor rgb) {
     final lab = rgbToOklab(rgb);
-    final position = lab.l.clamp(0.0, 1.0) * (toneLights - 1);
-    final pa = ((lab.a - toneFirstA) / toneColorStep).clamp(0.0, toneAs - 1.0);
-    final pb = ((lab.b - toneFirstB) / toneColorStep).clamp(0.0, toneBs - 1.0);
-    final i = math.min(position.toInt(), toneLights - 2);
-    final j = math.min(pa.toInt(), toneAs - 2);
-    final k = math.min(pb.toInt(), toneBs - 2);
-    final fi = position - i, fj = pa - j, fk = pb - k;
-    double change(int channel) {
-      final at = toneNode(i, j, k) * 3 + channel;
-      double along(int from) =>
-          _change[from] * (1 - fk) + _change[from + 3] * fk;
-      double across(int from) =>
-          along(from) * (1 - fj) + along(from + toneBs * 3) * fj;
-      return across(at) * (1 - fi) + across(at + toneAs * toneBs * 3) * fi;
-    }
-
-    var light = (lab.l + change(0)).clamp(0.0, 1.0);
-    var a = lab.a + change(1), b = lab.b + change(2);
+    final (dl, da, db) = readToneGrid(_change, lab.l, lab.a, lab.b);
+    var light = (lab.l + dl).clamp(0.0, 1.0);
+    var a = lab.a + da, b = lab.b + db;
     if (monochrome > 0) {
       final at = light * (_monoTintCount - 1);
       final low = math.min(at.toInt(), _monoTintCount - 2);
@@ -422,12 +455,17 @@ class ToneLook {
 }
 
 /// 쓸 사진이 하나도 없으면 아무것도 바꾸지 않는다.
-(ToneField, ToneField) _absorb(
+AbsorbedTone _absorb(
   List<ReferenceToneSample> samples,
   List<double> weights,
 ) =>
     weights.every((weight) => weight == 0)
-        ? (ToneField.none(), ToneField.none())
+        ? (
+            careful: ToneField.none(),
+            balanced: ToneField.none(),
+            full: ToneField.none(),
+            look: null,
+          )
         : absorbTone(samples, weights);
 
 List<double> _normalize(List<double> values) {
@@ -438,11 +476,9 @@ List<double> _normalize(List<double> values) {
 List<double> _sceneDistances(List<List<double>> features) {
   final count = features.length;
   if (count < 3) return List.filled(count, 0);
-  final covariance = List.generate(_features, (i) {
-    return List.generate(_features, (j) {
-      final value = kToneSceneCovariance[i * _features + j];
-      return i == j ? value : value * (1 - _distanceShrink);
-    });
+  final covariance = ToneCovariance(_features, (i, j) {
+    final value = kToneSceneCovariance[i * _features + j];
+    return i == j ? value : value * (1 - _distanceShrink);
   });
   return List.generate(count, (i) {
     final delta = List.generate(_features, (f) {
@@ -453,12 +489,8 @@ List<double> _sceneDistances(List<List<double>> features) {
       final center = count > 3 ? toneQuantile(others, 0.5) : toneMean(others);
       return features[i][f] - center;
     });
-    final solved = toneSolve(covariance, delta);
-    var square = 0.0;
-    for (var f = 0; f < _features; f++) {
-      square += delta[f] * solved[f];
-    }
-    return math.sqrt(square / _features / (1 + 1 / (count - 1)));
+    return math.sqrt(
+        covariance.squaredDistance(delta) / _features / (1 + 1 / (count - 1)));
   });
 }
 

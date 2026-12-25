@@ -52,10 +52,17 @@ void main() {
     for (final raw in fixture['cases'] as List) {
       final sample = raw as Map<String, dynamic>;
       test(sample['name'], () {
+        final images = sample['images'] as List;
+        final records = sample['records'] as List;
         final samples = [
-          for (final pixels in sample['images'] as List)
-            ReferenceToneSample.fromImage(_image(sample['width'] as int,
-                sample['height'] as int, (pixels as List).cast<int>())),
+          for (var i = 0; i < images.length; i++)
+            ReferenceToneSample.fromImage(
+              _image(sample['width'] as int, sample['height'] as int,
+                  (images[i] as List).cast<int>()),
+              recordedLook: records[i] == null
+                  ? null
+                  : CameraLook.values[records[i] as int],
+            ),
         ];
         final features = sample['features'] as List;
         for (var i = 0; i < samples.length; i++) {
@@ -65,6 +72,8 @@ void main() {
         final tone = ReferenceTone.estimate(samples);
         List<double> picked(List<double> values) =>
             [for (var i = 0; i < values.length; i += 37) values[i]];
+        expectClose(
+            picked(tone.careful.values), numbers(sample['careful']), '톤만');
         expectClose(picked(tone.balanced.values), numbers(sample['balanced']),
             '기본 세기의 톤');
         expectClose(
@@ -86,6 +95,11 @@ void main() {
         final probes = fixture['probes'] as List;
         for (final (look, key) in [
           (tone.look(), 'output'),
+          (
+            tone.look(const ToneMix(
+                light: 1.4, color: 1.2, saturation: 1.7, toneOnly: true)),
+            'toneOutput'
+          ),
           (
             led.look(const ToneMix(
               light: 0.4,
@@ -218,6 +232,87 @@ void main() {
 
     expect(gap(1), lessThan(gap(0) * 0.8));
     expect(gap(2), lessThan(gap(1)));
+  });
+
+  group('톤만', () {
+    const onlyTone = ToneMix(toneOnly: true);
+
+    test('장면의 색에 끌려가지 않는다', () {
+      // 톤은 평범하고 장면만 온통 초록인 사진.
+      final forest = [
+        for (var i = 1; i <= 3; i++)
+          toneSample(i,
+              grade: (r, g, b) => [r * 0.62, 0.12 + g * 0.8, b * 0.45]),
+      ];
+      final tone = ReferenceTone.estimate(forest);
+      double turned(ToneMix mix) {
+        final lab =
+            rgbToOklab(tone.look(mix).apply(const RgbColor(0.5, 0.5, 0.5)));
+        return math.sqrt(lab.a * lab.a + lab.b * lab.b);
+      }
+
+      expect(turned(onlyTone), lessThan(turned(const ToneMix()) * 0.7));
+    });
+
+    test('원본에 톤이 적혀 있으면 한 장만으로도 그 톤을 담는다', () {
+      double chroma(CameraLook look, RgbColor color) {
+        final tone = ReferenceTone.estimate([recordedSample(look)]);
+        expect(tone.recordedLook, look);
+        final lab = rgbToOklab(tone.look(onlyTone).apply(color));
+        return math.sqrt(lab.a * lab.a + lab.b * lab.b);
+      }
+
+      const colors = [
+        RgbColor(0.25, 0.45, 0.75),
+        RgbColor(0.35, 0.60, 0.30),
+        RgbColor(0.75, 0.35, 0.30),
+      ];
+      for (final color in colors) {
+        final lab = rgbToOklab(color);
+        final own = math.sqrt(lab.a * lab.a + lab.b * lab.b);
+        expect(chroma(CameraLook.standard, color), closeTo(own, 0.006));
+        expect(chroma(CameraLook.velvia, color), greaterThan(own));
+        expect(chroma(CameraLook.proNegStd, color), lessThan(own));
+      }
+    });
+
+    test('적힌 톤과 사진이 어긋나면 사진을 믿는다', () {
+      // 흑백으로 찍었다고 적혀 있지만 색이 또렷한 사진.
+      final tone = ReferenceTone.estimate([
+        ReferenceToneSample.fromImage(toneScene(1),
+            recordedLook: CameraLook.acros),
+      ]);
+      expect(tone.recordedLook, isNull);
+      final lab = rgbToOklab(
+          tone.look(onlyTone).apply(const RgbColor(0.25, 0.45, 0.75)));
+      expect(math.sqrt(lab.a * lab.a + lab.b * lab.b), greaterThan(0.08));
+    });
+
+    test('담는 정도를 올리면 같은 방향으로 더 진해진다', () {
+      final tone = ReferenceTone.estimate([recordedSample(CameraLook.velvia)]);
+      const color = RgbColor(0.35, 0.60, 0.30);
+      double chroma(double amount) {
+        final look =
+            tone.look(const ToneMix().withLevel(amount, toneOnly: true));
+        final lab = rgbToOklab(look.apply(color));
+        return math.sqrt(lab.a * lab.a + lab.b * lab.b);
+      }
+
+      expect(chroma(1), greaterThan(chroma(0)));
+      expect(chroma(2), greaterThan(chroma(1)));
+    });
+
+    test('색을 빼는 톤은 두 배로 담아도 반대 색이 되지 않는다', () {
+      final tone =
+          ReferenceTone.estimate([recordedSample(CameraLook.proNegStd)]);
+      const mix = ToneMix(toneOnly: true, saturation: 2);
+      for (final color in const [
+        RgbColor(0.25, 0.45, 0.75),
+        RgbColor(0.75, 0.35, 0.30),
+      ]) {
+        expect(_turn(tone.look(mix), color), lessThan(15));
+      }
+    });
   });
 
   test('참조에 없는 색과 피부색은 끝까지 담아도 제 색을 지킨다', () {
@@ -379,16 +474,18 @@ void main() {
       final reopened = ReferenceTone.fromBytes(bytes)!;
       expect(reopened.monochrome, tone.monochrome);
       const mix = ToneMix(light: 1.4, color: 0.7, saturation: 0.9, warmth: 0.3);
-      for (final color in const [
-        RgbColor(0.2, 0.3, 0.7),
-        RgbColor(0.9, 0.8, 0.6),
-        RgbColor(0.5, 0.5, 0.5),
-      ]) {
-        final a = tone.look(mix).apply(color);
-        final b = reopened.look(mix).apply(color);
-        expect(b.r, closeTo(a.r, 1e-4));
-        expect(b.g, closeTo(a.g, 1e-4));
-        expect(b.b, closeTo(a.b, 1e-4));
+      for (final chosen in [mix, mix.copyWith(toneOnly: true)]) {
+        for (final color in const [
+          RgbColor(0.2, 0.3, 0.7),
+          RgbColor(0.9, 0.8, 0.6),
+          RgbColor(0.5, 0.5, 0.5),
+        ]) {
+          final a = tone.look(chosen).apply(color);
+          final b = reopened.look(chosen).apply(color);
+          expect(b.r, closeTo(a.r, 1e-4));
+          expect(b.g, closeTo(a.g, 1e-4));
+          expect(b.b, closeTo(a.b, 1e-4));
+        }
       }
 
       expect(ReferenceTone.fromBytes(bytes.sublist(4)), isNull);
@@ -399,7 +496,9 @@ void main() {
 
   test('담는 정도는 저장했다가 그대로 읽고, 벗어난 값은 범위 안으로 맞춘다', () {
     const mix = ToneMix(light: 0.4, color: 1.7, brightness: -0.3, warmth: 0.5);
-    expect(ToneMix.fromJson(mix.toJson()), mix);
+    for (final chosen in [mix, mix.copyWith(toneOnly: true)]) {
+      expect(ToneMix.fromJson(chosen.toJson()), chosen);
+    }
     expect(
       ToneMix.fromJson(const {'light': 9, 'contrast': -4, 'color': 'x'}),
       const ToneMix(light: 2, contrast: -1),

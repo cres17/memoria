@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
 
+import 'camera_look.dart';
 import 'color_utils.dart';
 import 'tone_math.dart';
 
@@ -16,15 +17,24 @@ const _tintCenters = [0.25, 0.50, 0.80];
 const _endShare = 0.02;
 const _monoBins = 32;
 
+/// 색상(도)을 이 간격으로 나눠, 어느 쪽으로 돌고 얼마나 진하고 밝은지 본다.
+const _hueSector = 45;
+
+/// 밝기 네 군데에서 회색에 얹힌 색을 촘촘히 본다.
+const _greyDepths = [0.12, 0.35, 0.65, 0.92];
+
 /// 비슷한 색을 하나로 묶는 칸의 크기.
 const _cellLight = 0.05, _cellColor = 0.025;
 
 /// 참조 사진 한 장에서 남기는 색 정보. 원본 사진은 들고 있지 않는다.
 class ReferenceToneSample {
-  static const int featureCount = 23;
+  static const int featureCount = 55;
 
   /// 화소마다 Oklab L, a, b.
   final Float64List lab;
+
+  /// 카메라가 원본 파일에 적어 둔 톤. 없으면 null이다.
+  final CameraLook? recordedLook;
 
   late final List<double> features;
 
@@ -35,13 +45,16 @@ class ReferenceToneSample {
   late final Map<int, Float64List> cells;
 
   /// 다른 isolate로 넘길 때마다 다시 재지 않게 만들 때 모두 잰다.
-  ReferenceToneSample._(this.lab) {
+  ReferenceToneSample._(this.lab, this.recordedLook) {
     features = _measureFeatures();
     monochrome = _measureMonochrome();
     cells = _measureCells();
   }
 
-  factory ReferenceToneSample.fromImage(img.Image image) {
+  factory ReferenceToneSample.fromImage(
+    img.Image image, {
+    CameraLook? recordedLook,
+  }) {
     final side = math.max(image.width, image.height);
     final small = side <= _maxSide
         ? image
@@ -63,7 +76,7 @@ class ReferenceToneSample {
       lab[i++] = color.a;
       lab[i++] = color.b;
     }
-    return ReferenceToneSample._(lab);
+    return ReferenceToneSample._(lab, recordedLook);
   }
 
   int get length => lab.length ~/ 3;
@@ -76,10 +89,11 @@ class ReferenceToneSample {
           math.sqrt(lab[i + 1] * lab[i + 1] + lab[i + 2] * lab[i + 2]),
       ];
 
-  /// 밝기 분위수, 밝기대별·양 끝 무채색의 치우침, 평균 색, 채도.
+  /// 밝기 분위수, 밝기대별·양 끝 무채색의 치우침, 평균 색, 채도, 색상별 치우침.
   ///
   /// 어떤 사진이든 아주 어두운 점과 아주 밝은 점은 조금씩 있고, 원래는 색이 거의 없다. 그 끝이
-  /// 떠 있거나 물들어 있으면 장면이 아니라 보정 때문일 때가 많다.
+  /// 떠 있거나 물들어 있으면 장면이 아니라 보정 때문일 때가 많다. 하늘, 나뭇잎, 피부처럼 흔한 것은
+  /// 색상이 거의 정해져 있어, 색상마다 조금씩 돌아간 정도도 톤을 알려 준다.
   List<double> _measureFeatures() {
     final light = _channel(0)..sort();
     final chroma = _chroma();
@@ -116,15 +130,54 @@ class ReferenceToneSample {
     }
 
     final sorted = [...chroma]..sort();
-    return out
+    out
       ..add(toneMean(_channel(1)))
       ..add(toneMean(_channel(2)))
       ..add(math.log(toneMean(chroma) + 0.01))
-      ..add(math.log(toneQuantile(sorted, 0.9) + 0.01));
+      ..add(math.log(toneQuantile(sorted, 0.9) + 0.01))
+      ..addAll(_measureHues(chroma));
+
+    for (var i = 0; i < length; i++) {
+      neutral[i] = math.exp(-math.pow(chroma[i] / 0.04, 2));
+    }
+    for (final depth in _greyDepths) {
+      addTint((value) => toneBell(value, depth, 0.09), () => 0.01 * length);
+    }
+    return out;
+  }
+
+  /// 색상 구역마다 가운데에서 돌아간 정도, 진하기, 밝기. 색마다 가까운 두 구역에 나눠 더한다.
+  List<double> _measureHues(List<double> chroma) {
+    const count = 360 ~/ _hueSector;
+    final sums = Float64List(count * 4);
+    for (var i = 0; i < length; i++) {
+      final clear = toneSmoothstep(chroma[i], 0.015, 0.05);
+      if (clear == 0) continue;
+      final hue = math.atan2(lab[i * 3 + 2], lab[i * 3 + 1]) * 180 / math.pi;
+      final at = hue % 360 / _hueSector;
+      final below = at.floor() % count, part = at - at.floor();
+      final strength = math.log(chroma[i] / 0.08 + 0.05);
+      for (final (sector, turn) in [
+        (below, part),
+        ((below + 1) % count, part - 1),
+      ]) {
+        final weight = clear * (1 - turn.abs());
+        sums[sector * 4] += weight * turn;
+        sums[sector * 4 + 1] += weight * strength;
+        sums[sector * 4 + 2] += weight * (lab[i * 3] - 0.55);
+        sums[sector * 4 + 3] += weight;
+      }
+    }
+    return [
+      for (var sector = 0; sector < count; sector++)
+        for (var c = 0; c < 3; c++)
+          sums[sector * 4 + c] / (sums[sector * 4 + 3] + 0.01 * length),
+    ];
   }
 
   /// 흐린 하늘이나 흰 실내처럼 색이 적은 컬러 사진을 흑백으로 바꾸면 안 된다. 채도가 아예
-  /// 없거나, 따뜻한 한 가지 색이 밝기에만 따라 변할 때만 단색으로 본다.
+  /// 없거나, 따뜻한 한 가지 색이 밝기에만 따라 변할 때만 단색으로 본다. 컬러로 찍었다고 적혀 있으면
+  /// 돌바닥처럼 누런 장면을 세피아로 보지 않는다.
   double _measureMonochrome() {
     final chroma = _chroma()..sort();
     final light = _channel(0)..sort();
@@ -132,6 +185,7 @@ class ReferenceToneSample {
     final strong = toneQuantile(chroma, 0.9);
     final spread = toneQuantile(light, 0.98) - toneQuantile(light, 0.02);
     if (grey == 1 ||
+        !(recordedLook?.isMonochrome ?? true) ||
         toneMean(_channel(2)) < 0.015 ||
         strong < 0.025 ||
         strong > 0.075 ||

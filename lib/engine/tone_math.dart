@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 // 참조 톤 계산에서 함께 쓰는 작은 수학 함수들.
 
@@ -45,34 +46,60 @@ double toneTable(List<double> table, double position) {
   return table[low] + (table[low + 1] - table[low]) * (at - low);
 }
 
-/// 부분 피벗 가우스 소거. 공분산 행렬이라 항상 풀린다.
-List<double> toneSolve(List<List<double>> matrix, List<double> right) {
-  final n = right.length;
-  final a = [
-    for (var i = 0; i < n; i++) [...matrix[i], right[i]],
-  ];
-  for (var column = 0; column < n; column++) {
-    var pivot = column;
-    for (var row = column + 1; row < n; row++) {
-      if (a[row][column].abs() > a[pivot][column].abs()) pivot = row;
-    }
-    final swap = a[column];
-    a[column] = a[pivot];
-    a[pivot] = swap;
-    for (var row = column + 1; row < n; row++) {
-      final factor = a[row][column] / a[column][column];
-      for (var k = column; k <= n; k++) {
-        a[row][k] -= factor * a[column][k];
+/// 분산 행렬(대칭이고 양의 정부호)을 아래쪽 삼각 행렬로 나눠 둔 것.
+class ToneCovariance {
+  final int size;
+  final Float64List _lower;
+
+  ToneCovariance(this.size, double Function(int row, int column) at)
+      : _lower = Float64List(size * size) {
+    for (var i = 0; i < size; i++) {
+      for (var j = 0; j <= i; j++) {
+        var value = at(i, j);
+        for (var k = 0; k < j; k++) {
+          value -= _lower[i * size + k] * _lower[j * size + k];
+        }
+        _lower[i * size + j] =
+            i == j ? math.sqrt(value) : value / _lower[j * size + j];
       }
     }
   }
-  final out = List<double>.filled(n, 0);
-  for (var row = n - 1; row >= 0; row--) {
-    var value = a[row][n];
-    for (var k = row + 1; k < n; k++) {
-      value -= a[row][k] * out[k];
+
+  Float64List _forward(List<double> right) {
+    final out = Float64List(size);
+    for (var i = 0; i < size; i++) {
+      var value = right[i];
+      for (var k = 0; k < i; k++) {
+        value -= _lower[i * size + k] * out[k];
+      }
+      out[i] = value / _lower[i * size + i];
     }
-    out[row] = value / a[row][row];
+    return out;
   }
-  return out;
+
+  /// 분산을 감안한 [gap]의 거리의 제곱.
+  double squaredDistance(List<double> gap) =>
+      _forward(gap).fold(0.0, (sum, value) => sum + value * value);
+
+  /// 이 분산을 가진 정규분포에서 평균과 [gap]만큼 다른 값이 나올 가능성의 로그. 상수는 뺀다.
+  double logDensity(List<double> gap) {
+    var logRoot = 0.0;
+    for (var i = 0; i < size; i++) {
+      logRoot += math.log(_lower[i * size + i]);
+    }
+    return -0.5 * squaredDistance(gap) - logRoot;
+  }
+
+  /// 행렬 x 답 = [right]인 답.
+  Float64List solve(List<double> right) {
+    final out = _forward(right);
+    for (var i = size - 1; i >= 0; i--) {
+      var value = out[i];
+      for (var k = i + 1; k < size; k++) {
+        value -= _lower[k * size + i] * out[k];
+      }
+      out[i] = value / _lower[i * size + i];
+    }
+    return out;
+  }
 }
