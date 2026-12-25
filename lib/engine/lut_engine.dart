@@ -7,8 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
-import '../ai/ai_manager.dart';
-import '../ai/models/lut_predictor.dart';
 import '../domain/models/adjust_params.dart';
 import '../domain/models/filter_recipe.dart';
 import 'color_utils.dart';
@@ -1093,14 +1091,14 @@ img.Image _applyGrainImage(
 
 typedef LutProgressCallback = void Function(String stage, double progress);
 
-/// 참조 사진 1~5장의 톤을 추정해 필터 하나로 저장한다.
+/// 참조 사진 1~5장의 톤을 [mix]만큼 담아 필터 하나로 저장한다.
 ///
-/// 사진은 한 장씩 읽고 필요한 정보만 남긴 뒤 버린다. 신경망은 있으면 보조로 섞고, 없거나
-/// 실패해도 톤 추정만으로 필터를 만든다.
+/// 사진은 한 장씩 읽고 필요한 정보만 남긴 뒤 버린다. [leadPath]는 중심으로 고른 사진이다.
 Future<Map<String, dynamic>> generateLutFromStyle(
   List<String> styleImagePaths, {
   String? basePath,
-  String? neuralModelPath,
+  ToneMix mix = const ToneMix(),
+  String? leadPath,
   LutProgressCallback? onProgress,
 }) async {
   if (styleImagePaths.isEmpty) {
@@ -1108,19 +1106,19 @@ Future<Map<String, dynamic>> generateLutFromStyle(
   }
 
   final samples = <ReferenceToneSample>[];
-  final neuralInputs = <img.Image>[];
   img.Image? thumbnail;
+  int? lead;
   var skippedReferenceCount = 0;
   for (var i = 0; i < styleImagePaths.length; i++) {
     onProgress?.call(
       i == 0 ? 'style_loading' : 'style_analyze',
-      0.10 + 0.35 * i / styleImagePaths.length,
+      0.10 + 0.45 * i / styleImagePaths.length,
     );
     try {
       final path = styleImagePaths[i];
       final image = _decodeStyleImage(File(path).readAsBytesSync(), path);
+      if (path == leadPath) lead = samples.length;
       samples.add(ReferenceToneSample.fromImage(image));
-      neuralInputs.add(LutPredictor.resizeForInput(image));
       thumbnail ??= img.copyResizeCropSquare(image, size: 128);
     } on Object {
       // Invalid references are counted in diagnostics without persisting paths.
@@ -1131,30 +1129,12 @@ Future<Map<String, dynamic>> generateLutFromStyle(
     throw Exception('Failed to decode any style images');
   }
 
-  final tone = ReferenceTone.estimate(samples);
-  final isMonochrome = tone.monochrome >= 0.5;
-
-  Float32List? neural;
-  String? neuralFailure;
-  if (tone.monochrome < 1) {
-    onProgress?.call('model_inference', 0.45);
-    try {
-      neural = await _predictNeuralLut(
-        neuralInputs,
-        tone.weights,
-        modelPath: neuralModelPath,
-      );
-      if (neural == null) neuralFailure = 'neural_model_unavailable';
-    } on Object {
-      // Do not expose the original exception or image path in persisted metadata.
-      neuralFailure = 'neural_inference_failed';
-    }
-  }
-
+  final tone = ReferenceTone.estimate(samples, lead: lead);
+  final look = tone.look(mix);
   onProgress?.call('lut_build', 0.65);
   final constrained = constrainCustomLut(
-    tone.buildLut(neural: neural),
-    monochrome: isMonochrome,
+    look.buildLut(),
+    monochrome: look.monochrome >= 0.5,
   );
 
   final id = const Uuid().v4();
@@ -1171,19 +1151,19 @@ Future<Map<String, dynamic>> generateLutFromStyle(
   File(thumbPath).writeAsBytesSync(img.encodeJpg(thumbnail!, quality: 80));
 
   onProgress?.call('saving', 0.96);
-  final fallbackReason = constrained.fallbackReason ?? neuralFailure;
   final recipe = FilterRecipe(
     lutDimension: customLutDim,
-    engineVersion: 'on_device_lut_engine_v2',
-    generatorType:
-        neural == null ? 'reference_tone' : 'reference_tone_with_neural',
+    engineVersion: 'on_device_lut_engine_v3',
+    generatorType: 'reference_tone',
     lutStrength: constrained.appliedStrength,
     referenceCount: samples.length,
     safetyMetrics: constrained.report.toJson(),
-    referenceFusion: tone.toJson(),
-    fallbackReason: fallbackReason,
-    modelId: neural == null ? null : kColorTransferModelId,
-    modelVersion: neural == null ? null : kColorTransferModelVersion,
+    referenceFusion: {
+      ...tone.toJson(),
+      'mix': mix.toJson(),
+      if (lead != null) 'leadReference': lead,
+    },
+    fallbackReason: constrained.fallbackReason,
   );
   return {
     'presetId': id,
@@ -1195,7 +1175,7 @@ Future<Map<String, dynamic>> generateLutFromStyle(
     'generatorType': recipe.generatorType,
     'lutStrength': recipe.lutStrength,
     'safetyMetrics': recipe.safetyMetrics,
-    'fallbackReason': fallbackReason,
+    'fallbackReason': recipe.fallbackReason,
     'skippedReferenceCount': skippedReferenceCount,
     'referenceFusion': recipe.referenceFusion,
     'filterRecipe': recipe.toJson(),
@@ -1208,31 +1188,6 @@ img.Image _decodeStyleImage(Uint8List bytes, String path) {
     throw StateError('Failed to decode style image: $path');
   }
   return img.bakeOrientation(decoded);
-}
-
-/// 사진마다 예측한 LUT를 톤 추정과 같은 비율로 평균한다. 모델이 없으면 null.
-Future<Float32List?> _predictNeuralLut(
-  List<img.Image> inputs,
-  List<double> weights, {
-  String? modelPath,
-}) async {
-  if (modelPath == null && !AiManager.instance.colorTransferReady) return null;
-  final predictor = modelPath == null
-      ? await LutPredictor.instance
-      : await LutPredictor.fromPath(modelPath);
-  try {
-    Float32List? mean;
-    for (var i = 0; i < inputs.length; i++) {
-      final lut = predictor.predictImage(inputs[i]);
-      mean ??= Float32List(lut.length);
-      for (var v = 0; v < lut.length; v++) {
-        mean[v] += lut[v] * weights[i];
-      }
-    }
-    return mean;
-  } finally {
-    if (modelPath != null) predictor.dispose();
-  }
 }
 
 RgbColor applyLut(Uint8List lutBytes, RgbColor rgb) {

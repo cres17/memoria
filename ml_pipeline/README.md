@@ -167,16 +167,17 @@ affine color transform을 맞추고, 그 잔차를 coarse residual LUT로 보강
 
 ---
 
-### Reference Tone — 참조 사진 1~5장의 톤 추정
+### Reference Tone — 참조 사진 1~5장의 톤
 
 앱이 참조 사진으로 필터를 만들 때 쓰는 통계를 구한다. 무보정 사진에 무작위 보정을 입혀
-특징이 보정 때문에 얼마나, 장면 때문에 얼마나 달라지는지 나눠 잰다.
+특징이 보정 때문에 얼마나, 장면 때문에 얼마나 달라지는지 나눠 재고, 무보정 사진의 평균적인
+밝기와 색 분포도 함께 구한다.
 
 ```bash
 # 통계(lib/engine/reference_tone_prior.dart)와 검증용 자료를 다시 만든다
 python ml_pipeline/54_fit_reference_tone_prior.py --photos <무보정 사진 폴더>
 
-# 알려진 보정을 되찾는 정도를 잰다
+# 정답 보정과의 색 차이, 참조 사진과의 분위기 거리를 잰다
 python ml_pipeline/55_evaluate_reference_tone.py --photos <무보정 사진 폴더>
 ```
 

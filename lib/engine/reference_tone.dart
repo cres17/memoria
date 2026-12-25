@@ -7,12 +7,17 @@ import 'color_utils.dart';
 import 'custom_lut_core.dart';
 import 'reference_tone_prior.dart';
 
-// 참조 사진 1~5장에서 톤을 추정해 LUT로 만든다.
+// 참조 사진 1~5장의 톤을 LUT로 옮긴다.
 //
-// 사진의 색은 "원래 장면의 색 + 보정"이라 한 장만 보면 둘을 나눌 수 없다. 무보정 사진에서
-// 미리 구한 통계(reference_tone_prior.dart)로 장면 차이가 특징을 얼마나 흔드는지 알고 있으므로,
-// 여러 장의 특징을 평균해 장면 차이를 줄인 뒤 남은 차이를 톤으로 되짚는다. 사진이 적어 장면
-// 차이가 많이 남을수록 결과는 저절로 약해진다.
+// 사진의 색은 "원래 장면의 색 + 보정"이라 둘을 완전히 나눌 수 없다. 어디까지 담고 싶은지는
+// 사용자만 알기 때문에 두 가지로 읽어 두고, 그 사이를 고를 수 있게 한다.
+//
+// - 조심스러운 추정: 무보정 사진의 통계(reference_tone_prior.dart)로 장면 때문일 수 있는 차이를
+//   빼고 남은 보정만 되짚는다. 사진이 많을수록 정확하고, 한 장이면 저절로 약해진다.
+// - 그대로 옮기기: 보통 사진의 밝기·색 분포를 참조 사진의 분포로 옮긴다. 노을빛이나 숲의
+//   초록처럼 장면이 가진 색까지 담는다.
+//
+// 기본 세기는 둘을 섞은 것이고, 더 담으면 '그대로 옮기기'로 간다.
 //
 // 기준 구현과 통계를 만드는 스크립트는 ml_pipeline/reference_tone.py,
 // ml_pipeline/54_fit_reference_tone_prior.py다. 두 구현은 같은 값을 내야 한다.
@@ -32,8 +37,17 @@ const _distanceLimit = 1.3;
 const _monoBins = 32;
 const _monoTintCount = 17;
 
-/// 신경망이 예측한 LUT를 섞는 비율. 처음 보는 보정에서는 신경망이 톤을 과장해 보조로만 쓴다.
-const double kNeuralToneShare = 0.2;
+const _outputKnots = 11;
+const _fullShare = (light: 0.9, spread: 1.0, tint: 1.1);
+const _balancedShare = (light: 0.6, spread: 0.7, tint: 0.8);
+const _pullLow = 0.45, _pullHigh = 1.7;
+const _bandShare = 0.3;
+const _tintLimit = 0.045;
+const _slopeLow = 0.3, _slopeHigh = 2.4;
+const _curveSteps = 256;
+const _smooth = 6;
+const _leadWeight = 3.0;
+const _monoLow = 0.35, _monoHigh = 0.65;
 
 /// 참조 사진 한 장에서 남기는 색 정보. 원본 사진은 들고 있지 않는다.
 class ReferenceToneSample {
@@ -44,6 +58,9 @@ class ReferenceToneSample {
 
   /// 흑백·세피아 사진이면 1, 컬러 사진이면 0.
   late final double monochrome = _measureMonochrome();
+
+  /// 밝기대별 평균 색 6개와 색이 퍼진 모양(공분산 aa, ab, bb) 3개.
+  late final List<double> distribution = _measureDistribution();
 
   ReferenceToneSample._(this.lab);
 
@@ -111,6 +128,31 @@ class ReferenceToneSample {
       ..add(math.log(_quantile(sorted, 0.9) + 0.01));
   }
 
+  List<double> _measureDistribution() {
+    final out = <double>[];
+    for (final center in _tintCenters) {
+      var total = 0.01 * length, a = 0.0, b = 0.0;
+      for (var i = 0; i < lab.length; i += 3) {
+        final weight = _bell(lab[i], center, 0.14);
+        total += weight;
+        a += weight * lab[i + 1];
+        b += weight * lab[i + 2];
+      }
+      out
+        ..add(a / total)
+        ..add(b / total);
+    }
+    final meanA = _mean(_channel(1)), meanB = _mean(_channel(2));
+    var aa = 0.0, ab = 0.0, bb = 0.0;
+    for (var i = 0; i < lab.length; i += 3) {
+      final da = lab[i + 1] - meanA, db = lab[i + 2] - meanB;
+      aa += da * da;
+      ab += da * db;
+      bb += db * db;
+    }
+    return out..addAll([aa / length, ab / length, bb / length]);
+  }
+
   /// 흐린 하늘이나 흰 실내처럼 색이 적은 컬러 사진을 흑백으로 바꾸면 안 된다. 채도가 아예
   /// 없거나, 따뜻한 한 가지 색이 밝기에만 따라 변할 때만 단색으로 본다.
   double _measureMonochrome() {
@@ -149,10 +191,89 @@ class ReferenceToneSample {
   }
 }
 
-/// 참조 사진들에서 추정한 톤.
+/// 참조 사진의 톤을 항목별로 얼마나 담을지. 0은 담지 않음, 1은 기본, 2는 사진 그대로다.
+class ToneMix {
+  static const double max = 2;
+
+  /// 밝기와 대비
+  final double light;
+
+  /// 색조와 색 배합
+  final double color;
+
+  /// 색의 진하기. 흑백 사진에서는 색을 얼마나 뺄지다.
+  final double saturation;
+
+  const ToneMix({this.light = 1, this.color = 1, this.saturation = 1});
+
+  const ToneMix.all(double amount)
+      : light = amount,
+        color = amount,
+        saturation = amount;
+
+  ToneMix copyWith({double? light, double? color, double? saturation}) =>
+      ToneMix(
+        light: light ?? this.light,
+        color: color ?? this.color,
+        saturation: saturation ?? this.saturation,
+      );
+
+  Map<String, double> toJson() =>
+      {'light': light, 'color': color, 'saturation': saturation};
+
+  @override
+  bool operator ==(Object other) =>
+      other is ToneMix &&
+      other.light == light &&
+      other.color == color &&
+      other.saturation == saturation;
+
+  @override
+  int get hashCode => Object.hash(light, color, saturation);
+}
+
+/// 입힐 톤의 값.
+class ToneValues {
+  /// 밝기 0부터 1까지 11군데에서 밝기가 달라지는 양.
+  final List<double> curve;
+
+  final double saturation;
+
+  /// 색 분포를 당기는 방향. [0]은 a·b축, [1]이 크면 청록과 주황으로 갈라진다.
+  final List<double> pull;
+
+  /// 암부, 중간, 명부에 얹는 색 (a, b).
+  final List<double> tint;
+
+  const ToneValues({
+    required this.curve,
+    required this.saturation,
+    required this.pull,
+    required this.tint,
+  });
+
+  /// 두 톤을 비율대로 더한다.
+  static ToneValues blend(ToneValues x, double p, ToneValues y, double q) {
+    List<double> add(List<double> u, List<double> v) =>
+        [for (var i = 0; i < u.length; i++) u[i] * p + v[i] * q];
+    return ToneValues(
+      curve: add(x.curve, y.curve),
+      saturation: x.saturation * p + y.saturation * q,
+      pull: add(x.pull, y.pull),
+      tint: add(x.tint, y.tint),
+    );
+  }
+
+  List<double> toList() => [...curve, saturation, ...pull, ...tint];
+}
+
+/// 참조 사진들에서 읽은 톤. [look]으로 담는 정도를 정해 필터로 만든다.
 class ReferenceTone {
-  /// 밝기 곡선 6개, 밝기대별 색 치우침 a·b 3개씩, 채도 1개.
-  final List<double> params;
+  /// 기본 세기의 톤.
+  final ToneValues balanced;
+
+  /// 장면의 색까지 사진 그대로 담은 톤.
+  final ToneValues full;
 
   /// 사진별 반영 비율. 합은 1이다.
   final List<double> weights;
@@ -160,83 +281,116 @@ class ReferenceTone {
   /// 나머지 사진과의 톤 거리. 1 안팎이면 장면 차이로 설명되고, 클수록 톤이 다르다.
   final List<double> distances;
 
+  /// 톤이 뚜렷하게 달라 적게 반영하는 사진의 순번.
+  final List<int> outliers;
+
   /// 흑백·단색조로 만들 정도(0~1).
   final double monochrome;
 
-  final List<double> _curve;
   final List<OklabColor> _monoTint;
 
   ReferenceTone._({
-    required this.params,
+    required this.balanced,
+    required this.full,
     required this.weights,
     required this.distances,
+    required this.outliers,
     required this.monochrome,
     required List<OklabColor> monoTint,
-  })  : _curve = _buildCurve(params),
-        _monoTint = monoTint;
+  }) : _monoTint = monoTint;
 
-  factory ReferenceTone.estimate(List<ReferenceToneSample> samples) {
+  /// [lead]는 사용자가 중심으로 고른 사진의 순번이다. 톤이 다르더라도 가장 많이 반영한다.
+  factory ReferenceTone.estimate(
+    List<ReferenceToneSample> samples, {
+    int? lead,
+  }) {
     if (samples.isEmpty) throw ArgumentError('samples cannot be empty');
     final features = [for (final sample in samples) sample.features];
     final distances = _sceneDistances(features);
-    final weights = [
+    final trust = [
       for (final d in distances)
         math.min(
             1.0, math.pow(_distanceLimit / math.max(d, 1e-9), 2).toDouble()),
     ];
-    final total = weights.reduce((a, b) => a + b);
-    for (var i = 0; i < weights.length; i++) {
-      weights[i] /= total;
-    }
+    final raw = [
+      for (var i = 0; i < trust.length; i++) i == lead ? _leadWeight : trust[i],
+    ];
+    final total = raw.reduce((a, b) => a + b);
+    final weights = [for (final weight in raw) weight / total];
+    final most = trust.reduce(math.max);
 
-    final effective = 1 / weights.fold(0.0, (sum, w) => sum + w * w);
-    final system = List.generate(_features, (i) {
-      return List.generate(_features, (j) {
-        final at = i * _features + j;
-        final value = kToneLookCovariance[at] +
-            _sceneWeight * kToneSceneCovariance[at] / effective;
-        return i == j ? value * (1 + _ridge) : value;
-      });
-    });
-    final delta = List.generate(_features, (i) {
-      var value = -kToneFeatureMean[i];
-      for (var s = 0; s < samples.length; s++) {
-        value += weights[s] * features[s][i];
-      }
-      return value;
-    });
-    final solved = _solve(system, delta);
-    final params = List.generate(_params, (p) {
-      var value = 0.0;
-      for (var i = 0; i < _features; i++) {
-        value += solved[i] * kToneCrossCovariance[i * _params + p];
-      }
-      return value;
-    });
-
-    final mono = [for (final sample in samples) sample.monochrome]..sort();
-    final monochrome = _quantile(mono, 0.5);
+    final mean = _weightedMean(features, weights);
+    final shape = _weightedMean(
+        [for (final sample in samples) sample.distribution], weights);
+    final mono = _weightedMean([
+      for (final sample in samples) [sample.monochrome],
+    ], weights)
+        .single;
+    final monochrome =
+        ((mono - _monoLow) / (_monoHigh - _monoLow)).clamp(0.0, 1.0);
     return ReferenceTone._(
-      params: params,
+      balanced: ToneValues.blend(_carefulTone(mean, weights), 0.5,
+          _literalTone(mean, shape, _balancedShare), 0.5),
+      full: _literalTone(mean, shape, _fullShare),
       weights: weights,
       distances: distances,
+      outliers: [
+        for (var i = 0; i < trust.length; i++)
+          if (i != lead && trust[i] < 0.6 * most) i,
+      ],
       monochrome: monochrome,
       monoTint: monochrome == 0 ? const [] : _tintByLight(samples, weights),
     );
   }
 
-  /// 톤이 뚜렷하게 달라 적게 반영한 사진의 순번.
-  List<int> get outliers {
-    final most = weights.reduce(math.max);
-    return [
-      for (var i = 0; i < weights.length; i++)
-        if (weights[i] < 0.6 * most) i,
-    ];
-  }
-
   /// 완전한 흑백이 아니라 색이 도는 단색조(세피아)다.
   bool get isTintedMonochrome =>
       monochrome > 0 && _monoTint.any((tint) => tint.b.abs() > 0.01);
+
+  /// [mix]만큼 담은 필터.
+  ToneLook look([ToneMix mix = const ToneMix()]) {
+    ToneValues level(double amount) => amount <= 1
+        ? ToneValues.blend(balanced, amount, full, 0)
+        : ToneValues.blend(balanced, 2 - amount, full, amount - 1);
+    final color = level(mix.color);
+    final tintStrength = mix.color <= 1 ? mix.color : 1 + (mix.color - 1) / 2;
+    return ToneLook._(
+      ToneValues(
+        curve: level(mix.light).curve,
+        saturation: level(mix.saturation).saturation,
+        pull: color.pull,
+        tint: color.tint,
+      ),
+      monochrome * math.min(1, mix.saturation),
+      [
+        for (final tint in _monoTint)
+          OklabColor(0, tint.a * tintStrength, tint.b * tintStrength),
+      ],
+    );
+  }
+
+  /// 저장 기록에 쓰는 요약. 사진이나 경로는 들어가지 않는다.
+  Map<String, dynamic> toJson() => {
+        'inputReferenceCount': weights.length,
+        'weights': weights,
+        'distances': distances,
+        'outlierReferenceCount': outliers.length,
+        'monochrome': monochrome,
+      };
+}
+
+/// 담을 정도까지 정해진 톤. 색 하나를 바꾸거나 LUT로 굽는다.
+class ToneLook {
+  final ToneValues values;
+
+  /// 흑백·단색조로 바꾸는 비율(0~1).
+  final double monochrome;
+
+  final List<OklabColor> _monoTint;
+  final Float64List _curve;
+
+  ToneLook._(this.values, this.monochrome, this._monoTint)
+      : _curve = _buildCurve(values.curve);
 
   RgbColor apply(RgbColor rgb) {
     final lab = rgbToOklab(rgb);
@@ -245,12 +399,15 @@ class ReferenceTone {
 
     var color = const RgbColor(0, 0, 0);
     if (share < 1) {
-      final scale = math.max(0.0, 1 + params[12]);
-      color = oklabToRgbInGamut(OklabColor(
-        light,
-        lab.a * scale + _atKnots(params, 6, lab.l),
-        lab.b * scale + _atKnots(params, 9, lab.l),
-      ));
+      final scale = 1 + values.saturation;
+      final [along, cross] = values.pull;
+      color = oklabToRgbInGamut(
+          OklabColor(
+            light,
+            lab.a * (scale + along) + lab.b * cross + _tintAt(0, lab.l),
+            lab.a * cross + lab.b * (scale - along) + _tintAt(1, lab.l),
+          ),
+          rgb);
     }
     if (share == 0) return color;
 
@@ -258,11 +415,13 @@ class ReferenceTone {
     final low = position.floor().clamp(0, _monoTintCount - 2);
     final part = position - low;
     final from = _monoTint[low], to = _monoTint[low + 1];
-    final mono = oklabToRgbInGamut(OklabColor(
-      light,
-      from.a + (to.a - from.a) * part,
-      from.b + (to.b - from.b) * part,
-    ));
+    final mono = oklabToRgbInGamut(
+        OklabColor(
+          light,
+          from.a + (to.a - from.a) * part,
+          from.b + (to.b - from.b) * part,
+        ),
+        rgb);
     return RgbColor(
       color.r + (mono.r - color.r) * share,
       color.g + (mono.g - color.g) * share,
@@ -270,37 +429,164 @@ class ReferenceTone {
     );
   }
 
-  /// R이 가장 빨리 변하는 float16 LUT. [neural]은 같은 순서의 0~1 값이다.
-  Uint8List buildLut({int dim = customLutDim, Float32List? neural}) {
-    final share = neural == null ? 0.0 : kNeuralToneShare * (1 - monochrome);
-    final out = Uint16List(dim * dim * dim * 3);
+  /// 암부·중간·명부의 색을 이어 읽는다. [axis]는 0이면 a, 1이면 b다.
+  double _tintAt(int axis, double light) {
+    final tint = values.tint;
+    if (light <= _tintKnots.first) return tint[axis];
+    for (var i = 1; i < _tintKnots.length; i++) {
+      if (light > _tintKnots[i]) continue;
+      final part =
+          (light - _tintKnots[i - 1]) / (_tintKnots[i] - _tintKnots[i - 1]);
+      return tint[(i - 1) * 2 + axis] * (1 - part) + tint[i * 2 + axis] * part;
+    }
+    return tint[(_tintKnots.length - 1) * 2 + axis];
+  }
+
+  /// 0~1 값의 LUT. R이 가장 빨리 변한다.
+  Float32List sampleGrid(int dim) {
+    final out = Float32List(dim * dim * dim * 3);
     final last = (dim - 1).toDouble();
     var i = 0;
     for (var b = 0; b < dim; b++) {
       for (var g = 0; g < dim; g++) {
         for (var r = 0; r < dim; r++) {
           final color = apply(RgbColor(r / last, g / last, b / last));
-          for (final value in [color.r, color.g, color.b]) {
-            out[i] = floatToHalf(share == 0
-                ? value
-                : value + (neural![i].clamp(0.0, 1.0) - value) * share);
-            i++;
-          }
+          out[i++] = color.r;
+          out[i++] = color.g;
+          out[i++] = color.b;
         }
       }
     }
-    return out.buffer.asUint8List();
+    return out;
   }
 
-  /// 화면 문구와 저장 기록에 쓰는 요약. 사진이나 경로는 들어가지 않는다.
-  Map<String, dynamic> toJson() => {
-        'inputReferenceCount': weights.length,
-        'weights': weights,
-        'distances': distances,
-        'outlierReferenceCount': outliers.length,
-        'monochrome': monochrome,
-        'toneParams': params,
-      };
+  /// 필터로 저장하는 float16 LUT.
+  Uint8List buildLut({int dim = customLutDim}) {
+    final grid = sampleGrid(dim);
+    final out = Uint16List(grid.length);
+    for (var i = 0; i < grid.length; i++) {
+      out[i] = floatToHalf(grid[i]);
+    }
+    return out.buffer.asUint8List();
+  }
+}
+
+List<double> _weightedMean(List<List<double>> rows, List<double> weights) => [
+      for (var i = 0; i < rows.first.length; i++)
+        [for (var s = 0; s < rows.length; s++) weights[s] * rows[s][i]]
+            .reduce((a, b) => a + b),
+    ];
+
+/// 장면 때문일 수 있는 차이를 뺀 톤. 사진이 적을수록 약해진다.
+ToneValues _carefulTone(List<double> mean, List<double> weights) {
+  final effective = 1 / weights.fold(0.0, (sum, w) => sum + w * w);
+  final system = List.generate(_features, (i) {
+    return List.generate(_features, (j) {
+      final at = i * _features + j;
+      final value = kToneLookCovariance[at] +
+          _sceneWeight * kToneSceneCovariance[at] / effective;
+      return i == j ? value * (1 + _ridge) : value;
+    });
+  });
+  final solved = _solve(system,
+      [for (var i = 0; i < _features; i++) mean[i] - kToneFeatureMean[i]]);
+  final params = List.generate(_params, (p) {
+    var value = 0.0;
+    for (var i = 0; i < _features; i++) {
+      value += solved[i] * kToneCrossCovariance[i * _params + p];
+    }
+    return value;
+  });
+  return ToneValues(
+    curve: [
+      for (var i = 0; i < _outputKnots; i++)
+        _lerpKnots(_curveKnots, params, i / (_outputKnots - 1)),
+    ],
+    saturation: params[12],
+    pull: const [0, 0],
+    tint: [
+      for (var k = 0; k < 3; k++) ...[params[6 + k], params[9 + k]],
+    ],
+  );
+}
+
+/// 무보정 사진의 평균적인 밝기와 색을 참조 사진 쪽으로 [share]만큼 옮긴 톤.
+ToneValues _literalTone(
+  List<double> mean,
+  List<double> shape,
+  ({double light, double spread, double tint}) share,
+) {
+  final count = _lightQuantiles.length;
+  final lights = [
+    for (var i = 0; i < count; i++) mean[i] - kPlainToneFeatures[i],
+  ];
+  final knots = [0.0, ...kPlainToneFeatures.take(count), 1.0];
+  final changes = [lights.first * 0.8, ...lights, lights.last * 0.6];
+
+  final tint = <double>[];
+  for (var k = 0; k < 3; k++) {
+    double at(int axis) {
+      final i = k * 2 + axis;
+      return (shape[i] - kPlainBandColors[i]) * _bandShare +
+          (mean[count + i] - kPlainToneFeatures[count + i]) * (1 - _bandShare);
+    }
+
+    final a = at(0), b = at(1);
+    final size = math.max(math.sqrt(a * a + b * b), 1e-9);
+    final scale = math.min(1, _tintLimit / size) * share.tint;
+    tint
+      ..add(a * scale)
+      ..add(b * scale);
+  }
+
+  final move = _spreadTransport(
+    (kPlainSpread[0], kPlainSpread[1], kPlainSpread[2]),
+    (shape[6], shape[7], shape[8]),
+  );
+  return ToneValues(
+    curve: [
+      for (var i = 0; i < _outputKnots; i++)
+        _lerpKnots(knots, changes, i / (_outputKnots - 1)) * share.light,
+    ],
+    saturation: ((move.$1 + move.$3) / 2 - 1) * share.spread,
+    pull: [(move.$1 - move.$3) / 2 * share.spread, move.$2 * share.spread],
+    tint: tint,
+  );
+}
+
+/// 대칭 2x2 행렬 (aa, ab, bb).
+typedef _Symmetric = (double, double, double);
+
+/// 색이 퍼진 모양을 [plain]에서 [reference]로 옮기는 행렬(가우시안 최적 수송).
+_Symmetric _spreadTransport(_Symmetric plain, _Symmetric reference) {
+  const floor = 2e-5;
+  _Symmetric lift(_Symmetric m) => (m.$1 + floor, m.$2, m.$3 + floor);
+  double root(double value) => math.sqrt(math.max(value, 1e-12));
+  final half = _mapEigen(lift(plain), root);
+  final inverse = _mapEigen(half, (value) => 1 / value);
+  final middle = _mapEigen(_sandwich(half, lift(reference)), root);
+  return _mapEigen(_sandwich(inverse, middle),
+      (value) => value.clamp(_pullLow, _pullHigh).toDouble());
+}
+
+/// 고윳값마다 [change]를 적용한 행렬.
+_Symmetric _mapEigen(_Symmetric m, double Function(double value) change) {
+  final center = (m.$1 + m.$3) / 2, half = (m.$1 - m.$3) / 2;
+  final radius = math.sqrt(half * half + m.$2 * m.$2);
+  final high = change(center + radius), low = change(center - radius);
+  final mean = (high + low) / 2;
+  if (radius < 1e-15) return (mean, 0, mean);
+  final spread = (high - low) / 2 / radius;
+  return (mean + spread * half, spread * m.$2, mean - spread * half);
+}
+
+/// [outer] · [inner] · [outer]
+_Symmetric _sandwich(_Symmetric outer, _Symmetric inner) {
+  final (a, b, c) = outer;
+  final (x, y, z) = inner;
+  final p = a * x + b * y, q = a * y + b * z;
+  final r = b * x + c * y, s = b * y + c * z;
+  return (p * a + q * b, p * b + q * c, r * b + s * c);
 }
 
 List<double> _sceneDistances(List<List<double>> features) {
@@ -363,28 +649,54 @@ List<OklabColor> _tintByLight(
   );
 }
 
-List<double> _buildCurve(List<double> params) {
+/// 밝기 곡선. 계조가 뭉개지거나 튀지 않게 기울기를 제한하고 변화만 부드럽게 한다.
+Float64List _buildCurve(List<double> change) {
+  const step = 1 / (_outputKnots - 1);
+  double at(int i) => i * step + change[i];
+  final limited = [0.0];
+  for (var i = 1; i < _outputKnots; i++) {
+    limited.add(limited.last +
+        ((at(i) - at(i - 1)) / step).clamp(_slopeLow, _slopeHigh) * step);
+  }
+  const middle = _outputKnots ~/ 2;
+  final shift = at(middle) - limited[middle];
+  final knots = [for (var i = 0; i < _outputKnots; i++) i * step];
+  final moved = [
+    for (var i = 0; i < _outputKnots; i++) limited[i] + shift - knots[i],
+  ];
+  final raw = [
+    for (var i = 0; i <= _curveSteps; i++)
+      _lerpKnots(knots, moved, i / _curveSteps),
+  ];
+
+  final kernel = [
+    for (var o = -4 * _smooth; o <= 4 * _smooth; o++)
+      math.exp(-0.5 * o * o / (_smooth * _smooth)),
+  ];
+  final total = kernel.reduce((a, b) => a + b);
+  final curve = Float64List(_curveSteps + 1);
   var highest = double.negativeInfinity;
-  return List.generate(257, (i) {
-    final light = i / 256;
-    highest = math.max(highest, light + _hat(params, 0, _curveKnots, light));
-    return highest.clamp(0.0, 1.0);
-  });
+  for (var i = 0; i <= _curveSteps; i++) {
+    var smooth = 0.0;
+    for (var k = 0; k < kernel.length; k++) {
+      smooth +=
+          kernel[k] * raw[(i + k - 4 * _smooth).clamp(0, _curveSteps).toInt()];
+    }
+    highest = math.max(highest, i / _curveSteps + smooth / total);
+    curve[i] = highest.clamp(0.0, 1.0);
+  }
+  return curve;
 }
 
-double _atKnots(List<double> params, int offset, double light) =>
-    _hat(params, offset, _tintKnots, light);
-
 /// [knots] 위치의 값을 직선으로 이어 읽는다. 바깥은 끝값을 유지한다.
-double _hat(
-    List<double> values, int offset, List<double> knots, double position) {
-  if (position <= knots.first) return values[offset];
+double _lerpKnots(List<double> knots, List<double> values, double position) {
+  if (position <= knots.first) return values.first;
   for (var i = 1; i < knots.length; i++) {
     if (position > knots[i]) continue;
     final part = (position - knots[i - 1]) / (knots[i] - knots[i - 1]);
-    return values[offset + i - 1] * (1 - part) + values[offset + i] * part;
+    return values[i - 1] * (1 - part) + values[i] * part;
   }
-  return values[offset + knots.length - 1];
+  return values[knots.length - 1];
 }
 
 double _interpolate(List<double> table, double position) {

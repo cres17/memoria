@@ -11,6 +11,7 @@ enum ToneTag {
   sepia,
   dark,
   bright,
+  tealOrange,
   warm,
   cool,
   green,
@@ -30,41 +31,45 @@ const _contrastStep = 0.06;
 const _tintStep = 0.006;
 const _shadowTintStep = 0.012;
 const _saturationStep = 0.08;
+const _tealOrangeStep = 0.08;
 
 List<ToneTag> describeTone(ReferenceTone tone) {
-  final p = tone.params;
+  final values = tone.balanced;
   if (tone.monochrome >= 0.5) {
     return [
       tone.isTintedMonochrome ? ToneTag.sepia : ToneTag.mono,
-      ..._describeLight(p),
+      ..._describeLight(values.curve),
     ].take(3).toList();
   }
 
-  final a = (p[6] + p[7] + p[8]) / 3;
-  final b = (p[9] + p[10] + p[11]) / 3;
+  final tint = values.tint;
+  final a = (tint[0] + tint[2] + tint[4]) / 3;
+  final b = (tint[1] + tint[3] + tint[5]) / 3;
   final tags = [
-    ..._describeLight(p),
+    ..._describeLight(values.curve),
     if (b > _tintStep) ToneTag.warm,
     if (b < -_tintStep) ToneTag.cool,
     // 푸른 쪽으로도 기울면 청록이라 '차갑게'로 충분하다.
     if (a < -_tintStep && b >= -_tintStep) ToneTag.green,
     if (a > _tintStep) ToneTag.pink,
-    if (p[12] > _saturationStep) ToneTag.vivid,
-    if (p[12] < -_saturationStep) ToneTag.muted,
-    if (p[9] < -_shadowTintStep && b > -_tintStep) ToneTag.moody,
+    if (values.saturation > _saturationStep) ToneTag.vivid,
+    if (values.saturation < -_saturationStep) ToneTag.muted,
+    if (values.pull[1] > _tealOrangeStep) ToneTag.tealOrange,
+    if (tint[1] < -_shadowTintStep && b > -_tintStep) ToneTag.moody,
   ]..sort((x, y) => x.index.compareTo(y.index));
   return tags.isEmpty ? const [ToneTag.natural] : tags.take(4).toList();
 }
 
-List<ToneTag> _describeLight(List<double> p) {
-  final light = (p[2] + p[3]) / 2;
-  final slope = p[4] - p[1];
+/// [curve]는 밝기 0부터 1까지 0.1 간격으로 밝기가 달라지는 양이다.
+List<ToneTag> _describeLight(List<double> curve) {
+  final light = (curve[4] + curve[6]) / 2;
+  final slope = curve[8] - curve[2];
   return [
     if (light < -_lightStep) ToneTag.dark,
     if (light > _lightStep) ToneTag.bright,
-    if (p[0] > _lightStep) ToneTag.faded,
+    if (curve[0] > _lightStep) ToneTag.faded,
     if (slope > _contrastStep) ToneTag.contrast,
-    if (slope < -_contrastStep && p[0] <= _lightStep) ToneTag.soft,
+    if (slope < -_contrastStep && curve[0] <= _lightStep) ToneTag.soft,
   ];
 }
 

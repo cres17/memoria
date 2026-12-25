@@ -16,12 +16,13 @@ import '../../domain/models/adjust_params.dart';
 import '../../domain/models/filter_preset.dart';
 import '../../domain/models/filter_recipe.dart';
 import '../../domain/repositories/filter_repository.dart';
-import '../../engine/reference_coverage_router.dart';
+import '../../engine/reference_tone.dart';
 import '../../engine/reference_tone_summary.dart';
 import '../../monetization/feature_flags_service.dart';
 import '../../monetization/fullscreen_ad_service.dart';
 import 'create_filter_reference_analyzer.dart';
 import 'create_filter_services.dart';
+import 'tone_studio_page.dart';
 
 part 'create_filter_result_widgets.dart';
 part 'create_filter_stage_widgets.dart';
@@ -77,6 +78,8 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
   List<Color> _palette = [];
   List<ToneTag> _tags = [];
   int _outlierCount = 0;
+  Future<CreateFilterReferenceAnalysis?>? _analysis;
+  bool _openingStudio = false;
   String _suggestedName = '';
 
   final _nameCtrl = TextEditingController();
@@ -317,9 +320,15 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
     });
   }
 
-  Future<void> _analyzeStyles(List<String> paths) async {
+  void _analyzeStyles(List<String> paths) {
+    _analysis = paths.isEmpty ? null : _runAnalysis(paths);
+  }
+
+  /// 고른 사진의 톤을 읽어 화면에 보여 준다. 읽지 못하면 null이다.
+  Future<CreateFilterReferenceAnalysis?> _runAnalysis(
+    List<String> paths,
+  ) async {
     final runId = ++_analysisRunId;
-    if (paths.isEmpty) return;
     try {
       final analysis =
           await _referenceAnalyzer.analyze(List.unmodifiable(paths));
@@ -336,13 +345,35 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
           _nameCtrl.text = _suggestedName;
         }
       }
+      return analysis;
     } catch (error, stackTrace) {
       ErrorLogger.log(
-        'Filter reference analysis failed; keeping manual naming available',
+        'Filter reference analysis failed',
         error.runtimeType,
         stackTrace,
       );
+      return null;
     }
+  }
+
+  /// 톤을 얼마나 담을지 정하는 화면을 연다. 그만두면 null이다.
+  Future<ToneStudioResult?> _openToneStudio() async {
+    setState(() => _openingStudio = true);
+    final analysis = await _analysis;
+    if (!mounted) return null;
+    setState(() => _openingStudio = false);
+    if (analysis == null || analysis.samples.isEmpty) {
+      _showSnack(S.get('create.unreadable'));
+      return null;
+    }
+    return Navigator.of(context).push<ToneStudioResult>(
+      MaterialPageRoute(
+        builder: (_) => ToneStudioPage(
+          referencePaths: analysis.readablePaths,
+          samples: analysis.samples,
+        ),
+      ),
+    );
   }
 
   Future<void> _generate() async {
@@ -363,6 +394,12 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
     if (!kPhotoFilterGenerationEnabled) {
       _showSnack(S.get('create.deferred'));
       return;
+    }
+
+    ToneStudioResult? studio;
+    if (_mode == _CreateFilterMode.style) {
+      studio = await _openToneStudio();
+      if (studio == null || !mounted) return;
     }
 
     if (_adService != null) {
@@ -403,6 +440,8 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
           ? await _generator.generateStyle(
               List<String>.from(_styleImagePaths),
               basePath: base.path,
+              mix: studio?.mix ?? const ToneMix(),
+              leadPath: studio?.leadPath,
               onProgress: onProgress,
             )
           : await _generator.generatePair(
@@ -457,7 +496,7 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
 
       final previewSourcePath = _mode == _CreateFilterMode.pair
           ? _beforeImagePath
-          : await _samplePhotoPath();
+          : studio?.previewPath ?? await _samplePhotoPath();
       commitTransactionStarted = true;
       final committedResult = await _commitTransaction.commit(
         preset: preset,
@@ -491,8 +530,6 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
           _showSnack(localeNotifier.value.languageCode == 'en'
               ? 'The preview failed, so the filter was not saved.'
               : '미리보기를 만들지 못해 필터를 저장하지 않았어요.');
-        } else if (e is LowReferenceCoverageException) {
-          _showLowCoverageSnack();
         } else {
           _showSnack(S.get('create.error'));
         }
@@ -507,7 +544,7 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
   /// 참조 사진에는 이미 톤이 들어 있어 미리보기로 쓰면 두 번 입힌 결과가 보인다.
   /// 앱에 들어 있는 무보정 사진에 입혀 보여 준다.
   Future<String> _samplePhotoPath() async {
-    final data = await rootBundle.load('assets/images/summer_sapporo.jpg');
+    final data = await rootBundle.load(kTonePreviewAsset);
     final file =
         File('${(await getTemporaryDirectory()).path}/filter_sample.jpg');
     await file.writeAsBytes(
@@ -575,23 +612,6 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
         content: Text(msg),
         backgroundColor: AppColors.oceanFoam,
         behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
-
-  void _showLowCoverageSnack() {
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.clearSnackBars();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(S.get('create.low_coverage')),
-        backgroundColor: AppColors.oceanFoam,
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 8),
-        action: SnackBarAction(
-          label: S.get('create.choose_another'),
-          onPressed: _pickReferenceImage,
-        ),
       ),
     );
   }
@@ -820,11 +840,18 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
               palette: _palette,
               tags: _tags,
               outlierCount: _outlierCount,
+              createLabel: S.get(
+                _openingStudio
+                    ? 'create.analyzing'
+                    : isPairMode
+                        ? 'create.btn_save'
+                        : 'tone.open',
+              ),
               pickLabel: isPairMode
                   ? S.get('create.btn_select')
                   : S.get('create.btn_image'),
               onPick: _pickReferenceImage,
-              onGenerate: _generate,
+              onGenerate: _openingStudio ? null : _generate,
               onCancel: _cancelGeneration,
             ),
           ),

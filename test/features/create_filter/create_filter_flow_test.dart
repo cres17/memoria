@@ -10,7 +10,8 @@ import 'package:memoria/domain/repositories/filter_repository.dart';
 import 'package:memoria/features/create_filter/create_filter_page.dart';
 import 'package:memoria/features/create_filter/create_filter_reference_analyzer.dart';
 import 'package:memoria/features/create_filter/create_filter_services.dart';
-import 'package:memoria/engine/reference_coverage_router.dart';
+import 'package:memoria/features/create_filter/tone_studio_page.dart';
+import 'package:memoria/engine/reference_tone.dart';
 import 'package:memoria/engine/reference_tone_summary.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -68,7 +69,7 @@ void main() {
           generator: generator,
           repository: repository,
           previewRenderer: previewRenderer,
-          referenceAnalyzer: referenceAnalyzer,
+          referenceAnalyzer: referenceAnalyzer ?? const _SampleAnalyzer(),
           loadAdServices: false,
           recentPhotoSource:
               _FixedRecentPhotoSource(recentPaths ?? [sourceImage.path]),
@@ -91,11 +92,20 @@ void main() {
     await tester.pump();
   }
 
+  Future<void> openStudio(WidgetTester tester) async {
+    final open = find.text('톤 맞추기');
+    await tester.ensureVisible(open);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(find.byType(ToneStudioPage), findsOneWidget);
+  }
+
   Future<void> startGeneration(WidgetTester tester) async {
+    await openStudio(tester);
     final generate = find.text('필터 생성');
     await tester.ensureVisible(generate);
     await tester.tap(generate);
-    await tester.pump();
+    await tester.pumpAndSettle();
   }
 
   testWidgets('CF-14 user cancel returns to idle without saving a preset',
@@ -119,31 +129,67 @@ void main() {
     expect(generator.cancelCount, 1);
     expect(repository.savedIds, isEmpty);
     expect(find.text('필터 생성을 취소했어요.'), findsOneWidget);
-    expect(find.text('필터 생성'), findsOneWidget);
+    expect(find.text('톤 맞추기'), findsOneWidget);
   });
 
-  testWidgets('low coverage explains the block and offers another photo',
-      (tester) async {
-    final repository = _MemoryRepository();
+  testWidgets('톤 맞추기에서 정한 값으로 필터를 만든다', (tester) async {
+    final generator = _PendingGenerator();
     await pumpPage(
       tester,
-      generator: const _LowCoverageGenerator(),
-      repository: repository,
+      generator: generator,
+      repository: _MemoryRepository(),
+      previewRenderer: const _NullPreviewRenderer(),
+      recentPaths: [sourceImage.path, secondSourceImage.path],
+    );
+    final second = find.byKey(const ValueKey('recent-photo-1'));
+    await tester.ensureVisible(second);
+    await tester.pump();
+    await tester.tap(second);
+    await tester.pump();
+
+    await openStudio(tester);
+    await tester.tap(find.text('사진 그대로'));
+    await tester.tap(find.byKey(const ValueKey('tone-reference-1')));
+    await tester.pump();
+    await tester.tap(find.text('필터 생성'));
+    await tester.pumpAndSettle();
+
+    expect(generator.mix, const ToneMix.all(2));
+    expect(generator.leadPath, secondSourceImage.path);
+    await generator.cancel();
+    await tester.pump();
+  });
+
+  testWidgets('톤 맞추기에서 돌아오면 필터를 만들지 않는다', (tester) async {
+    final generator = _PendingGenerator();
+    await pumpPage(
+      tester,
+      generator: generator,
+      repository: _MemoryRepository(),
       previewRenderer: const _NullPreviewRenderer(),
     );
+    await openStudio(tester);
+    await tester.tap(find.byTooltip('돌아가기'));
+    await tester.pumpAndSettle();
 
-    await startGeneration(tester);
+    expect(generator.mix, isNull);
+    expect(find.text('톤 맞추기'), findsOneWidget);
+  });
+
+  testWidgets('사진을 읽지 못하면 다른 사진을 고르라고 알린다', (tester) async {
+    await pumpPage(
+      tester,
+      generator: _PendingGenerator(),
+      repository: _MemoryRepository(),
+      previewRenderer: const _NullPreviewRenderer(),
+      referenceAnalyzer: const _SampleAnalyzer(readable: false),
+    );
+    await tester.tap(find.text('톤 맞추기'));
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(
-      find.text(
-        '이 사진은 색상 정보가 부족해 필터를 정확하게 만들기 어려워요. 여러 색상과 밝기가 포함된 사진을 선택해 주세요.',
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('다른 사진 선택'), findsOneWidget);
-    expect(find.text('필터 생성'), findsOneWidget);
-    expect(repository.savedIds, isEmpty);
+    expect(find.byType(ToneStudioPage), findsNothing);
+    expect(find.text('사진을 읽지 못했어요. 다른 사진을 골라 주세요.'), findsOneWidget);
   });
 
   testWidgets('a stale reference analysis cannot replace the latest result',
@@ -263,13 +309,19 @@ class _FixedRecentPhotoSource implements RecentPhotoSource {
 class _PendingGenerator implements CreateFilterGenerator {
   Completer<Map<String, dynamic>>? _completer;
   int cancelCount = 0;
+  ToneMix? mix;
+  String? leadPath;
 
   @override
   Future<Map<String, dynamic>> generateStyle(
     List<String> styleImagePaths, {
     required String basePath,
+    ToneMix mix = const ToneMix(),
+    String? leadPath,
     required CreateFilterProgressCallback onProgress,
   }) {
+    this.mix = mix;
+    this.leadPath = leadPath;
     onProgress('style_analyze', 0.2);
     _completer = Completer<Map<String, dynamic>>();
     return _completer!.future;
@@ -294,30 +346,32 @@ class _PendingGenerator implements CreateFilterGenerator {
   }
 }
 
-class _LowCoverageGenerator implements CreateFilterGenerator {
-  const _LowCoverageGenerator();
+/// 고른 사진 수만큼 작은 장면을 만들어 돌려준다.
+class _SampleAnalyzer implements CreateFilterReferenceAnalyzer {
+  final bool readable;
+
+  const _SampleAnalyzer({this.readable = true});
 
   @override
-  Future<Map<String, dynamic>> generateStyle(
-    List<String> styleImagePaths, {
-    required String basePath,
-    required CreateFilterProgressCallback onProgress,
-  }) =>
-      Future<Map<String, dynamic>>.error(
-        const LowReferenceCoverageException(0.01),
-      );
+  Future<CreateFilterReferenceAnalysis> analyze(List<String> paths) async {
+    ReferenceToneSample sample(int seed) {
+      final image = img.Image(width: 24, height: 24);
+      for (final pixel in image) {
+        pixel.setRgb(pixel.x * 10, pixel.y * 9, (seed + 1) * 60);
+      }
+      return ReferenceToneSample.fromImage(image);
+    }
 
-  @override
-  Future<Map<String, dynamic>> generatePair(
-    String beforePath,
-    String afterPath, {
-    required String basePath,
-    required CreateFilterProgressCallback onProgress,
-  }) =>
-      throw UnimplementedError();
-
-  @override
-  Future<void> cancel() async {}
+    return CreateFilterReferenceAnalysis(
+      palette: const [Colors.teal],
+      tags: const [ToneTag.warm],
+      readablePaths: readable ? paths : const [],
+      samples: [
+        if (readable)
+          for (var i = 0; i < paths.length; i++) sample(i),
+      ],
+    );
+  }
 }
 
 class _NullPreviewRenderer implements CreateFilterPreviewRenderer {

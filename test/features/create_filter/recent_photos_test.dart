@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:memoria/domain/models/filter_preset.dart';
 import 'package:memoria/domain/repositories/filter_repository.dart';
+import 'package:memoria/engine/reference_tone.dart';
 import 'package:memoria/features/create_filter/create_filter_page.dart';
 import 'package:memoria/features/create_filter/create_filter_services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -312,6 +313,8 @@ class _UnusedGenerator implements CreateFilterGenerator {
   Future<Map<String, dynamic>> generateStyle(
     List<String> styleImagePaths, {
     required String basePath,
+    ToneMix mix = const ToneMix(),
+    String? leadPath,
     required CreateFilterProgressCallback onProgress,
   }) =>
       throw UnimplementedError();

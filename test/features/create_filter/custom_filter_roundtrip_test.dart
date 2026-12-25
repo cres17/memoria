@@ -4,12 +4,12 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
-import 'package:memoria/ai/ai_manager.dart';
 import 'package:memoria/data/repositories/filter_repository_impl.dart';
 import 'package:memoria/domain/models/adjust_params.dart';
 import 'package:memoria/domain/models/filter_preset.dart';
 import 'package:memoria/domain/models/filter_recipe.dart';
 import 'package:memoria/engine/lut_engine.dart';
+import 'package:memoria/engine/reference_tone.dart';
 import 'package:memoria/features/create_filter/create_filter_services.dart';
 
 void main() {
@@ -32,7 +32,6 @@ void main() {
   });
 
   tearDown(() async {
-    AiManager.instance.clearLocalModelForTesting(kModelColorTransfer);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(pathProviderChannel, null);
     if (await tempDirectory.exists()) {
@@ -41,15 +40,8 @@ void main() {
   });
 
   test(
-    'CF-12 neural generate save reload and apply are byte-stable',
+    'CF-12 generate save reload and apply are byte-stable',
     () async {
-      // Use the checked-in bundle source as an ordinary repository file. In
-      // production the same model is atomically installed into the documents
-      // directory before this worker contract receives its resolved path.
-      AiManager.instance.useLocalModelForTesting(
-        kModelColorTransfer,
-        'assets/models/direct_mvp_color_transfer_fp16.tflite',
-      );
       const sourcePath = 'test/원본_1.jpg';
       final generator = IsolateCreateFilterGenerator(
         timeout: const Duration(seconds: 30),
@@ -62,7 +54,7 @@ void main() {
       final now = DateTime(2026, 8, 19);
       final preset = FilterPreset(
         id: result['presetId'] as String,
-        name: 'Round-trip Direct MVP',
+        name: 'Round-trip',
         type: FilterPresetType.custom,
         lutPath: result['lutPath'] as String,
         params: AdjustParams.fromJson(
@@ -88,12 +80,9 @@ void main() {
 
       final reloaded = await FilterRepositoryImpl().getPresetById(preset.id);
       expect(reloaded, isNotNull);
-      expect(
-        reloaded!.effectiveRecipe.generatorType,
-        'reference_tone_with_neural',
-      );
-      expect(reloaded.effectiveRecipe.modelId, kColorTransferModelId);
-      expect(reloaded.effectiveRecipe.modelVersion, kColorTransferModelVersion);
+      expect(reloaded!.effectiveRecipe.generatorType, 'reference_tone');
+      expect(reloaded.effectiveRecipe.referenceFusion?['mix'],
+          const ToneMix().toJson());
       expect(File(committed.previewPath).existsSync(), isTrue);
 
       final source = img.bakeOrientation(
@@ -117,9 +106,7 @@ void main() {
       expect(afterHash, beforeHash);
       expect(await repository.getCustomPresets(), hasLength(1));
     },
-    // This is a full neural-model round trip, not a unit-level latency test.
-    // Keep the production worker timeout intact while allowing slower CI hosts
-    // enough time to verify the persisted result deterministically.
+    // Full-resolution rendering is slow on CI hosts.
     timeout: const Timeout(Duration(minutes: 2)),
   );
 }

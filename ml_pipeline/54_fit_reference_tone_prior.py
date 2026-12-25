@@ -1,6 +1,7 @@
 """무보정 사진 폴더에서 참조 톤 추정에 쓰는 통계를 구해 Dart 상수와 검증용 자료로 저장한다.
 
-사진 자체는 저장하지 않는다. 남는 것은 특징 17개의 평균과 분산, 톤 값과의 관계뿐이다.
+사진 자체는 저장하지 않는다. 남는 것은 특징 17개의 평균과 분산, 톤 값과의 관계, 무보정 사진의
+평균적인 밝기와 색 분포뿐이다.
 
     python ml_pipeline/54_fit_reference_tone_prior.py --photos <무보정 사진 폴더>
 """
@@ -38,6 +39,10 @@ def rounded(prior: dict) -> dict:
     return {k: np.array([float(f"{v:.8g}") for v in a.reshape(-1)]).reshape(a.shape) for k, a in prior.items()}
 
 
+def flat(value: tone.Tone) -> list:
+    return np.r_[value.curve, value.saturation, value.pull, value.tint.reshape(-1)].round(9).tolist()
+
+
 def fixture(prior: dict) -> dict:
     """Dart 구현과 숫자가 같은지 확인할 작은 합성 이미지와 기대값."""
     rng = np.random.default_rng(54)
@@ -66,14 +71,16 @@ def fixture(prior: dict) -> dict:
             images.append(np.round(graded * 255).astype(int))
         labs = [tone.to_oklab(image / 255) for image in images]
         feats = np.array([tone.features(lab) for lab in labs])
-        params, weight, distance = tone.estimate(feats, prior)
+        weight, distance = tone.photo_weights(feats, prior)
+        balanced, full, _ = tone.absorb(labs, prior)
         cases.append({
             "name": name, "width": 24, "height": 18,
             "images": [image.reshape(-1).tolist() for image in images],
-            "features": feats.round(9).tolist(), "params": params.round(9).tolist(),
+            "features": feats.round(9).tolist(), "balanced": flat(balanced), "full": flat(full),
             "weights": weight.round(9).tolist(), "distances": distance.round(9).tolist(),
-            "monochrome": round(float(np.median([tone.monochrome(lab) for lab in labs])), 9),
+            "monochrome": round(tone.mono_share(labs, weight), 9),
             "output": tone.build(labs, prior, probes).round(9).tolist(),
+            "mixedOutput": tone.build(labs, prior, probes, (0.4, 1.7, 0.6), lead=0).round(9).tolist(),
         })
     return {"probes": probes.tolist(), "cases": cases}
 
@@ -97,6 +104,9 @@ def main() -> None:
             dart_list("kToneLookCovariance", prior["tone"], "보정이 특징에 만드는 분산 (17x17)."),
             dart_list("kToneSceneCovariance", prior["scene"], "장면 차이가 특징에 만드는 분산 (17x17)."),
             dart_list("kToneCrossCovariance", prior["cross"], "특징과 톤 값의 공분산 (17x13)."),
+            dart_list("kPlainToneFeatures", prior["plain"], "무보정 사진의 밝기 분위수 7개와 무채색의 치우침 (3x2)."),
+            dart_list("kPlainBandColors", prior["band"], "무보정 사진의 밝기대별 평균 색 (3x2)."),
+            dart_list("kPlainSpread", prior["spread"], "무보정 사진에서 색이 퍼진 모양: aa, ab, bb."),
         ]))
     args.fixture.write_text(json.dumps(fixture(prior), ensure_ascii=False, separators=(",", ":")) + "\n")
     print(f"사진 {len(paths)}장 → {args.dart.name}, {args.fixture.name}")

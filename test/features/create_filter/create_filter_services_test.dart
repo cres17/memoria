@@ -3,12 +3,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
-import 'package:memoria/ai/ai_manager.dart';
 import 'package:memoria/domain/models/adjust_params.dart';
 import 'package:memoria/domain/models/filter_preset.dart';
 import 'package:memoria/domain/repositories/filter_repository.dart';
 import 'package:memoria/features/create_filter/create_filter_services.dart';
-import 'package:memoria/engine/reference_coverage_router.dart';
+import 'package:memoria/engine/reference_tone.dart';
 
 import '../../support/reference_coverage_fixtures.dart';
 
@@ -225,30 +224,23 @@ void main() {
     expect(remaining, [existing.path]);
   });
 
-  test('low reference coverage stops before worker and creates no artifact',
-      () async {
+  test('색이 거의 없는 사진 한 장으로도 필터를 만든다', () async {
     final generator = IsolateCreateFilterGenerator(
-      timeout: const Duration(seconds: 5),
+      timeout: const Duration(seconds: 20),
     );
     final reference = await writeCoverageFixture(tempDirectory, 'narrow');
 
-    await expectLater(
-      generator.generateStyle(
-        [reference],
-        basePath: tempDirectory.path,
-        onProgress: (_, __) {},
-      ),
-      throwsA(
-        isA<LowReferenceCoverageException>().having(
-          (error) => error.fraction,
-          'fraction',
-          lessThan(colorV3ReferenceCoverageThreshold),
-        ),
-      ),
+    final result = await generator.generateStyle(
+      [reference],
+      basePath: tempDirectory.path,
+      mix: const ToneMix.all(2),
+      onProgress: (_, __) {},
     );
 
-    final filters = Directory('${tempDirectory.path}/filters');
-    expect(await filters.exists(), isFalse);
+    expect(result['lutStrength'], 1);
+    expect(File(result['lutPath'] as String).existsSync(), isTrue);
+    final fusion = Map<String, dynamic>.from(result['referenceFusion'] as Map);
+    expect(fusion['mix'], const ToneMix.all(2).toJson());
   });
 
   test('흑백 사진은 막지 않고 흑백 필터로 만든다', () async {
@@ -305,45 +297,6 @@ void main() {
         ? await filters.list().where((entry) => entry is Directory).toList()
         : const <FileSystemEntity>[];
     expect(remaining, isEmpty);
-  });
-
-  test('Phase C worker receives the resolved Direct MVP model path', () async {
-    const modelPath = 'assets/models/direct_mvp_color_transfer_fp16.tflite';
-    final source = File('${tempDirectory.path}/neural-source.png');
-    final image = img.Image(width: 64, height: 64);
-    for (var y = 0; y < image.height; y++) {
-      for (var x = 0; x < image.width; x++) {
-        image.setPixelRgb(x, y, x * 3, y * 3, 120);
-      }
-    }
-    await source.writeAsBytes(img.encodePng(image));
-    AiManager.instance.useLocalModelForTesting(
-      kModelColorTransfer,
-      modelPath,
-    );
-    final generator = IsolateCreateFilterGenerator(
-      timeout: const Duration(seconds: 20),
-    );
-
-    try {
-      final result = await generator.generateStyle(
-        [source.path],
-        basePath: tempDirectory.path,
-        onProgress: (_, __) {},
-      );
-      final recipe = Map<String, dynamic>.from(result['filterRecipe'] as Map);
-
-      expect(result['generatorType'], 'reference_tone_with_neural');
-      expect(recipe['modelId'], kColorTransferModelId);
-      expect(recipe['modelVersion'], kColorTransferModelVersion);
-      expect(
-        result['referenceCoverage'],
-        greaterThanOrEqualTo(colorV3ReferenceCoverageThreshold),
-      );
-      expect(File(result['lutPath'] as String).existsSync(), isTrue);
-    } finally {
-      AiManager.instance.clearLocalModelForTesting(kModelColorTransfer);
-    }
   });
 }
 

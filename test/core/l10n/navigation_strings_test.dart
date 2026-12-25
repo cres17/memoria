@@ -43,23 +43,4 @@ void main() {
     expect(S.get('export.timeout'),
         'The export timed out. Retry at a lower resolution.');
   });
-
-  test('low reference coverage guidance follows the selected locale', () {
-    final previousLocale = localeNotifier.value;
-    addTearDown(() => localeNotifier.value = previousLocale);
-
-    localeNotifier.value = const Locale('ko');
-    expect(
-      S.get('create.low_coverage'),
-      '이 사진은 색상 정보가 부족해 필터를 정확하게 만들기 어려워요. 여러 색상과 밝기가 포함된 사진을 선택해 주세요.',
-    );
-    expect(S.get('create.choose_another'), '다른 사진 선택');
-
-    localeNotifier.value = const Locale('en');
-    expect(
-      S.get('create.low_coverage'),
-      'This photo does not contain enough color information to create an accurate filter. Choose a photo with more varied colors and brightness.',
-    );
-    expect(S.get('create.choose_another'), 'Choose another');
-  });
 }

@@ -14,10 +14,16 @@ class CreateFilterReferenceAnalysis {
   /// 다른 사진들과 톤이 달라 적게 반영할 사진의 경로.
   final List<String> outlierPaths;
 
+  /// 읽을 수 있었던 사진과 그 톤 정보. 순서가 같다.
+  final List<String> readablePaths;
+  final List<ReferenceToneSample> samples;
+
   const CreateFilterReferenceAnalysis({
     required this.palette,
     required this.tags,
     this.outlierPaths = const [],
+    this.readablePaths = const [],
+    this.samples = const [],
   });
 }
 
@@ -41,6 +47,8 @@ class FileCreateFilterReferenceAnalyzer
       ],
       tags: result.tags,
       outlierPaths: result.outlierPaths,
+      readablePaths: result.readablePaths,
+      samples: result.samples,
     );
   }
 }
@@ -49,6 +57,8 @@ class FileCreateFilterReferenceAnalyzer
   List<(int, int, int)> palette,
   List<ToneTag> tags,
   List<String> outlierPaths,
+  List<String> readablePaths,
+  List<ReferenceToneSample> samples,
 }) _analyzeFiles(List<String> paths) {
   final samples = <ReferenceToneSample>[];
   final readable = <String>[];
@@ -58,7 +68,15 @@ class FileCreateFilterReferenceAnalyzer
     samples.add(ReferenceToneSample.fromImage(img.bakeOrientation(image)));
     readable.add(path);
   }
-  if (samples.isEmpty) return (palette: [], tags: [], outlierPaths: []);
+  if (samples.isEmpty) {
+    return (
+      palette: [],
+      tags: [],
+      outlierPaths: [],
+      readablePaths: [],
+      samples: [],
+    );
+  }
 
   final tone = ReferenceTone.estimate(samples);
   int to8(double value) => (value * 255).round().clamp(0, 255);
@@ -69,5 +87,7 @@ class FileCreateFilterReferenceAnalyzer
     ],
     tags: describeTone(tone),
     outlierPaths: [for (final i in tone.outliers) readable[i]],
+    readablePaths: readable,
+    samples: samples,
   );
 }

@@ -7,14 +7,13 @@ import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 import 'package:photo_manager/photo_manager.dart';
 
-import '../../ai/ai_manager.dart';
 import '../../core/error/error_handler.dart';
 import '../../core/services/media_permission_service.dart';
 import '../../domain/models/filter_preset.dart';
 import '../../domain/repositories/filter_repository.dart';
 import '../../engine/lut_engine.dart';
 import '../../engine/personal_filter_core.dart';
-import '../../engine/reference_coverage_router.dart';
+import '../../engine/reference_tone.dart';
 
 typedef CreateFilterProgressCallback = void Function(
   String stage,
@@ -45,9 +44,12 @@ class CreateFilterPreviewException implements Exception {
 }
 
 abstract class CreateFilterGenerator {
+  /// [mix]만큼 참조 사진의 톤을 담는다. [leadPath]는 중심으로 고른 참조 사진이다.
   Future<Map<String, dynamic>> generateStyle(
     List<String> styleImagePaths, {
     required String basePath,
+    ToneMix mix,
+    String? leadPath,
     required CreateFilterProgressCallback onProgress,
   });
 
@@ -64,15 +66,15 @@ abstract class CreateFilterGenerator {
 class _StyleWorkerArgs {
   final List<String> styleImagePaths;
   final String basePath;
-  final String? neuralModelPath;
-  final double? referenceCoverage;
+  final ToneMix mix;
+  final String? leadPath;
   final SendPort sendPort;
 
   const _StyleWorkerArgs(
     this.styleImagePaths,
     this.basePath,
-    this.neuralModelPath,
-    this.referenceCoverage,
+    this.mix,
+    this.leadPath,
     this.sendPort,
   );
 }
@@ -102,13 +104,11 @@ Future<void> _styleWorker(_StyleWorkerArgs args) async {
   final result = await generateLutFromStyle(
     args.styleImagePaths,
     basePath: args.basePath,
-    neuralModelPath: args.neuralModelPath,
+    mix: args.mix,
+    leadPath: args.leadPath,
     onProgress: (stage, progress) =>
         args.sendPort.send(_WorkerProgress(stage, progress)),
   );
-  if (args.referenceCoverage != null) {
-    result['referenceCoverage'] = args.referenceCoverage;
-  }
   args.sendPort.send(result);
 }
 
@@ -143,60 +143,17 @@ class IsolateCreateFilterGenerator implements CreateFilterGenerator {
   Future<Map<String, dynamic>> generateStyle(
     List<String> styleImagePaths, {
     required String basePath,
+    ToneMix mix = const ToneMix(),
+    String? leadPath,
     required CreateFilterProgressCallback onProgress,
-  }) async {
-    final generationVersion = _cancelVersion;
-    String? neuralModelPath;
-    double? referenceCoverage;
-    if (styleImagePaths.length == 1) {
-      try {
-        final referencePath = styleImagePaths.first;
-        final coverage = await Isolate.run(
-          () => analyzeReferenceCoverage(referencePath),
-        );
-        _throwIfCancelled(generationVersion);
-        referenceCoverage = coverage.fraction;
-        if (coverage.needsAnotherPhoto) {
-          throw LowReferenceCoverageException(coverage.fraction);
-        }
-      } on LowReferenceCoverageException {
-        rethrow;
-      } on CreateFilterCancelledException {
-        rethrow;
-      } catch (error, stackTrace) {
-        // Invalid or unavailable files keep the existing worker error contract.
-        ErrorLogger.log(
-          'Reference coverage analysis failed before generation',
-          error.runtimeType,
-          stackTrace,
-        );
-      }
-    }
-    try {
-      neuralModelPath = await AiManager.instance.require(kModelColorTransfer);
-      _throwIfCancelled(generationVersion);
-    } catch (error, stackTrace) {
-      if (error is CreateFilterCancelledException) rethrow;
-      // The engine records the unavailable-model fallback in its recipe.
-      ErrorLogger.log(
-        'Color-transfer model unavailable; using tone estimation only',
-        error.runtimeType,
-        stackTrace,
-      );
-    }
+  }) {
     return _run(
       basePath: basePath,
       onProgress: onProgress,
-      generationVersion: generationVersion,
+      generationVersion: _cancelVersion,
       spawn: (port) => Isolate.spawn<_StyleWorkerArgs>(
         _styleWorker,
-        _StyleWorkerArgs(
-          styleImagePaths,
-          basePath,
-          neuralModelPath,
-          referenceCoverage,
-          port,
-        ),
+        _StyleWorkerArgs(styleImagePaths, basePath, mix, leadPath, port),
         onError: port,
         onExit: port,
         errorsAreFatal: true,

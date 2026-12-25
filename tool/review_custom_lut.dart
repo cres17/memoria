@@ -26,7 +26,7 @@ void main(List<String> args) {
   final outDir = Directory(args[2])..createSync(recursive: true);
   final tone =
       ReferenceTone.estimate([ReferenceToneSample.fromImage(targetRaw)]);
-  final lut = tone.buildLut();
+  final lut = tone.look().buildLut();
   final result = _applyLutToImage(original, lut);
   final target = targetRaw.width == result.width &&
           targetRaw.height == result.height

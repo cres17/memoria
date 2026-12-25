@@ -8,9 +8,10 @@ class _ControlPanel extends StatelessWidget {
   final List<Color> palette;
   final List<ToneTag> tags;
   final int outlierCount;
+  final String createLabel;
   final String pickLabel;
   final VoidCallback onPick;
-  final VoidCallback onGenerate;
+  final VoidCallback? onGenerate;
   final VoidCallback onCancel;
 
   const _ControlPanel({
@@ -21,6 +22,7 @@ class _ControlPanel extends StatelessWidget {
     required this.palette,
     required this.tags,
     required this.outlierCount,
+    required this.createLabel,
     required this.pickLabel,
     required this.onPick,
     required this.onGenerate,
@@ -134,7 +136,7 @@ class _ControlPanel extends StatelessWidget {
                         icon: const Icon(Icons.check_circle_outline_rounded),
                         label: Text(generating
                             ? '${(progress * 100).round()}%'
-                            : S.get('create.btn_save')),
+                            : createLabel),
                       ),
                     ),
                   ],

@@ -5,17 +5,9 @@ import 'package:image/image.dart' as img;
 
 import 'reference_tone.dart';
 
+// 신경망 색 변환 모델을 평가할 때 쓰던 기준이다. 지금의 필터 만들기는 색이 적은 사진도 받으므로
+// 앱에서는 부르지 않고, 저장된 평가를 다시 돌리는 도구와 테스트에서만 쓴다.
 const double colorV3ReferenceCoverageThreshold = 0.03;
-
-class LowReferenceCoverageException implements Exception {
-  final double fraction;
-
-  const LowReferenceCoverageException(this.fraction);
-
-  @override
-  String toString() =>
-      'Reference coverage is below the supported color-transfer threshold.';
-}
 
 class ReferenceCoverageResult {
   final double fraction;
