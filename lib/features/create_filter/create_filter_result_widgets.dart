@@ -1,5 +1,8 @@
 part of 'create_filter_page.dart';
 
+/// 고른 사진의 톤을 읽는 단계.
+enum _AnalysisState { none, reading, ready, failed }
+
 class _ControlPanel extends StatelessWidget {
   final TextEditingController nameCtrl;
   final bool generating;
@@ -7,7 +10,9 @@ class _ControlPanel extends StatelessWidget {
   final String stageMsg;
   final List<Color> palette;
   final List<ToneTag> tags;
+  final _AnalysisState analysisState;
   final int outlierCount;
+  final int unreadableCount;
   final String createLabel;
   final String pickLabel;
   final VoidCallback onPick;
@@ -21,7 +26,9 @@ class _ControlPanel extends StatelessWidget {
     required this.stageMsg,
     required this.palette,
     required this.tags,
+    required this.analysisState,
     required this.outlierCount,
+    required this.unreadableCount,
     required this.createLabel,
     required this.pickLabel,
     required this.onPick,
@@ -79,11 +86,13 @@ class _ControlPanel extends StatelessWidget {
                 const SizedBox(height: 20),
 
                 // Analysis summary
-                if (!generating && palette.isNotEmpty)
+                if (!generating && analysisState != _AnalysisState.none)
                   _AnalysisSummary(
+                    state: analysisState,
                     palette: palette,
                     tags: tags,
                     outlierCount: outlierCount,
+                    unreadableCount: unreadableCount,
                   ),
                 if (!generating) const SizedBox(height: 18),
 
@@ -204,19 +213,36 @@ class _StageProgressBar extends StatelessWidget {
   }
 }
 
+/// 고른 사진에서 읽은 톤. 사진을 더 고르는 동안에도 자리를 지켜 화면이 들썩이지 않는다.
 class _AnalysisSummary extends StatelessWidget {
+  final _AnalysisState state;
   final List<Color> palette;
   final List<ToneTag> tags;
   final int outlierCount;
+  final int unreadableCount;
 
   const _AnalysisSummary({
+    required this.state,
     required this.palette,
     required this.tags,
     required this.outlierCount,
+    required this.unreadableCount,
   });
 
   @override
   Widget build(BuildContext context) {
+    final language = localeNotifier.value.languageCode;
+    final english = language == 'en';
+    final reading = state == _AnalysisState.reading;
+    final failed = state == _AnalysisState.failed;
+    // 처음 읽는 동안에는 결과가 들어올 자리만 비워 둔다.
+    final waiting = palette.isEmpty;
+    final colors = waiting ? List.filled(4, AppColors.cloudVeil) : palette;
+    final labels = waiting
+        ? [
+            for (final length in const [8, 12, 10]) '\u00a0' * length
+          ]
+        : [for (final tag in tags) _toneLabel(tag, language)];
     return Container(
       key: const ValueKey('create-filter-analysis-summary'),
       width: double.infinity,
@@ -238,88 +264,124 @@ class _AnalysisSummary extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.auto_awesome_rounded,
-                  size: 16, color: AppColors.oceanFoam),
+              Icon(
+                failed
+                    ? Icons.error_outline_rounded
+                    : Icons.auto_awesome_rounded,
+                size: 16,
+                color: AppColors.oceanFoam,
+              ),
               const SizedBox(width: 7),
-              Text(S.get('create.analysis_done'),
+              Expanded(
+                child: Text(
+                  S.get(switch (state) {
+                    _AnalysisState.reading => 'create.analyzing',
+                    _AnalysisState.failed => 'create.unreadable',
+                    _ => 'create.analysis_done',
+                  }),
                   style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w800,
                     color: AppColors.textPrimary,
-                  )),
-              const Spacer(),
-              Container(
-                width: 8,
-                height: 8,
-                decoration: const BoxDecoration(
-                  color: AppColors.oceanFoam,
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 13),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: _AnalysisGroup(
-                  key: const ValueKey('create-filter-palette-group'),
-                  label: S.get('create.palette'),
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: palette
-                        .map((color) => _ColorDot(color: color))
-                        .toList(),
                   ),
                 ),
               ),
-              if (tags.isNotEmpty) ...[
+              if (!failed)
                 Container(
-                  width: 1,
-                  height: 54,
-                  margin: const EdgeInsets.symmetric(horizontal: 14),
-                  color: AppColors.cloudVeil,
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: reading ? null : AppColors.oceanFoam,
+                    border: Border.all(color: AppColors.oceanFoam),
+                    shape: BoxShape.circle,
+                  ),
                 ),
-                Expanded(
-                  flex: 2,
-                  child: _AnalysisGroup(
-                    key: const ValueKey('create-filter-style-group'),
-                    label: S.get('create.detected'),
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final tag in tags)
-                          _TagChip(
-                            _toneLabel(tag, localeNotifier.value.languageCode),
-                          ),
-                      ],
+            ],
+          ),
+          if (!failed) ...[
+            const SizedBox(height: 13),
+            AnimatedOpacity(
+              opacity: reading ? 0.45 : 1,
+              duration: const Duration(milliseconds: 160),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: _AnalysisGroup(
+                      key: const ValueKey('create-filter-palette-group'),
+                      label: S.get('create.palette'),
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final color in colors) _ColorDot(color: color),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ],
-          ),
-          if (outlierCount > 0) ...[
-            const SizedBox(height: 12),
-            Text(
-              localeNotifier.value.languageCode == 'en'
-                  ? '$outlierCount photo(s) have a different tone and will count less.'
-                  : '사진 $outlierCount장은 톤이 달라 적게 반영해요.',
-              key: const ValueKey('create-filter-outlier-note'),
-              style: const TextStyle(
-                fontSize: 12,
-                height: 1.4,
-                color: AppColors.textSecondary,
+                  if (labels.isNotEmpty) ...[
+                    Container(
+                      width: 1,
+                      height: 54,
+                      margin: const EdgeInsets.symmetric(horizontal: 14),
+                      color: AppColors.cloudVeil,
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: _AnalysisGroup(
+                        key: const ValueKey('create-filter-style-group'),
+                        label: S.get('create.detected'),
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final label in labels) _TagChip(label),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
           ],
+          if (outlierCount > 0)
+            _AnalysisNote(
+              key: const ValueKey('create-filter-outlier-note'),
+              english
+                  ? '$outlierCount photo(s) have a different tone and will count less.'
+                  : '사진 $outlierCount장은 톤이 달라 적게 반영해요.',
+            ),
+          if (unreadableCount > 0 && !failed)
+            _AnalysisNote(
+              key: const ValueKey('create-filter-unreadable-note'),
+              english
+                  ? '$unreadableCount photo(s) could not be opened and were left out.'
+                  : '사진 $unreadableCount장은 열지 못해 빼고 읽었어요.',
+            ),
         ],
       ),
     );
   }
+}
+
+class _AnalysisNote extends StatelessWidget {
+  final String text;
+
+  const _AnalysisNote(this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Text(
+          text,
+          style: const TextStyle(
+            fontSize: 12,
+            height: 1.4,
+            color: AppColors.textSecondary,
+          ),
+        ),
+      );
 }
 
 class _AnalysisGroup extends StatelessWidget {

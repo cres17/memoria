@@ -4,11 +4,15 @@ import 'reference_tone.dart';
 
 const int _gridDim = 33;
 
-/// 화면에 보일 RGBA 화소에 톤을 입힌다.
+/// 화면에 보일 RGBA 화소들에 같은 톤을 입힌다.
 ///
 /// 저장할 필터와 같은 계산을 33칸 LUT로 줄여, 슬라이더를 움직이는 동안 바로 따라오게 한다.
-Uint8List applyToneToRgba(ToneLook look, Uint8List rgba) {
+List<Uint8List> applyToneToAll(ToneLook look, List<Uint8List> photos) {
   final grid = look.sampleGrid(_gridDim);
+  return [for (final rgba in photos) _applyGrid(grid, rgba)];
+}
+
+Uint8List _applyGrid(Float32List grid, Uint8List rgba) {
   final out = Uint8List(rgba.length);
   const last = _gridDim - 1;
   const stepG = _gridDim * 3, stepB = _gridDim * _gridDim * 3;

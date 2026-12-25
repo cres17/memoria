@@ -9,11 +9,13 @@ import 'package:photo_manager/photo_manager.dart';
 
 import '../../core/error/error_handler.dart';
 import '../../core/services/media_permission_service.dart';
+import '../../core/utils/photo_pixels.dart';
+import '../../domain/models/adjust_params.dart';
 import '../../domain/models/filter_preset.dart';
 import '../../domain/repositories/filter_repository.dart';
 import '../../engine/lut_engine.dart';
 import '../../engine/personal_filter_core.dart';
-import '../../engine/reference_tone.dart';
+import '../../engine/tone_filter.dart';
 
 typedef CreateFilterProgressCallback = void Function(
   String stage,
@@ -44,12 +46,10 @@ class CreateFilterPreviewException implements Exception {
 }
 
 abstract class CreateFilterGenerator {
-  /// [mix]만큼 참조 사진의 톤을 담는다. [leadPath]는 중심으로 고른 참조 사진이다.
+  /// 참조 사진에서 읽은 톤을 필터로 저장한다.
   Future<Map<String, dynamic>> generateStyle(
-    List<String> styleImagePaths, {
+    ToneFilterRequest request, {
     required String basePath,
-    ToneMix mix,
-    String? leadPath,
     required CreateFilterProgressCallback onProgress,
   });
 
@@ -64,19 +64,11 @@ abstract class CreateFilterGenerator {
 }
 
 class _StyleWorkerArgs {
-  final List<String> styleImagePaths;
+  final ToneFilterRequest request;
   final String basePath;
-  final ToneMix mix;
-  final String? leadPath;
   final SendPort sendPort;
 
-  const _StyleWorkerArgs(
-    this.styleImagePaths,
-    this.basePath,
-    this.mix,
-    this.leadPath,
-    this.sendPort,
-  );
+  const _StyleWorkerArgs(this.request, this.basePath, this.sendPort);
 }
 
 class _PairWorkerArgs {
@@ -100,16 +92,13 @@ class _WorkerProgress {
   const _WorkerProgress(this.stage, this.progress);
 }
 
-Future<void> _styleWorker(_StyleWorkerArgs args) async {
-  final result = await generateLutFromStyle(
-    args.styleImagePaths,
+void _styleWorker(_StyleWorkerArgs args) {
+  args.sendPort.send(createToneFilter(
+    args.request,
     basePath: args.basePath,
-    mix: args.mix,
-    leadPath: args.leadPath,
     onProgress: (stage, progress) =>
         args.sendPort.send(_WorkerProgress(stage, progress)),
-  );
-  args.sendPort.send(result);
+  ));
 }
 
 Future<void> _pairWorker(_PairWorkerArgs args) async {
@@ -141,10 +130,8 @@ class IsolateCreateFilterGenerator implements CreateFilterGenerator {
 
   @override
   Future<Map<String, dynamic>> generateStyle(
-    List<String> styleImagePaths, {
+    ToneFilterRequest request, {
     required String basePath,
-    ToneMix mix = const ToneMix(),
-    String? leadPath,
     required CreateFilterProgressCallback onProgress,
   }) {
     return _run(
@@ -153,7 +140,7 @@ class IsolateCreateFilterGenerator implements CreateFilterGenerator {
       generationVersion: _cancelVersion,
       spawn: (port) => Isolate.spawn<_StyleWorkerArgs>(
         _styleWorker,
-        _StyleWorkerArgs(styleImagePaths, basePath, mix, leadPath, port),
+        _StyleWorkerArgs(request, basePath, port),
         onError: port,
         onExit: port,
         errorsAreFatal: true,
@@ -446,23 +433,23 @@ abstract class CreateFilterPreviewRenderer {
 }
 
 class FileCreateFilterPreviewRenderer implements CreateFilterPreviewRenderer {
+  /// 결과 화면에 보일 크기. 원본 크기로 그리면 큰 사진에서 몇 초씩 걸린다.
+  static const int _longestSide = 1280;
+
   @override
   Future<String?> render(FilterPreset preset, String? sourcePath) async {
     try {
       if (sourcePath == null) return null;
-      final decoded = img.decodeImage(await File(sourcePath).readAsBytes());
-      if (decoded == null) return null;
-      final source = img.bakeOrientation(decoded);
-      final lutBytes = await loadLutBytes(preset.lutPath);
-      final preview = applyImagePipeline(
-        image: source,
-        params: preset.params,
-        lutBytes: lutBytes,
-        intensity: preset.defaultIntensity,
+      final photo = await PhotoPixels.decode(
+        await File(sourcePath).readAsBytes(),
+        longestSide: _longestSide,
       );
+      final lutBytes = await loadLutBytes(preset.lutPath);
+      final bytes = await _renderInBackground(
+          photo, preset.params, lutBytes, preset.defaultIntensity);
       final dir = await getTemporaryDirectory();
       final file = File('${dir.path}/filter_preview_${preset.id}.jpg');
-      await file.writeAsBytes(img.encodeJpg(preview, quality: 88));
+      await file.writeAsBytes(bytes);
       return file.path;
     } catch (error, stackTrace) {
       ErrorLogger.log(
@@ -474,6 +461,28 @@ class FileCreateFilterPreviewRenderer implements CreateFilterPreviewRenderer {
     }
   }
 }
+
+Future<Uint8List> _renderInBackground(
+  PhotoPixels photo,
+  AdjustParams params,
+  Uint8List? lutBytes,
+  double intensity,
+) =>
+    Isolate.run(() => img.encodeJpg(
+          applyImagePipeline(
+            image: img.Image.fromBytes(
+              width: photo.width,
+              height: photo.height,
+              bytes: photo.rgba.buffer,
+              bytesOffset: photo.rgba.offsetInBytes,
+              numChannels: 4,
+            ),
+            params: params,
+            lutBytes: lutBytes,
+            intensity: intensity,
+          ),
+          quality: 90,
+        ));
 
 class CommittedFilterResult {
   final FilterPreset preset;

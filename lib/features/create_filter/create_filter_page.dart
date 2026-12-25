@@ -16,8 +16,8 @@ import '../../domain/models/adjust_params.dart';
 import '../../domain/models/filter_preset.dart';
 import '../../domain/models/filter_recipe.dart';
 import '../../domain/repositories/filter_repository.dart';
-import '../../engine/reference_tone.dart';
 import '../../engine/reference_tone_summary.dart';
+import '../../engine/tone_filter.dart';
 import '../../monetization/feature_flags_service.dart';
 import '../../monetization/fullscreen_ad_service.dart';
 import 'create_filter_reference_analyzer.dart';
@@ -78,6 +78,8 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
   List<Color> _palette = [];
   List<ToneTag> _tags = [];
   int _outlierCount = 0;
+  int _unreadableCount = 0;
+  _AnalysisState _analysisState = _AnalysisState.none;
   Future<CreateFilterReferenceAnalysis?>? _analysis;
   bool _openingStudio = false;
   String _suggestedName = '';
@@ -101,7 +103,7 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
         widget.recentPhotoSource ?? PhotoManagerRecentPhotoSource();
     _repository = widget.repository ?? FilterRepositoryImpl();
     _referenceAnalyzer =
-        widget.referenceAnalyzer ?? const FileCreateFilterReferenceAnalyzer();
+        widget.referenceAnalyzer ?? FileCreateFilterReferenceAnalyzer();
     _commitTransaction = CreateFilterCommitTransaction(
       repository: _repository,
       previewRenderer:
@@ -126,7 +128,6 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
 
   void _setMode(_CreateFilterMode mode) {
     if (_mode == mode) return;
-    _analysisRunId++;
     setState(() {
       _mode = mode;
       _styleImagePaths = [];
@@ -134,8 +135,7 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
       _afterImagePath = null;
       _activePairSlot = _PairSlot.before;
       _resolvedRecentPhotoPaths.clear();
-      _palette = [];
-      _tags = [];
+      _analyzeStyles(const []);
     });
   }
 
@@ -237,10 +237,8 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
       }
       setState(() {
         _styleImagePaths = selected;
-        _palette = [];
-        _tags = [];
+        _analyzeStyles(selected);
       });
-      if (selected.isNotEmpty) _analyzeStyles(selected);
       return;
     }
 
@@ -251,10 +249,8 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
       } else {
         _afterImagePath = path;
       }
-      _palette = [];
-      _tags = [];
+      _analyzeStyles([_afterImagePath ?? _beforeImagePath!]);
     });
-    _analyzeStyles([_afterImagePath ?? _beforeImagePath!]);
   }
 
   Future<void> _pickReferenceImage() async {
@@ -267,10 +263,8 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
       setState(() {
         _styleImagePaths = selectedPaths;
         _resolvedRecentPhotoPaths.clear();
-        _palette = [];
-        _tags = [];
+        _analyzeStyles(selectedPaths);
       });
-      _analyzeStyles(selectedPaths);
       return;
     }
 
@@ -285,12 +279,8 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
       } else {
         _afterImagePath = xFile.path;
       }
-      _palette = [];
-      _tags = [];
+      _analyzeStyles([_afterImagePath ?? _beforeImagePath ?? xFile.path]);
     });
-    _analyzeStyles([
-      _afterImagePath ?? _beforeImagePath ?? xFile.path,
-    ]);
   }
 
   void _selectPairSlot(_PairSlot slot) {
@@ -300,7 +290,6 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
 
   void _clearPairSlot(_PairSlot slot) {
     if (_generating) return;
-    _analysisRunId++;
     setState(() {
       final removedPath =
           slot == _PairSlot.before ? _beforeImagePath : _afterImagePath;
@@ -315,64 +304,99 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
           (_, path) => path == removedPath,
         );
       }
-      _palette = [];
-      _tags = [];
+      _analyzeStyles(const []);
     });
   }
 
+  /// 새 결과가 나올 때까지 앞의 결과를 그대로 보여 준다. 고른 사진이 없으면 지운다.
   void _analyzeStyles(List<String> paths) {
-    _analysis = paths.isEmpty ? null : _runAnalysis(paths);
+    final runId = ++_analysisRunId;
+    if (paths.isEmpty) {
+      _analysis = null;
+      _analysisState = _AnalysisState.none;
+      _showAnalysis(null);
+    } else {
+      _analysis = _runAnalysis(paths, runId);
+      _analysisState = _AnalysisState.reading;
+    }
+  }
+
+  void _showAnalysis(CreateFilterReferenceAnalysis? analysis) {
+    _palette = analysis?.palette ?? const [];
+    _tags = analysis?.tags ?? const [];
+    _outlierCount = analysis?.outlierCount ?? 0;
+    _unreadableCount = analysis?.unreadableCount ?? 0;
   }
 
   /// 고른 사진의 톤을 읽어 화면에 보여 준다. 읽지 못하면 null이다.
   Future<CreateFilterReferenceAnalysis?> _runAnalysis(
     List<String> paths,
+    int runId,
   ) async {
-    final runId = ++_analysisRunId;
+    CreateFilterReferenceAnalysis? analysis;
     try {
-      final analysis =
-          await _referenceAnalyzer.analyze(List.unmodifiable(paths));
-      if (mounted && runId == _analysisRunId) {
-        setState(() {
-          _palette = analysis.palette;
-          _tags = analysis.tags;
-          _outlierCount = analysis.outlierPaths.length;
-        });
-        // 사진을 더하면 톤이 달라진다. 직접 지은 이름이 아니면 제안도 따라 바꾼다.
-        if (_nameCtrl.text.isEmpty || _nameCtrl.text == _suggestedName) {
-          _suggestedName =
-              _suggestName(analysis.tags, localeNotifier.value.languageCode);
-          _nameCtrl.text = _suggestedName;
-        }
-      }
-      return analysis;
+      analysis = await _referenceAnalyzer.analyze(List.unmodifiable(paths));
     } catch (error, stackTrace) {
       ErrorLogger.log(
         'Filter reference analysis failed',
         error.runtimeType,
         stackTrace,
       );
-      return null;
     }
+    if (!mounted || runId != _analysisRunId) return analysis;
+    setState(() {
+      _showAnalysis(analysis);
+      _analysisState =
+          _palette.isEmpty ? _AnalysisState.failed : _AnalysisState.ready;
+    });
+    if (_analysisState == _AnalysisState.failed) return analysis;
+    // 사진을 더하면 톤이 달라진다. 직접 지은 이름이 아니면 제안도 따라 바꾼다.
+    if (_nameCtrl.text.isEmpty || _nameCtrl.text == _suggestedName) {
+      _suggestedName = _suggestName(_tags, localeNotifier.value.languageCode);
+      _nameCtrl.text = _suggestedName;
+    }
+    return analysis;
   }
 
   /// 톤을 얼마나 담을지 정하는 화면을 연다. 그만두면 null이다.
-  Future<ToneStudioResult?> _openToneStudio() async {
+  Future<(ToneFilterRequest, String?)?> _openToneStudio() async {
     setState(() => _openingStudio = true);
     final analysis = await _analysis;
     if (!mounted) return null;
     setState(() => _openingStudio = false);
-    if (analysis == null || analysis.samples.isEmpty) {
+    final tone = analysis?.tone, thumbnail = analysis?.thumbnail;
+    if (analysis == null || tone == null || thumbnail == null) {
       _showSnack(S.get('create.unreadable'));
       return null;
     }
-    return Navigator.of(context).push<ToneStudioResult>(
+    // 참조 사진에는 이미 톤이 들어 있어, 입혀 볼 사진에 섞이면 두 번 입힌 결과가 보인다.
+    final others = [
+      for (final photo in _recentPhotos)
+        if (!_styleImagePaths
+            .contains(_resolvedRecentPhotoPaths[photo.assetId]))
+          photo,
+    ];
+    final result = await Navigator.of(context).push<ToneStudioResult>(
       MaterialPageRoute(
         builder: (_) => ToneStudioPage(
+          tone: tone,
           referencePaths: analysis.readablePaths,
           samples: analysis.samples,
+          recentPhotos: others,
+          resolvePhoto: _recentPhotoSource.resolveOriginalPath,
         ),
       ),
+    );
+    if (result == null) return null;
+    return (
+      ToneFilterRequest(
+        tone: result.tone,
+        mix: result.mix,
+        roles: result.roles,
+        thumbnail: thumbnail,
+        skippedReferences: analysis.unreadableCount,
+      ),
+      result.previewPath,
     );
   }
 
@@ -396,10 +420,12 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
       return;
     }
 
-    ToneStudioResult? studio;
+    ToneFilterRequest? request;
+    String? myPhotoPath;
     if (_mode == _CreateFilterMode.style) {
-      studio = await _openToneStudio();
+      final studio = await _openToneStudio();
       if (studio == null || !mounted) return;
+      (request, myPhotoPath) = studio;
     }
 
     if (_adService != null) {
@@ -411,7 +437,7 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
       _cancelRequested = false;
       _progress = 0.05;
       _stageMsg = _stageLabel(
-        _mode == _CreateFilterMode.style ? 'style_loading' : 'pair_loading',
+        request != null ? 'lut_build' : 'pair_loading',
         localeNotifier.value.languageCode,
       );
     });
@@ -436,12 +462,10 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
         });
       }
 
-      final result = _mode == _CreateFilterMode.style
+      final result = request != null
           ? await _generator.generateStyle(
-              List<String>.from(_styleImagePaths),
+              request,
               basePath: base.path,
-              mix: studio?.mix ?? const ToneMix(),
-              leadPath: studio?.leadPath,
               onProgress: onProgress,
             )
           : await _generator.generatePair(
@@ -496,7 +520,7 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
 
       final previewSourcePath = _mode == _CreateFilterMode.pair
           ? _beforeImagePath
-          : studio?.previewPath ?? await _samplePhotoPath();
+          : myPhotoPath ?? await _samplePhotoPath();
       commitTransactionStarted = true;
       final committedResult = await _commitTransaction.commit(
         preset: preset,
@@ -758,7 +782,7 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
                     24,
                     8,
                     24,
-                    _palette.isNotEmpty ? 390 : 280,
+                    _analysisState == _AnalysisState.none ? 280 : 390,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -839,7 +863,9 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
               stageMsg: _stageMsg,
               palette: _palette,
               tags: _tags,
+              analysisState: _analysisState,
               outlierCount: _outlierCount,
+              unreadableCount: _unreadableCount,
               createLabel: S.get(
                 _openingStudio
                     ? 'create.analyzing'

@@ -4,9 +4,7 @@ part of 'create_filter_page.dart';
 
 String _stageLabel(String stage, String lang) {
   const ko = {
-    'style_loading': '이미지를 불러오는 중...',
-    'style_analyze': '톤을 모으는 중...',
-    'lut_build': 'LUT를 생성하는 중...',
+    'lut_build': '필터를 만드는 중...',
     'pair_loading': '보정 전·후 사진을 불러오는 중...',
     'pair_analyze': '편집 차이를 분석하는 중...',
     'global_fit': '전역 변환을 맞추는 중...',
@@ -16,9 +14,7 @@ String _stageLabel(String stage, String lang) {
     'saving': '저장하는 중...',
   };
   const en = {
-    'style_loading': 'Loading image...',
-    'style_analyze': 'Collecting tone...',
-    'lut_build': 'Building LUT...',
+    'lut_build': 'Building your filter...',
     'pair_loading': 'Loading before/after...',
     'pair_analyze': 'Analyzing edit pair...',
     'global_fit': 'Fitting global transform...',

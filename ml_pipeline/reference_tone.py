@@ -1,9 +1,10 @@
 """참조 사진의 톤을 필터로 옮기는 기준 구현. 앱의 lib/engine/reference_tone.dart와 같은 계산이다.
 
-사진 한 장의 색은 "원래 장면의 색 + 보정"이라 둘을 완전히 나눌 수 없다. 그래서 두 가지로 읽는다.
-  조심스러운 추정: 장면 때문일 수 있는 차이를 빼고 남은 보정만 되짚는다. 사진이 적으면 약해진다.
-  그대로 옮기기: 보통 사진의 밝기·색 분포를 참조 사진의 분포로 옮긴다. 장면의 색까지 담는다.
-기본 세기는 둘의 중간이고, 사용자가 더 담으면 뒤쪽으로 간다.
+사진 한 장의 색은 "원래 장면의 색 + 보정"이라 둘을 완전히 나눌 수 없다. 그래서 두 단계로 옮긴다.
+  1. 조심스러운 추정: 장면 때문일 수 있는 차이를 빼고 남은 보정만 되짚는다. 사진이 적으면 약해진다.
+  2. 가까운 색끼리 옮기기: 1을 입힌 보통 사진의 색들을, 참조 사진에 있는 가까운 색 쪽으로 당긴다.
+     참조에 비슷한 색이 없으면 그대로 둔다. 숲 사진으로 만들어도 파란 하늘은 파랗게 남는다.
+2를 조금만 하면 기본 세기, 끝까지 하면 '사진 그대로'다. 결과는 Oklab의 작은 격자에 담아 이어 읽는다.
 """
 
 from __future__ import annotations
@@ -13,32 +14,46 @@ from dataclasses import dataclass
 import numpy as np
 
 MAX_SIDE = 160
-LIGHT_QUANTILES = (0.02, 0.10, 0.25, 0.50, 0.75, 0.90, 0.98)
+LIGHT_QUANTILES = (0.002, 0.02, 0.10, 0.25, 0.50, 0.75, 0.90, 0.98, 0.998)
 TINT_CENTERS = (0.25, 0.50, 0.80)
+END_SHARE = 0.02         # 가장 어둡고 가장 밝은 화소를 이만큼씩 따로 본다
 CURVE_KNOTS = np.array([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
 TINT_KNOTS = np.array([0.2, 0.5, 0.85])
-FEATURES = len(LIGHT_QUANTILES) + 2 * len(TINT_CENTERS) + 4
+FEATURES = len(LIGHT_QUANTILES) + 2 * len(TINT_CENTERS) + 4 + 4
 PARAMS = len(CURVE_KNOTS) + 2 * len(TINT_KNOTS) + 1
 
 SCENE_WEIGHT = 2.0       # 장면 차이를 얼마나 크게 볼지
 RIDGE = 0.01
 DISTANCE_SHRINK = 0.3    # 거리 계산에서 특징 간 상관을 얼마나 덜 믿을지
 DISTANCE_LIMIT = 1.3     # 이보다 멀면 반영 비율을 낮춘다
+LEAD_WEIGHT = 3.0        # 중심으로 고른 사진을 다른 사진의 몇 배로 볼지
 GREY_FULL, GREY_NONE = 0.004, 0.008      # 거의 모든 화소의 채도가 이 아래면 흑백
 SEPIA_FULL, SEPIA_NONE = 0.013, 0.016    # 같은 밝기끼리 색이 이만큼만 다르면 단색조
 MONO_BINS = 32
-
-OUTPUT_KNOTS = np.linspace(0, 1, 11)
-FULL = (0.9, 1.0, 1.1)       # 사진 그대로 담을 때 옮기는 비율: 밝기, 색 분포, 색조
-BALANCED = (0.6, 0.7, 0.8)   # 기본 세기에서 조심스러운 추정과 반씩 섞을 비율
-PULL_LOW, PULL_HIGH = 0.45, 1.7          # 색 분포를 좁히거나 넓히는 한계
-BAND_SHARE = 0.3             # 색조를 읽을 때 무채색 말고 전체 평균 색을 믿는 비율
-TINT_LIMIT = 0.045
-SLOPE_LOW, SLOPE_HIGH = 0.3, 2.4         # 밝기 곡선의 기울기 한계
-SMOOTH = 6
-LEAD_WEIGHT = 3.0            # 중심으로 고른 사진을 다른 사진의 몇 배로 볼지
 MONO_LOW, MONO_HIGH = 0.35, 0.65         # 흑백 사진이 이만큼 섞이면 흑백 필터로 본다
-GAMUT_LOW, GAMUT_HIGH = 0.0005, 0.9995   # 선형 RGB
+
+CURVE_STEPS, CURVE_SMOOTH = 256, 6
+SLOPE_LOW, SLOPE_HIGH = 0.3, 2.4         # 밝기 기울기의 한계
+
+PALETTE_LIGHT, PALETTE_COLOUR = 0.05, 0.025    # 비슷한 색을 하나로 묶는 칸의 크기
+PALETTE_FLOOR = 2e-4     # 넓이가 이보다 작은 색은 버린다
+REACH = 0.30             # 이보다 먼 색끼리는 옮기지 않는 편이 낫다고 본다
+WIDTH = 0.08             # 가깝다고 볼 폭
+LIGHT_SCALE = 0.5        # 밝기 차이는 색 차이의 절반으로 친다
+ROUNDS = 40
+SHARES = (0.45, 1.0)     # 기본 세기와 '사진 그대로'에서 옮기는 비율
+
+GRID_LIGHT = np.linspace(0, 1, 11)
+GRID_A = np.arange(-5, 7) * 0.05
+GRID_B = np.arange(-7, 5) * 0.05
+SHAPE = (len(GRID_LIGHT), len(GRID_A), len(GRID_B))
+NODES = np.stack(np.meshgrid(GRID_LIGHT, GRID_A, GRID_B, indexing="ij"), -1).reshape(-1, 3)
+
+SKIN_HUE, SKIN_TURN, VIVID_TURN = 58.0, 11.0, 32.0    # 피부색과 진한 색의 색상이 돌아가는 한계(도)
+SKIN_CHROMA = (0.6, 1.5)                              # 피부색의 채도가 변하는 한계(배)
+GAMUT_LOW, GAMUT_HIGH = 0.0005, 0.9995                # 선형 RGB
+NEUTRAL_RANGE = 0.57     # 검정과 흰색의 휘도 차이는 이만큼 남긴다
+NEUTRAL_STEP = 0.19      # 이웃한 회색 단계(1/64)의 휘도 차이는 이보다 커지지 않게 한다
 
 _LMS = np.array([[0.4122214708, 0.5363325363, 0.0514459929],
                  [0.2119034982, 0.6806995451, 0.1073970077],
@@ -52,6 +67,7 @@ _OK_INV = np.array([[1, 0.3963377774, 0.2158037573],
 _LMS_INV = np.array([[4.0767416621, -3.3077115913, 0.2309699292],
                      [-1.2684380046, 2.6097574011, -0.3413193965],
                      [-0.0041960863, -0.7034186147, 1.7076147010]])
+_LUMA = np.array([0.2126, 0.7152, 0.0722])
 
 
 def to_linear(rgb: np.ndarray) -> np.ndarray:
@@ -69,14 +85,19 @@ def from_oklab(lab: np.ndarray) -> np.ndarray:
 
 
 def from_oklab_in_gamut(lab: np.ndarray, source: np.ndarray) -> np.ndarray:
-    """화면이 못 내는 색은 채널을 자르지 않고, 색상을 지킨 채 중간 회색 쪽으로 당긴다.
+    """화면이 못 내는 색은 채널을 자르지 않고, 색상을 지킨 채 안쪽으로 당긴다.
 
+    색이 옅으면 밝기를 지키며 채도만 줄이고, 진할수록 중간 회색 쪽으로 당긴다. 흰색에 색조를 얹어도
+    어두워지지 않고, 밝은 노랑이 갑자기 흰색이 되지도 않는다.
     source(원래 색)가 이미 끝에 닿아 있던 만큼은 그대로 두어, 톤을 담지 않으면 색이 바뀌지 않는다.
     """
     linear_source = to_linear(source)
     floor = np.minimum(GAMUT_LOW, linear_source.min(1, keepdims=True) - 1e-5)
     ceiling = np.maximum(GAMUT_HIGH, linear_source.max(1, keepdims=True) + 1e-5)
-    grey = np.array([0.5, 0, 0])
+    away = np.abs(lab[:, 0] - 0.5)
+    e = 0.5 + away + 0.5 * np.hypot(lab[:, 1], lab[:, 2])
+    anchor = 0.5 * (1 + np.sign(lab[:, 0] - 0.5) * (e - np.sqrt(np.maximum(e * e - 2 * away, 0))))
+    grey = np.c_[anchor, np.zeros((len(lab), 2))]
     toward = lambda scale: grey + (lab - grey) * scale[:, None]
     linear = lambda scale: ((toward(scale) @ _OK_INV.T) ** 3) @ _LMS_INV.T
     fits = lambda rgb: ((rgb >= floor) & (rgb <= ceiling)).all(1)
@@ -94,19 +115,30 @@ def hats(x: np.ndarray, knots: np.ndarray) -> np.ndarray:
     return np.stack([np.interp(x, knots, eye[i]) for i in range(len(knots))], -1)
 
 
+def smoothstep(x: np.ndarray, low: float, high: float) -> np.ndarray:
+    t = np.clip((x - low) / (high - low), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
 def features(lab: np.ndarray) -> np.ndarray:
-    """한 장의 톤 특징: 밝기 분위수, 밝기대별 무채색의 치우침, 평균 색, 채도."""
-    light, a, b = lab.T
-    chroma = np.hypot(a, b)
+    """한 장의 톤 특징: 밝기 분위수, 밝기대별·양 끝 무채색의 치우침, 평균 색, 채도.
+
+    어떤 사진이든 아주 어두운 점과 아주 밝은 점은 조금씩 있고, 원래는 색이 거의 없다. 그 끝이 떠 있거나
+    물들어 있으면 장면이 아니라 보정 때문일 때가 많다.
+    """
+    light, colour = lab[:, 0], lab[:, 1:]
+    chroma = np.hypot(colour[:, 0], colour[:, 1])
+    count = len(light)
     out = list(np.quantile(light, LIGHT_QUANTILES))
     neutral = np.exp(-(chroma / 0.055) ** 2)
-    prior = 0.01 * len(light)
     for center in TINT_CENTERS:
         weight = neutral * np.exp(-0.5 * ((light - center) / 0.14) ** 2)
-        total = weight.sum() + prior
-        out += [(weight * a).sum() / total, (weight * b).sum() / total]
-    out += [a.mean(), b.mean(), np.log(chroma.mean() + 0.01),
-            np.log(np.quantile(chroma, 0.9) + 0.01)]
+        out += list(weight @ colour / (weight.sum() + 0.01 * count))
+    low, high = np.quantile(light, [END_SHARE, 1 - END_SHARE])
+    for inside in (light <= low, light >= high):
+        weight = neutral * inside
+        out += list(weight @ colour / (weight.sum() + 0.15 * inside.sum()))
+    out += [*colour.mean(0), np.log(chroma.mean() + 0.01), np.log(np.quantile(chroma, 0.9) + 0.01)]
     return np.array(out)
 
 
@@ -135,18 +167,6 @@ def monochrome(lab: np.ndarray) -> float:
     return max(grey, ramp(residual, SEPIA_FULL, SEPIA_NONE))
 
 
-def distribution(lab: np.ndarray) -> dict:
-    """색 분포를 그대로 옮길 때 쓰는 값: 밝기대별 평균 색과 색이 퍼진 모양(공분산)."""
-    light, colour = lab[:, 0], lab[:, 1:]
-    band = []
-    for center in TINT_CENTERS:
-        weight = np.exp(-0.5 * ((light - center) / 0.14) ** 2)
-        band.append(weight @ colour / (weight.sum() + 0.01 * len(light)))
-    centered = colour - colour.mean(0)
-    spread = centered.T @ centered / len(centered)
-    return {"band": np.array(band), "spread": np.array([spread[0, 0], spread[0, 1], spread[1, 1]])}
-
-
 def scene_distances(feats: np.ndarray, scene_cov: np.ndarray) -> np.ndarray:
     """다른 사진들과의 톤 거리. 1 안팎이면 장면 차이로 설명되는 수준이다."""
     count = len(feats)
@@ -172,96 +192,159 @@ def photo_weights(feats: np.ndarray, prior: dict, lead: int | None = None) -> tu
 
 
 def estimate(feats: np.ndarray, weight: np.ndarray, prior: dict) -> np.ndarray:
-    """장면 때문일 수 있는 차이를 뺀 조심스러운 톤 값 13개."""
+    """장면 때문일 수 있는 차이를 뺀 조심스러운 톤 값 13개: 밝기 곡선 6, 색조 a 3, 색조 b 3, 채도."""
     effective = 1 / np.sum(weight ** 2)
     system = prior["tone"] + SCENE_WEIGHT * prior["scene"] / effective
     system = system + RIDGE * np.diag(np.diag(system))
-    delta = weight @ feats - prior["mean"]
-    return np.linalg.solve(system, delta) @ prior["cross"]
-
-
-@dataclass
-class Tone:
-    """입힐 톤. 밝기 곡선의 변화 11개, 채도, 색 분포를 당기는 방향 2개, 밝기대별 색조 3x2."""
-
-    curve: np.ndarray
-    saturation: float
-    pull: np.ndarray
-    tint: np.ndarray
-
-    def __add__(self, other: "Tone") -> "Tone":
-        return Tone(self.curve + other.curve, self.saturation + other.saturation,
-                    self.pull + other.pull, self.tint + other.tint)
-
-    def __mul__(self, share: float) -> "Tone":
-        return Tone(self.curve * share, self.saturation * share, self.pull * share, self.tint * share)
-
-
-def careful_tone(params: np.ndarray) -> Tone:
-    return Tone(hats(OUTPUT_KNOTS, CURVE_KNOTS) @ params[:6], float(params[12]), np.zeros(2),
-                np.stack([params[6:9], params[9:12]], 1))
-
-
-def _root(matrix: np.ndarray) -> np.ndarray:
-    values, vectors = np.linalg.eigh(matrix)
-    return (vectors * np.sqrt(np.maximum(values, 1e-12))) @ vectors.T
-
-
-def spread_transport(plain: np.ndarray, reference: np.ndarray) -> np.ndarray:
-    """보통 사진의 색 분포를 참조 사진의 분포로 옮기는 2x2 행렬(최적 수송)."""
-    square = lambda v: np.array([[v[0], v[1]], [v[1], v[2]]]) + 2e-5 * np.eye(2)
-    root = _root(square(plain))
-    inverse = np.linalg.inv(root)
-    values, vectors = np.linalg.eigh(inverse @ _root(root @ square(reference) @ root) @ inverse)
-    return (vectors * np.clip(values, PULL_LOW, PULL_HIGH)) @ vectors.T
-
-
-def literal_tone(labs: list[np.ndarray], feats: np.ndarray, weight: np.ndarray, prior: dict,
-                 share: tuple[float, float, float]) -> Tone:
-    """참조 사진의 밝기와 색을 보이는 그대로 옮긴 톤."""
-    shapes = [distribution(lab) for lab in labs]
-    mean = weight @ feats
-    lights = mean[:7] - prior["plain"][:7]
-    curve = np.interp(OUTPUT_KNOTS, np.r_[0, prior["plain"][:7], 1],
-                      np.r_[lights[0] * 0.8, lights, lights[-1] * 0.6])
-    neutral = (mean[7:13] - prior["plain"][7:13]).reshape(3, 2)
-    band = np.tensordot(weight, [shape["band"] for shape in shapes], 1) - prior["band"]
-    tint = band * BAND_SHARE + neutral * (1 - BAND_SHARE)
-    tint = tint * np.minimum(1, TINT_LIMIT / np.maximum(np.linalg.norm(tint, axis=1, keepdims=True), 1e-9))
-    move = spread_transport(prior["spread"], weight @ np.array([shape["spread"] for shape in shapes]))
-    return Tone(curve * share[0], (np.trace(move) / 2 - 1) * share[1],
-                np.array([(move[0, 0] - move[1, 1]) / 2, move[0, 1]]) * share[1], tint * share[2])
-
-
-def mix(balanced: Tone, full: Tone, light: float, colour: float, saturation: float) -> Tone:
-    """세 항목을 따로 담는다. 0은 담지 않음, 1은 기본, 2는 사진 그대로."""
-    level = lambda amount: balanced * amount if amount <= 1 else balanced * (2 - amount) + full * (amount - 1)
-    return Tone(level(light).curve, level(saturation).saturation, level(colour).pull, level(colour).tint)
+    return np.linalg.solve(system, weight @ feats - prior["mean"]) @ prior["cross"]
 
 
 def tone_curve(change: np.ndarray, light: np.ndarray) -> np.ndarray:
-    """밝기 곡선. 계조가 뭉개지거나 튀지 않게 기울기를 제한하고 변화만 부드럽게 한다."""
-    step = OUTPUT_KNOTS[1]
-    knots = OUTPUT_KNOTS + change
-    rise = np.clip(np.diff(knots) / step, SLOPE_LOW, SLOPE_HIGH) * step
-    limited = np.r_[0, np.cumsum(rise)]
-    limited = limited - limited[5] + knots[5]
-    grid = np.linspace(0, 1, 257)
-    raw = np.interp(grid, OUTPUT_KNOTS, limited - OUTPUT_KNOTS)
-    offsets = np.arange(-4 * SMOOTH, 4 * SMOOTH + 1)
-    kernel = np.exp(-0.5 * (offsets / SMOOTH) ** 2)
-    padded = np.pad(raw, 4 * SMOOTH, mode="edge")
-    smooth = np.convolve(padded, kernel / kernel.sum(), mode="valid")
-    curve = np.clip(np.maximum.accumulate(grid + smooth), 0, 1)
-    return np.interp(light, grid, curve)
+    """밝기 곡선. change는 밝기 0부터 1까지 0.1 간격으로 달라지는 양이고, 변화만 부드럽게 한다."""
+    grid = np.linspace(0, 1, CURVE_STEPS + 1)
+    raw = np.interp(grid, GRID_LIGHT, limit_rise(GRID_LIGHT + change) - GRID_LIGHT)
+    offsets = np.arange(-4 * CURVE_SMOOTH, 4 * CURVE_SMOOTH + 1)
+    kernel = np.exp(-0.5 * (offsets / CURVE_SMOOTH) ** 2)
+    smooth = np.convolve(np.pad(raw, 4 * CURVE_SMOOTH, mode="edge"), kernel / kernel.sum(), mode="valid")
+    return np.interp(light, grid, np.clip(np.maximum.accumulate(grid + smooth), 0, 1))
 
 
-def apply_tone(tone: Tone, rgb: np.ndarray) -> np.ndarray:
-    lab = to_oklab(rgb)
-    scale = 1 + tone.saturation
-    matrix = np.array([[scale + tone.pull[0], tone.pull[1]], [tone.pull[1], scale - tone.pull[0]]])
-    return from_oklab_in_gamut(np.c_[tone_curve(tone.curve, lab[:, 0]),
-                                     lab[:, 1:] @ matrix + hats(lab[:, 0], TINT_KNOTS) @ tone.tint], rgb)
+def limit_rise(levels: np.ndarray) -> np.ndarray:
+    """계조가 뭉개지거나 튀지 않게, 밝기 0.1마다 오르는 폭을 제한한다. 가운데 밝기는 지킨다."""
+    rise = np.clip(np.diff(levels, axis=0) * 10, SLOPE_LOW, SLOPE_HIGH) / 10
+    limited = np.concatenate([np.zeros_like(levels[:1]), np.cumsum(rise, 0)])
+    return limited - limited[5] + levels[5]
+
+
+def careful_move(params: np.ndarray, lab: np.ndarray) -> np.ndarray:
+    light = tone_curve(hats(GRID_LIGHT, CURVE_KNOTS) @ params[:6], lab[:, 0])
+    tint = np.stack([params[6:9], params[9:12]], 1)
+    return np.c_[light, lab[:, 1:] * (1 + params[12]) + hats(lab[:, 0], TINT_KNOTS) @ tint]
+
+
+def palette(labs: list[np.ndarray], weight: np.ndarray) -> np.ndarray:
+    """사진들의 색을 비슷한 것끼리 묶는다. 한 줄은 색 (L, a, b)와 넓이다."""
+    step = np.array([PALETTE_LIGHT, PALETTE_COLOUR, PALETTE_COLOUR])
+    shift = np.array([0, 0.5, 0.5])    # 무채색이 칸의 한가운데에 오게 한다
+    cells: dict[tuple, np.ndarray] = {}
+    for lab, share in zip(labs, weight):
+        keys, index = np.unique(np.floor(lab / step + shift).astype(int), axis=0, return_inverse=True)
+        sums = np.stack([np.bincount(index.ravel(), column) for column in (*lab.T, np.ones(len(lab)))], 1)
+        for key, total in zip(map(tuple, keys), sums * share / len(lab)):
+            cells[key] = cells.get(key, 0) + total
+    rows = np.array([cells[key] for key in sorted(cells)])
+    rows = rows[rows[:, 3] > PALETTE_FLOOR]
+    return np.c_[rows[:, :3] / rows[:, 3:], rows[:, 3] / rows[:, 3].sum()]
+
+
+def nearness(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    gap = (x[:, None] - y[None]) * np.array([LIGHT_SCALE, 1, 1])
+    return np.exp(-(gap ** 2).sum(-1) / (2 * WIDTH ** 2))
+
+
+_SLACK = REACH ** 2 / (REACH ** 2 + 2 * WIDTH ** 2)
+
+
+def demand(source: np.ndarray, target: np.ndarray) -> np.ndarray:
+    """source의 색을 target으로 옮길 때 target의 색마다 끌어당기는 힘(불균형 최적 수송).
+
+    모든 색을 억지로 옮기지 않는다. 멀리 있는 색은 짝을 찾지 못한 채 남는다.
+    """
+    kernel = nearness(source[:, :3], target[:, :3]) + 1e-30
+    pull = np.ones(len(target))
+    for _ in range(ROUNDS):
+        push = (source[:, 3] / (kernel @ pull)) ** _SLACK
+        pull = (target[:, 3] / (push @ kernel)) ** _SLACK
+    return pull
+
+
+def pulled(points: np.ndarray, target: np.ndarray, pull: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """(points가 끌려가는 자리, 끌어당기는 힘의 합)"""
+    weight = nearness(points, target[:, :3]) * pull
+    total = weight.sum(1)
+    return weight @ target[:, :3] / (total[:, None] + 1e-12), total
+
+
+def turn_limit(before: np.ndarray, after: np.ndarray) -> np.ndarray:
+    """색마다 정체성을 지킨다. 피부색은 거의 돌지 않게, 진한 색은 이웃한 색까지만 돌게 한다."""
+    light, chroma = before[:, 0], np.hypot(before[:, 1], before[:, 2])
+    hue = np.degrees(np.arctan2(before[:, 2], before[:, 1]))
+    chroma_after = np.hypot(after[:, 1], after[:, 2])
+    turn = (np.degrees(np.arctan2(after[:, 2], after[:, 1])) - hue + 180) % 360 - 180
+    away = np.abs((hue - SKIN_HUE + 180) % 360 - 180)
+    skin = ((1 - smoothstep(away, 20, 55)) * smoothstep(chroma, 0, 0.05)
+            * (1 - smoothstep(chroma, 0.15, 0.22)) * smoothstep(light, 0.2, 0.4))
+    vivid = smoothstep(chroma, 0.02, 0.10)
+    soft = lambda value, limit: limit * np.tanh(value / limit)
+    turn = turn * (1 - vivid) + soft(turn, VIVID_TURN) * vivid
+    turn = turn * (1 - skin) + soft(turn, SKIN_TURN) * skin
+    ratio = np.log(np.maximum(chroma_after / np.maximum(chroma, 1e-6), 1e-3))
+    ratio = np.exp(np.where(ratio > 0, soft(ratio, np.log(SKIN_CHROMA[1])), soft(ratio, -np.log(SKIN_CHROMA[0]))))
+    kept = chroma_after * (1 - skin) + chroma * ratio * skin
+    angle = np.radians(hue + turn)
+    return np.where(chroma[:, None] < 1e-6, after,
+                    np.c_[after[:, 0], kept * np.cos(angle), kept * np.sin(angle)])
+
+
+@dataclass
+class ToneField:
+    """입힐 톤. Oklab 격자의 칸마다 밝기, 색감(a, b), 채도(a, b)가 달라지는 양이다."""
+
+    values: np.ndarray    # SHAPE + (5,)
+
+    @staticmethod
+    def of(moved: np.ndarray) -> "ToneField":
+        moved = moved.reshape(*SHAPE, 3).copy()
+        nodes = NODES.reshape(*SHAPE, 3)
+        moved[..., 0] = np.clip(limit_rise(moved[..., 0]), 0, 1)
+        change = moved - nodes
+        neutral = change[:, 5:6, 7:8, 1:]
+        outward = nodes[..., 1:] / np.maximum(np.linalg.norm(nodes[..., 1:], axis=-1, keepdims=True), 1e-9)
+        radial = ((change[..., 1:] - neutral) * outward).sum(-1, keepdims=True) * outward
+        return ToneField(np.concatenate([change[..., :1], change[..., 1:] - radial, radial], -1))
+
+
+def read_grid(values: np.ndarray, lab: np.ndarray) -> np.ndarray:
+    position = np.c_[lab[:, 0] * 10, (lab[:, 1] - GRID_A[0]) / 0.05, (lab[:, 2] - GRID_B[0]) / 0.05]
+    position = np.clip(position, 0, np.array(SHAPE) - 1)
+    low = np.minimum(position.astype(int), np.array(SHAPE) - 2)
+    part, out = position - low, 0
+    for corner in range(8):
+        bits = np.array([corner & 1, corner >> 1 & 1, corner >> 2 & 1])
+        weight = np.prod(np.where(bits, part, 1 - part), 1, keepdims=True)
+        at = low + bits
+        out = out + weight * values[at[:, 0], at[:, 1], at[:, 2]]
+    return out
+
+
+def absorb(labs: list[np.ndarray], feats: np.ndarray, weight: np.ndarray, prior: dict) -> list[ToneField]:
+    """[기본 세기의 톤, 사진 그대로의 톤]"""
+    params = estimate(feats, weight, prior)
+    plain = np.c_[careful_move(params, prior["palette"][:, :3]), prior["palette"][:, 3]]
+    target = palette(labs, weight)
+    start = careful_move(params, NODES)
+    there, strength = pulled(start, target, demand(plain, target))
+    here, crowd = pulled(start, plain, demand(plain, plain))
+    share = (np.minimum(1, strength / (crowd + 1e-12)) ** (1 - _SLACK) * np.minimum(1, crowd / 0.002))[:, None]
+    move = (there - here) * share
+    fields = []
+    for amount in SHARES:
+        after = start + amount * move
+        after[:, 0] = np.clip(after[:, 0], 0, 1)
+        fields.append(ToneField.of(turn_limit(NODES, after)))
+    return fields
+
+
+@dataclass
+class ToneMix:
+    """담는 정도(0은 담지 않음, 1은 기본, 2는 사진 그대로)와 직접 조절(-1~1)."""
+
+    light: float = 1
+    colour: float = 1
+    saturation: float = 1
+    brightness: float = 0
+    contrast: float = 0
+    warmth: float = 0
 
 
 def tint_by_light(labs: list[np.ndarray], weights: np.ndarray) -> np.ndarray:
@@ -276,38 +359,65 @@ def tint_by_light(labs: list[np.ndarray], weights: np.ndarray) -> np.ndarray:
     return (sums + 0.02 * mean) / (total + 0.02)[:, None]
 
 
-def apply_mono(tone: Tone, tint: np.ndarray, rgb: np.ndarray) -> np.ndarray:
-    light = tone_curve(tone.curve, to_oklab(rgb)[:, 0])
-    centers = np.linspace(0, 1, 17)
-    return from_oklab_in_gamut(np.c_[light, np.interp(light, centers, tint[:, 0]),
-                                     np.interp(light, centers, tint[:, 1])], rgb)
+class ReferenceTone:
+    """참조 사진들에서 읽은 톤. light_weight를 따로 주면 빛과 색을 서로 다른 사진에서 가져온다."""
+
+    def __init__(self, labs: list[np.ndarray], prior: dict, lead: int | None = None,
+                 light_weight: np.ndarray | None = None, colour_weight: np.ndarray | None = None):
+        feats = np.array([features(lab) for lab in labs])
+        self.weight, self.distance = photo_weights(feats, prior, lead)
+        colour_weight = self.weight if colour_weight is None else colour_weight
+        self.balanced, self.full = absorb(labs, feats, colour_weight, prior)
+        if light_weight is not None:
+            for field, other in zip((self.balanced, self.full), absorb(labs, feats, light_weight, prior)):
+                field.values[..., 0] = other.values[..., 0]
+        mean = float(colour_weight @ [monochrome(lab) for lab in labs])
+        self.mono = float(np.clip((mean - MONO_LOW) / (MONO_HIGH - MONO_LOW), 0, 1))
+        self.mono_tint = tint_by_light(labs, colour_weight)
+
+    def look(self, mix: ToneMix = ToneMix()) -> "ToneLook":
+        def level(channels: slice, amount: float) -> np.ndarray:
+            low, high = self.balanced.values[..., channels], self.full.values[..., channels]
+            return low * amount if amount <= 1 else low * (2 - amount) + high * (amount - 1)
+
+        colour = level(slice(1, 3), mix.colour) + level(slice(3, 5), mix.saturation)
+        tint = mix.colour if mix.colour <= 1 else 1 + (mix.colour - 1) / 2
+        look = ToneLook(np.concatenate([level(slice(0, 1), mix.light), colour], -1),
+                        self.mono * min(1, mix.saturation), self.mono_tint * tint, mix)
+        # 거의 한 가지 밝기뿐인 사진에서 끝까지 담으면 흑백 차이가 사라진다. 그 앞에서 멈춘다.
+        for _ in range(12):
+            if look.is_even():
+                break
+            look.change = look.change * 0.85
+        return look
 
 
-def absorb(labs: list[np.ndarray], prior: dict, lead: int | None = None) -> tuple[Tone, Tone, np.ndarray]:
-    """(기본 세기의 톤, 사진 그대로의 톤, 사진별 반영 비율)"""
-    feats = np.array([features(lab) for lab in labs])
-    weight, _ = photo_weights(feats, prior, lead)
-    balanced = (careful_tone(estimate(feats, weight, prior))
-                + literal_tone(labs, feats, weight, prior, BALANCED)) * 0.5
-    return balanced, literal_tone(labs, feats, weight, prior, FULL), weight
+@dataclass
+class ToneLook:
+    change: np.ndarray     # SHAPE + (3,)
+    mono: float
+    mono_tint: np.ndarray
+    mix: ToneMix
 
+    def apply(self, rgb: np.ndarray) -> np.ndarray:
+        lab = to_oklab(rgb)
+        lab = lab + read_grid(self.change, lab)
+        light = np.clip(lab[:, 0], 0, 1)
+        centers = np.linspace(0, 1, 17)
+        tint = np.c_[np.interp(light, centers, self.mono_tint[:, 0]), np.interp(light, centers, self.mono_tint[:, 1])]
+        colour = lab[:, 1:] * (1 - self.mono) + tint * self.mono
+        light = light + self.mix.brightness * 0.5 * light * (1 - light)
+        light = light + self.mix.contrast * 1.4 * (light - 0.55) * light * (1 - light)
+        warm = self.mix.warmth * (0.4 + 2.4 * light * (1 - light))
+        colour = colour + warm[:, None] * np.array([0.008, 0.035])
+        return from_oklab_in_gamut(np.c_[light, colour], rgb)
 
-def mono_share(labs: list[np.ndarray], weight: np.ndarray) -> float:
-    mean = float(weight @ [monochrome(lab) for lab in labs])
-    return float(np.clip((mean - MONO_LOW) / (MONO_HIGH - MONO_LOW), 0, 1))
-
-
-def build(labs: list[np.ndarray], prior: dict, rgb: np.ndarray,
-          amounts: tuple[float, float, float] = (1, 1, 1), lead: int | None = None) -> np.ndarray:
-    """참조 사진들의 톤을 rgb에 입힌다. amounts는 밝기, 색감, 채도를 담는 정도다."""
-    balanced, full, weight = absorb(labs, prior, lead)
-    tone = mix(balanced, full, *amounts)
-    colour = apply_tone(tone, rgb)
-    share = mono_share(labs, weight) * min(1, amounts[2])
-    if share == 0:
-        return colour
-    strength = amounts[1] if amounts[1] <= 1 else 1 + (amounts[1] - 1) / 2
-    return colour * (1 - share) + apply_mono(tone, tint_by_light(labs, weight) * strength, rgb) * share
+    def is_even(self) -> bool:
+        """회색이 어두운 쪽부터 끊기지 않고 밝아지고, 검정과 흰색이 충분히 떨어져 있는지."""
+        steps = np.linspace(0, 1, 65)
+        luma = self.apply(np.repeat(steps[:, None], 3, 1)) @ _LUMA
+        rise = np.diff(luma)
+        return bool(rise.min() >= -0.0005 and rise.max() <= NEUTRAL_STEP and luma[-1] - luma[0] >= NEUTRAL_RANGE)
 
 
 def fit_params(look) -> np.ndarray:
@@ -356,15 +466,6 @@ def random_look(seed: int):
     return look
 
 
-def fit_plain(photos: list[np.ndarray]) -> dict:
-    """무보정 사진의 평균적인 밝기, 색조, 색 분포. 여기서 참조 사진까지의 거리가 옮길 양이다."""
-    labs = [to_oklab(photo.reshape(-1, 3)) for photo in photos]
-    shapes = [distribution(lab) for lab in labs]
-    return {"plain": np.mean([features(lab)[:13] for lab in labs], 0),
-            "band": np.mean([shape["band"] for shape in shapes], 0),
-            "spread": np.mean([shape["spread"] for shape in shapes], 0)}
-
-
 def fit_prior(photos: list[np.ndarray], looks: int = 300, crops: int = 8, seed: int = 11) -> dict:
     """무보정 사진과 무작위 보정으로 평균, 톤이 만드는 분산, 장면이 만드는 분산을 구한다."""
     rng = np.random.default_rng(seed)
@@ -376,7 +477,7 @@ def fit_prior(photos: list[np.ndarray], looks: int = 300, crops: int = 8, seed: 
             h, w = int(height * zoom), int(width * zoom)
             y, x = rng.integers(0, height - h + 1), rng.integers(0, width - w + 1)
             piece = photo[y:y + h, x:x + w].reshape(-1, 3)
-            pieces.append(piece[rng.choice(len(piece), min(2500, len(piece)), replace=False)])
+            pieces.append(piece[rng.choice(len(piece), min(6000, len(piece)), replace=False)])
     params, feats = [], []
     for index in range(looks):
         look = random_look(90000 + index)
@@ -386,6 +487,7 @@ def fit_prior(photos: list[np.ndarray], looks: int = 300, crops: int = 8, seed: 
     mean, by_look = feats.mean((0, 1)), feats.mean(1)
     scene = (feats - by_look[:, None]).reshape(-1, FEATURES)
     tone, target = by_look - mean, params - params.mean(0)
+    labs = [to_oklab(photo.reshape(-1, 3)) for photo in photos]
     return {"mean": mean, "tone": tone.T @ tone / looks,
             "scene": scene.T @ scene / len(scene) * (len(pieces) / (len(pieces) - crops)),
-            "cross": tone.T @ target / looks, **fit_plain(photos)}
+            "cross": tone.T @ target / looks, "palette": palette(labs, np.full(len(labs), 1 / len(labs)))}

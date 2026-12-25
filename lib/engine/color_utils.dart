@@ -153,20 +153,28 @@ RgbColor oklabToRgb(OklabColor oklab) {
   ).clamp01();
 }
 
-/// 화면이 못 내는 색이면 채널을 자르지 않고, 색상을 지킨 채 중간 회색 쪽으로 당긴다.
+/// 화면이 못 내는 색이면 채널을 자르지 않고, 색상을 지킨 채 안쪽으로 당긴다.
 ///
-/// 채널을 자르면 진한 색끼리 뭉쳐 결이 사라지고, 채도만 줄이면 밝은 노랑이 갑자기 흰색이 된다.
+/// 채널을 자르면 진한 색끼리 뭉쳐 결이 사라진다. 색이 옅으면 밝기를 지키며 채도만 줄이고,
+/// 진할수록 중간 회색 쪽으로 당긴다. 흰색에 색조를 얹어도 어두워지지 않고, 밝은 노랑이 갑자기
+/// 흰색이 되지도 않는다.
 ///
 /// [source]는 바꾸기 전의 색이다. 이미 끝에 닿아 있던 만큼은 그대로 두어, 톤을 담지 않으면 색이
 /// 바뀌지 않는다.
 RgbColor oklabToRgbInGamut(OklabColor color, RgbColor source) {
-  final [r, g, b] = [
-    for (final value in [source.r, source.g, source.b]) _linearize(value),
-  ];
+  final r = _linearize(source.r);
+  final g = _linearize(source.g);
+  final b = _linearize(source.b);
   final floor = math.min(0.0005, math.min(r, math.min(g, b)) - 1e-5);
   final ceiling = math.max(0.9995, math.max(r, math.max(g, b)) + 1e-5);
+  final away = (color.l - 0.5).abs();
+  final e = 0.5 + away + 0.5 * math.sqrt(color.a * color.a + color.b * color.b);
+  final anchor = 0.5 *
+      (1 +
+          (color.l - 0.5).sign *
+              (e - math.sqrt(math.max(e * e - 2 * away, 0))));
   OklabColor toward(double scale) => OklabColor(
-        0.5 + (color.l - 0.5) * scale,
+        anchor + (color.l - anchor) * scale,
         color.a * scale,
         color.b * scale,
       );

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'color_utils.dart';
 import 'reference_tone.dart';
+import 'tone_transport.dart';
 
 // 추정한 톤을 화면에 보여 줄 말과 색으로 옮긴다.
 
@@ -27,37 +28,71 @@ enum ToneTag {
 
 /// 추정값이 이만큼은 되어야 눈에 보이는 차이로 친다.
 const _lightStep = 0.03;
+const _fadedStep = 0.045;
 const _contrastStep = 0.06;
 const _tintStep = 0.006;
 const _shadowTintStep = 0.012;
 const _saturationStep = 0.08;
-const _tealOrangeStep = 0.08;
+const _tealOrangeStep = 0.05;
+
+/// 격자에서 무채색 자리와, 거기서 두 칸(0.1) 떨어진 여덟 방향.
+const _a0 = 5, _b0 = 7;
+const _around = [
+  (2, 0), (-2, 0), (0, 2), (0, -2), (2, 2), (-2, 2), (2, -2), (-2, -2), //
+];
+const _middleLights = [4, 5, 6, 7];
 
 List<ToneTag> describeTone(ReferenceTone tone) {
-  final values = tone.balanced;
+  final field = tone.balanced;
   if (tone.monochrome >= 0.5) {
     return [
       tone.isTintedMonochrome ? ToneTag.sepia : ToneTag.mono,
-      ..._describeLight(values.curve),
+      ..._describeLight(field.neutralCurve),
     ].take(3).toList();
   }
 
-  final tint = values.tint;
-  final a = (tint[0] + tint[2] + tint[4]) / 3;
-  final b = (tint[1] + tint[3] + tint[5]) / 3;
+  // 암부, 중간, 명부의 회색에 얹히는 색.
+  double tint(int axis) =>
+      [2, 5, 8].fold(0.0, (sum, l) => sum + field.at(l, _a0, _b0, axis)) / 3;
+  final a = tint(1), b = tint(2);
+  final saturation = _saturation(field);
   final tags = [
-    ..._describeLight(values.curve),
+    ..._describeLight(field.neutralCurve),
     if (b > _tintStep) ToneTag.warm,
     if (b < -_tintStep) ToneTag.cool,
     // 푸른 쪽으로도 기울면 청록이라 '차갑게'로 충분하다.
     if (a < -_tintStep && b >= -_tintStep) ToneTag.green,
     if (a > _tintStep) ToneTag.pink,
-    if (values.saturation > _saturationStep) ToneTag.vivid,
-    if (values.saturation < -_saturationStep) ToneTag.muted,
-    if (values.pull[1] > _tealOrangeStep) ToneTag.tealOrange,
-    if (tint[1] < -_shadowTintStep && b > -_tintStep) ToneTag.moody,
+    if (saturation > _saturationStep) ToneTag.vivid,
+    if (saturation < -_saturationStep) ToneTag.muted,
+    if (_tealOrange(field) > _tealOrangeStep) ToneTag.tealOrange,
+    if (field.at(2, _a0, _b0, 2) < -_shadowTintStep && b > -_tintStep)
+      ToneTag.moody,
   ]..sort((x, y) => x.index.compareTo(y.index));
   return tags.isEmpty ? const [ToneTag.natural] : tags.take(4).toList();
+}
+
+/// 여러 색이 평균적으로 얼마나 진해지는지. 0.1이면 10% 진해진다.
+double _saturation(ToneField field) {
+  var sum = 0.0;
+  for (final l in _middleLights) {
+    for (final (i, j) in _around) {
+      sum += (field.at(l, _a0 + i, _b0 + j, 3) * i +
+              field.at(l, _a0 + i, _b0 + j, 4) * j) /
+          (i * i + j * j) /
+          toneColorStep;
+    }
+  }
+  return sum / _middleLights.length / _around.length;
+}
+
+/// 노란 쪽은 붉어지고 파란 쪽은 청록이 되면 커진다.
+double _tealOrange(ToneField field) {
+  final gaps = [
+    for (final l in _middleLights)
+      field.at(l, _a0, _b0 + 2, 1) - field.at(l, _a0, _b0 - 2, 1),
+  ];
+  return gaps.reduce((a, b) => a + b) / gaps.length / (4 * toneColorStep);
 }
 
 /// [curve]는 밝기 0부터 1까지 0.1 간격으로 밝기가 달라지는 양이다.
@@ -67,9 +102,9 @@ List<ToneTag> _describeLight(List<double> curve) {
   return [
     if (light < -_lightStep) ToneTag.dark,
     if (light > _lightStep) ToneTag.bright,
-    if (curve[0] > _lightStep) ToneTag.faded,
+    if (curve[1] > _fadedStep) ToneTag.faded,
     if (slope > _contrastStep) ToneTag.contrast,
-    if (slope < -_contrastStep && curve[0] <= _lightStep) ToneTag.soft,
+    if (slope < -_contrastStep && curve[1] <= _fadedStep) ToneTag.soft,
   ];
 }
 

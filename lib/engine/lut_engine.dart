@@ -5,13 +5,9 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
-import 'package:path_provider/path_provider.dart';
-import 'package:uuid/uuid.dart';
 import '../domain/models/adjust_params.dart';
-import '../domain/models/filter_recipe.dart';
 import 'color_utils.dart';
 import 'custom_lut_core.dart';
-import 'reference_tone.dart';
 
 // ── HSL helpers ───────────────────────────────────────────
 
@@ -1087,107 +1083,6 @@ img.Image _applyGrainImage(
     }
   }
   return result;
-}
-
-typedef LutProgressCallback = void Function(String stage, double progress);
-
-/// 참조 사진 1~5장의 톤을 [mix]만큼 담아 필터 하나로 저장한다.
-///
-/// 사진은 한 장씩 읽고 필요한 정보만 남긴 뒤 버린다. [leadPath]는 중심으로 고른 사진이다.
-Future<Map<String, dynamic>> generateLutFromStyle(
-  List<String> styleImagePaths, {
-  String? basePath,
-  ToneMix mix = const ToneMix(),
-  String? leadPath,
-  LutProgressCallback? onProgress,
-}) async {
-  if (styleImagePaths.isEmpty) {
-    throw ArgumentError('styleImagePaths cannot be empty');
-  }
-
-  final samples = <ReferenceToneSample>[];
-  img.Image? thumbnail;
-  int? lead;
-  var skippedReferenceCount = 0;
-  for (var i = 0; i < styleImagePaths.length; i++) {
-    onProgress?.call(
-      i == 0 ? 'style_loading' : 'style_analyze',
-      0.10 + 0.45 * i / styleImagePaths.length,
-    );
-    try {
-      final path = styleImagePaths[i];
-      final image = _decodeStyleImage(File(path).readAsBytesSync(), path);
-      if (path == leadPath) lead = samples.length;
-      samples.add(ReferenceToneSample.fromImage(image));
-      thumbnail ??= img.copyResizeCropSquare(image, size: 128);
-    } on Object {
-      // Invalid references are counted in diagnostics without persisting paths.
-      skippedReferenceCount++;
-    }
-  }
-  if (samples.isEmpty) {
-    throw Exception('Failed to decode any style images');
-  }
-
-  final tone = ReferenceTone.estimate(samples, lead: lead);
-  final look = tone.look(mix);
-  onProgress?.call('lut_build', 0.65);
-  final constrained = constrainCustomLut(
-    look.buildLut(),
-    monochrome: look.monochrome >= 0.5,
-  );
-
-  final id = const Uuid().v4();
-  final base = basePath != null
-      ? Directory(basePath)
-      : await getApplicationDocumentsDirectory();
-  final dir = Directory('${base.path}/filters/$id')
-    ..createSync(recursive: true);
-  final lutPath = '${dir.path}/lut.bin';
-  File(lutPath).writeAsBytesSync(constrained.bytes);
-
-  onProgress?.call('thumbnail', 0.90);
-  final thumbPath = '${dir.path}/thumbnail.jpg';
-  File(thumbPath).writeAsBytesSync(img.encodeJpg(thumbnail!, quality: 80));
-
-  onProgress?.call('saving', 0.96);
-  final recipe = FilterRecipe(
-    lutDimension: customLutDim,
-    engineVersion: 'on_device_lut_engine_v3',
-    generatorType: 'reference_tone',
-    lutStrength: constrained.appliedStrength,
-    referenceCount: samples.length,
-    safetyMetrics: constrained.report.toJson(),
-    referenceFusion: {
-      ...tone.toJson(),
-      'mix': mix.toJson(),
-      if (lead != null) 'leadReference': lead,
-    },
-    fallbackReason: constrained.fallbackReason,
-  );
-  return {
-    'presetId': id,
-    'lutPath': lutPath,
-    'thumbnailPath': thumbPath,
-    // 필름 입자는 참조 사진에서 믿을 만하게 잴 수 없어 넣지 않는다. 편집 화면에서 직접 올린다.
-    'defaultParams': AdjustParams.zero.toJson(),
-    'defaultIntensity': 1.0,
-    'generatorType': recipe.generatorType,
-    'lutStrength': recipe.lutStrength,
-    'safetyMetrics': recipe.safetyMetrics,
-    'fallbackReason': recipe.fallbackReason,
-    'skippedReferenceCount': skippedReferenceCount,
-    'referenceFusion': recipe.referenceFusion,
-    'filterRecipe': recipe.toJson(),
-  };
-}
-
-img.Image _decodeStyleImage(Uint8List bytes, String path) {
-  final decoded = img.decodeImage(bytes);
-  if (decoded == null) {
-    throw StateError('Failed to decode style image: $path');
-  }
-  return img.bakeOrientation(decoded);
 }
 
 RgbColor applyLut(Uint8List lutBytes, RgbColor rgb) {

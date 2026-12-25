@@ -7,10 +7,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:memoria/engine/color_utils.dart';
 import 'package:memoria/engine/custom_lut_core.dart';
-import 'package:memoria/engine/lut_engine.dart';
 import 'package:memoria/engine/reference_tone.dart';
 import 'package:memoria/engine/reference_tone_summary.dart';
 import 'package:memoria/engine/tone_preview.dart';
+
+import '../support/tone_fixtures.dart';
 
 img.Image _image(int width, int height, List<int> rgb) {
   final image = img.Image(width: width, height: height);
@@ -21,41 +22,18 @@ img.Image _image(int width, int height, List<int> rgb) {
   return image;
 }
 
-/// 여러 색과 밝기가 섞인 장면에 [grade]를 입힌 사진. [seed]가 다르면 다른 장면이다.
-img.Image _scene(int seed, List<double> Function(double, double, double) grade,
-    {int size = 96}) {
-  final random = math.Random(seed);
-  final tints = List.generate(
-      16, (_) => List.generate(3, (_) => random.nextDouble() * 0.36 - 0.18));
-  final image = img.Image(width: size, height: size);
-  for (var y = 0; y < size; y++) {
-    for (var x = 0; x < size; x++) {
-      final light = 0.1 + 0.8 * (x + y) / (2 * size);
-      final tint = tints[(y * 4 ~/ size) * 4 + x * 4 ~/ size];
-      final rgb = grade(
-        (light + tint[0]).clamp(0.0, 1.0),
-        (light + tint[1]).clamp(0.0, 1.0),
-        (light + tint[2]).clamp(0.0, 1.0),
-      );
-      image.setPixelRgb(
-          x,
-          y,
-          (rgb[0] * 255).round().clamp(0, 255),
-          (rgb[1] * 255).round().clamp(0, 255),
-          (rgb[2] * 255).round().clamp(0, 255));
-    }
-  }
-  return image;
-}
-
-List<double> _plain(double r, double g, double b) => [r, g, b];
-List<double> _warm(double r, double g, double b) =>
-    [0.10 + r * 0.9, 0.05 + g * 0.86, b * 0.68];
-List<double> _grey(double r, double g, double b) =>
-    List.filled(3, 0.3 * r + 0.59 * g + 0.11 * b);
-
 ReferenceTone _toneOf(List<img.Image> images) => ReferenceTone.estimate(
     [for (final image in images) ReferenceToneSample.fromImage(image)]);
+
+double _hue(OklabColor color) => math.atan2(color.b, color.a) * 180 / math.pi;
+double _turn(ToneLook look, RgbColor color) {
+  final before = _hue(rgbToOklab(color));
+  final after = _hue(rgbToOklab(look.apply(color)));
+  return ((after - before + 180) % 360 - 180).abs();
+}
+
+const _fullMix = ToneMix(light: 2, color: 2, saturation: 2);
+const _none = ToneMix(light: 0, color: 0, saturation: 0);
 
 void main() {
   group('Python 기준 구현과 같은 값을 낸다', () {
@@ -85,20 +63,41 @@ void main() {
         }
 
         final tone = ReferenceTone.estimate(samples);
+        List<double> picked(List<double> values) =>
+            [for (var i = 0; i < values.length; i += 37) values[i]];
+        expectClose(picked(tone.balanced.values), numbers(sample['balanced']),
+            '기본 세기의 톤');
         expectClose(
-            tone.balanced.toList(), numbers(sample['balanced']), '기본 톤');
-        expectClose(tone.full.toList(), numbers(sample['full']), '그대로 옮긴 톤');
+            picked(tone.full.values), numbers(sample['full']), '사진 그대로의 톤');
         expectClose(tone.weights, numbers(sample['weights']), '반영 비율');
         expectClose(tone.distances, numbers(sample['distances']), '거리');
         expect(tone.monochrome,
             closeTo((sample['monochrome'] as num).toDouble(), 1e-6));
 
+        List<ReferenceRole> roles(ReferenceRole first, ReferenceRole rest) => [
+              for (var i = 0; i < samples.length; i++) i == 0 ? first : rest,
+            ];
+        final led = ReferenceTone.estimate(samples,
+            roles: roles(ReferenceRole.lead, ReferenceRole.even));
+        final split = samples.length == 1
+            ? tone
+            : ReferenceTone.estimate(samples,
+                roles: roles(ReferenceRole.lightOnly, ReferenceRole.colorOnly));
         final probes = fixture['probes'] as List;
-        final mixed = ReferenceTone.estimate(samples, lead: 0)
-            .look(const ToneMix(light: 0.4, color: 1.7, saturation: 0.6));
         for (final (look, key) in [
           (tone.look(), 'output'),
-          (mixed, 'mixedOutput'),
+          (
+            led.look(const ToneMix(
+              light: 0.4,
+              color: 1.7,
+              saturation: 0.6,
+              brightness: 0.3,
+              contrast: -0.4,
+              warmth: 0.5,
+            )),
+            'mixedOutput'
+          ),
+          (split.look(), 'splitOutput'),
         ]) {
           final expected = sample[key] as List;
           for (var i = 0; i < probes.length; i++) {
@@ -112,77 +111,138 @@ void main() {
     }
   });
 
-  test('두 장이면 두 사진의 가운데 톤을 담는다', () {
-    final dark = _scene(1, (r, g, b) => [r * 0.5, g * 0.5, b * 0.5]);
-    final light =
-        _scene(2, (r, g, b) => [0.4 + r * 0.6, 0.4 + g * 0.6, 0.4 + b * 0.6]);
-    final both = _toneOf([dark, light]).full.curve;
-    final one = _toneOf([dark]).full.curve, other = _toneOf([light]).full.curve;
-    for (var i = 0; i < both.length; i++) {
-      expect(both[i], closeTo((one[i] + other[i]) / 2, 1e-9));
-    }
-    expect(one[5], lessThan(both[5]));
-    expect(other[5], greaterThan(both[5]));
-  });
+  group('여러 장을 섞는다', () {
+    List<double> dark(double r, double g, double b) =>
+        [r * 0.5, g * 0.5, b * 0.5];
+    List<double> light(double r, double g, double b) =>
+        [0.4 + r * 0.6, 0.4 + g * 0.6, 0.4 + b * 0.6];
+    double middle(ReferenceTone tone) => tone.full.neutralCurve[5];
 
-  test('톤이 확연히 다른 사진만 골라 반영을 줄인다', () {
-    final tone = _toneOf([
-      for (var i = 0; i < 4; i++) _scene(i + 1, _plain),
-      _scene(9, (r, g, b) => [r * 0.10, g * 0.22, 0.25 + b * 0.75]),
-    ]);
+    test('두 장이면 두 사진 사이의 톤이 된다', () {
+      final a = toneSample(1, grade: dark), b = toneSample(2, grade: light);
+      final both = middle(ReferenceTone.estimate([a, b]));
+      expect(both, greaterThan(middle(ReferenceTone.estimate([a]))));
+      expect(both, lessThan(middle(ReferenceTone.estimate([b]))));
+    });
 
-    expect(tone.outliers, [4]);
-    expect(tone.weights.last, lessThan(tone.weights.first * 0.6));
-    expect(tone.weights.reduce((a, b) => a + b), closeTo(1, 1e-9));
-  });
+    test('톤이 확연히 다른 사진만 골라 반영을 줄인다', () {
+      final tone = ReferenceTone.estimate([
+        for (var i = 1; i <= 4; i++) toneSample(i),
+        toneSample(9,
+            grade: (r, g, b) => [r * 0.10, g * 0.22, 0.25 + b * 0.75]),
+      ]);
+      expect(tone.outliers, [4]);
+      expect(tone.weights.last, lessThan(tone.weights.first * 0.6));
+      expect(tone.weights.reduce((a, b) => a + b), closeTo(1, 1e-9));
+    });
 
-  test('두 장이면 어느 쪽이 다른지 알 수 없어 똑같이 반영한다', () {
-    final tone = _toneOf([_scene(1, _plain), _scene(2, _warm)]);
-    expect(tone.weights, [0.5, 0.5]);
-    expect(tone.outliers, isEmpty);
-  });
+    test('두 장이면 어느 쪽이 다른지 알 수 없어 똑같이 반영한다', () {
+      final tone = ReferenceTone.estimate(
+          [toneSample(1), toneSample(2, grade: warmGrade)]);
+      expect(tone.weights, [0.5, 0.5]);
+      expect(tone.outliers, isEmpty);
+    });
 
-  test('중심으로 고른 사진은 톤이 달라도 가장 많이 반영한다', () {
-    final samples = [
-      for (var i = 0; i < 4; i++)
-        ReferenceToneSample.fromImage(_scene(i + 1, _plain)),
-      ReferenceToneSample.fromImage(
-          _scene(9, (r, g, b) => [r * 0.10, g * 0.22, 0.25 + b * 0.75])),
-    ];
-    final tone = ReferenceTone.estimate(samples, lead: 4);
+    test('중심으로 고른 사진은 톤이 달라도 가장 많이 반영한다', () {
+      final samples = [
+        for (var i = 1; i <= 4; i++) toneSample(i),
+        toneSample(9,
+            grade: (r, g, b) => [r * 0.10, g * 0.22, 0.25 + b * 0.75]),
+      ];
+      final tone = ReferenceTone.estimate(samples, roles: [
+        for (var i = 0; i < 4; i++) ReferenceRole.even,
+        ReferenceRole.lead,
+      ]);
+      expect(tone.weights.last, greaterThan(tone.weights.first * 2.9));
+      expect(tone.outliers, isEmpty);
+    });
 
-    expect(tone.weights.last, closeTo(3 / 7, 1e-9));
-    expect(tone.outliers, isEmpty);
+    test('빛과 색을 서로 다른 사진에서 가져온다', () {
+      final bright = toneSample(1, grade: light);
+      final warm = toneSample(2, grade: warmGrade);
+      final tone = ReferenceTone.estimate([bright, warm],
+          roles: [ReferenceRole.lightOnly, ReferenceRole.colorOnly]);
+      final lightOnly = ReferenceTone.estimate([bright]).full;
+      final colorOnly = ReferenceTone.estimate([warm]).full;
+      for (var i = 0; i < tone.full.values.length; i++) {
+        final from = i % 5 == 0 ? lightOnly : colorOnly;
+        expect(tone.full.values[i], closeTo(from.values[i], 1e-12));
+      }
+      expect(tone.weights, [0.5, 0.5]);
+    });
+
+    test('뺀 사진은 처음부터 없던 것과 같다', () {
+      final samples = [for (var i = 1; i <= 3; i++) toneSample(i)];
+      final other = toneSample(7, grade: warmGrade);
+      final without = ReferenceTone.estimate(samples);
+      final off = ReferenceTone.estimate([
+        other,
+        ...samples
+      ], roles: [
+        ReferenceRole.off,
+        for (final _ in samples) ReferenceRole.even
+      ]);
+      expect(off.weights.first, 0);
+      expect(off.weights.skip(1), without.weights);
+      expect(off.distances.skip(1), without.distances);
+      expect(off.balanced.values, without.balanced.values);
+    });
+
+    test('모든 사진에서 색만 가져오면 밝기는 그대로다', () {
+      final tone = ReferenceTone.estimate(
+          [toneSample(1, grade: dark), toneSample(2, grade: warmGrade)],
+          roles: [ReferenceRole.colorOnly, ReferenceRole.colorOnly]);
+      expect(tone.full.neutralCurve, everyElement(0));
+    });
   });
 
   test('한 장만 골라도 더 담을수록 그 사진의 색에 가까워진다', () {
-    final warm = ReferenceToneSample.fromImage(_scene(1, _warm));
+    final warm = toneSample(1, grade: warmGrade);
     final tone = ReferenceTone.estimate([warm]);
-    double mean(ReferenceToneSample sample, int offset) {
+    double mean(ReferenceToneSample sample) {
       var sum = 0.0;
-      for (var i = offset; i < sample.lab.length; i += 3) {
+      for (var i = 2; i < sample.lab.length; i += 3) {
         sum += sample.lab[i];
       }
       return sum / sample.length;
     }
 
-    final target = mean(warm, 2);
     double gap(double amount) {
-      final look = tone.look(ToneMix.all(amount));
-      final graded = _scene(5, (r, g, b) {
+      final look = tone.look(const ToneMix().withLevel(amount));
+      final graded = toneSample(5, grade: (r, g, b) {
         final color = look.apply(RgbColor(r, g, b));
         return [color.r, color.g, color.b];
       });
-      return (mean(ReferenceToneSample.fromImage(graded), 2) - target).abs();
+      return (mean(graded) - mean(warm)).abs();
     }
 
     expect(gap(1), lessThan(gap(0) * 0.8));
     expect(gap(2), lessThan(gap(1)));
   });
 
+  test('참조에 없는 색과 피부색은 끝까지 담아도 제 색을 지킨다', () {
+    // 숲처럼 초록과 어두운 그늘뿐인 사진.
+    final forest = _toneOf([
+      toneScene(3, grade: (r, g, b) {
+        final light = 0.3 * r + 0.6 * g + 0.1 * b;
+        return [light * 0.55, light * 0.85, light * 0.12];
+      }),
+    ]).look(_fullMix);
+
+    expect(_turn(forest, const RgbColor(0.15, 0.30, 0.80)), lessThan(20),
+        reason: '파랑이 보라나 청록이 되면 안 된다');
+    for (final skin in const [
+      RgbColor(0.95, 0.76, 0.62),
+      RgbColor(0.78, 0.55, 0.42),
+      RgbColor(0.51, 0.33, 0.24),
+    ]) {
+      expect(_turn(forest, skin), lessThan(20), reason: '피부가 녹색이 되면 안 된다');
+    }
+  });
+
   test('담지 않으면 원본 그대로이고, 항목마다 따로 담긴다', () {
-    final tone = _toneOf([_scene(1, _warm)]);
-    final none = tone.look(const ToneMix.all(0));
+    final tone = _toneOf([toneScene(1, grade: warmGrade)]);
+    final none = tone.look(_none);
     const colors = [
       RgbColor(0, 0, 1),
       RgbColor(1, 1, 0),
@@ -196,33 +256,73 @@ void main() {
       expect(same.b, closeTo(color.b, 0.01));
     }
 
-    final light = tone.look(const ToneMix(color: 0, saturation: 0));
-    final grey = light.apply(const RgbColor(0.5, 0.5, 0.5));
-    expect(grey.r, closeTo(grey.b, 0.002));
-    final color = tone.look(const ToneMix(light: 0, saturation: 0));
-    expect(rgbToOklab(color.apply(const RgbColor(0.5, 0.5, 0.5))).l,
-        closeTo(rgbToOklab(const RgbColor(0.5, 0.5, 0.5)).l, 0.002));
+    const grey = RgbColor(0.5, 0.5, 0.5);
+    final light = tone.look(const ToneMix(color: 0, saturation: 0)).apply(grey);
+    expect(light.r, closeTo(light.b, 0.002));
+    final color = tone.look(const ToneMix(light: 0, saturation: 0)).apply(grey);
+    expect(rgbToOklab(color).l, closeTo(rgbToOklab(grey).l, 0.002));
   });
 
-  test('한 가지 색뿐인 사진으로도 안전한 필터를 만든다', () {
-    for (final rgb in const [
-      [242, 242, 240],
-      [205, 26, 26],
-      [184, 191, 199],
-      [30, 90, 150],
-    ]) {
-      final image = _image(24, 24, List.generate(1728, (i) => rgb[i % 3]));
-      for (final amount in [1.0, 2.0]) {
-        final look = _toneOf([image]).look(ToneMix.all(amount));
+  test('직접 조절은 담은 톤 위에 더해지고 검정과 흰색은 지킨다', () {
+    final tone = _toneOf([toneScene(1)]);
+    ToneLook look(ToneMix mix) => tone.look(mix);
+    final plain = look(_none);
+    OklabColor at(ToneLook look, double value) =>
+        rgbToOklab(look.apply(RgbColor(value, value, value)));
+
+    final brighter = look(_none.copyWith(brightness: 1));
+    expect(at(brighter, 0.4).l, greaterThan(at(plain, 0.4).l + 0.05));
+    final contrast = look(_none.copyWith(contrast: 1));
+    expect(at(contrast, 0.15).l, lessThan(at(plain, 0.15).l - 0.02));
+    expect(at(contrast, 0.8).l, greaterThan(at(plain, 0.8).l + 0.01));
+    final warm = look(_none.copyWith(warmth: 1));
+    expect(at(warm, 0.5).b, greaterThan(0.02));
+    final cool = look(_none.copyWith(warmth: -1));
+    expect(at(cool, 0.5).b, lessThan(-0.02));
+
+    for (final changed in [brighter, contrast, warm, cool]) {
+      expect(at(changed, 0).l, closeTo(0, 0.02));
+      expect(at(changed, 1).l, greaterThan(0.97));
+    }
+  });
+
+  test('어떤 사진으로 끝까지 담아도 저장할 때 약해지지 않는다', () {
+    img.Image solid(List<int> rgb) =>
+        _image(24, 24, List.generate(1728, (i) => rgb[i % 3]));
+    final photos = [
+      for (final rgb in const [
+        [250, 250, 250],
+        [4, 4, 4],
+        [205, 26, 26],
+        [30, 90, 250],
+        [20, 255, 60],
+        [255, 230, 0],
+      ])
+        solid(rgb),
+      toneScene(1, grade: (r, g, b) => [0.8 + r * 0.2, 0.8 + g * 0.2, 0.9]),
+      toneScene(2, grade: (r, g, b) => [r * 0.1, g * 0.1, b * 0.2]),
+      toneScene(3, grade: greyGrade),
+    ];
+    const pushed = ToneMix(
+        light: 2,
+        color: 2,
+        saturation: 2,
+        brightness: 1,
+        contrast: 1,
+        warmth: 1);
+    for (final (index, photo) in photos.indexed) {
+      for (final mix in const [ToneMix(), _fullMix, pushed]) {
+        final look = _toneOf([photo]).look(mix);
         final result = constrainCustomLut(look.buildLut(),
             monochrome: look.monochrome >= 0.5);
-        expect(result.appliedStrength, 1, reason: '$rgb $amount');
+        expect(result.appliedStrength, 1,
+            reason: '$index번 사진, ${mix.toJson()}');
       }
     }
   });
 
   test('미리보기는 저장할 필터와 같은 색을 보여 준다', () {
-    final look = _toneOf([_scene(1, _warm)]).look(const ToneMix.all(2));
+    final look = _toneOf([toneScene(1, grade: warmGrade)]).look(_fullMix);
     final lut = look.buildLut();
     final random = math.Random(3);
     final pixels = Uint8List.fromList([
@@ -231,7 +331,8 @@ void main() {
         255,
       ],
     ]);
-    final preview = applyToneToRgba(look, pixels);
+    final [preview, again] = applyToneToAll(look, [pixels, pixels]);
+    expect(again, preview);
     var sum = 0.0, most = 0.0;
     for (var i = 0; i < pixels.length; i += 4) {
       final saved = applyCustomLut(lut,
@@ -247,8 +348,42 @@ void main() {
     expect(most, lessThan(10));
   });
 
+  test('저장한 톤을 다시 열면 같은 필터가 나온다', () {
+    for (final grade in [warmGrade, greyGrade]) {
+      final tone = _toneOf([toneScene(1, grade: grade)]);
+      final bytes = tone.toBytes();
+      final reopened = ReferenceTone.fromBytes(bytes)!;
+      expect(reopened.monochrome, tone.monochrome);
+      const mix = ToneMix(light: 1.4, color: 0.7, saturation: 0.9, warmth: 0.3);
+      for (final color in const [
+        RgbColor(0.2, 0.3, 0.7),
+        RgbColor(0.9, 0.8, 0.6),
+        RgbColor(0.5, 0.5, 0.5),
+      ]) {
+        final a = tone.look(mix).apply(color);
+        final b = reopened.look(mix).apply(color);
+        expect(b.r, closeTo(a.r, 1e-4));
+        expect(b.g, closeTo(a.g, 1e-4));
+        expect(b.b, closeTo(a.b, 1e-4));
+      }
+
+      expect(ReferenceTone.fromBytes(bytes.sublist(4)), isNull);
+      expect(
+          ReferenceTone.fromBytes(Uint8List.fromList(bytes)..[0] = 9), isNull);
+    }
+  });
+
+  test('담는 정도는 저장했다가 그대로 읽고, 벗어난 값은 범위 안으로 맞춘다', () {
+    const mix = ToneMix(light: 0.4, color: 1.7, brightness: -0.3, warmth: 0.5);
+    expect(ToneMix.fromJson(mix.toJson()), mix);
+    expect(
+      ToneMix.fromJson(const {'light': 9, 'contrast': -4, 'color': 'x'}),
+      const ToneMix(light: 2, contrast: -1),
+    );
+  });
+
   test('흑백 사진은 완전한 흑백 필터가 되고 안전 검사를 통과한다', () {
-    final tone = _toneOf([_scene(1, _grey)]);
+    final tone = _toneOf([toneScene(1, grade: greyGrade)]);
     expect(tone.monochrome, 1);
     expect(describeTone(tone).first, ToneTag.mono);
 
@@ -261,7 +396,7 @@ void main() {
 
   test('색이 적은 흐린 풍경은 흑백으로 보지 않는다', () {
     final tone = _toneOf([
-      _scene(1, (r, g, b) {
+      toneScene(1, grade: (r, g, b) {
         final light = 0.3 * r + 0.59 * g + 0.11 * b;
         return [light * 0.90, light * 0.97, 0.06 + light * 0.94];
       }),
@@ -269,8 +404,20 @@ void main() {
     expect(tone.monochrome, 0);
   });
 
+  test('톤을 말로 설명한다', () {
+    Set<ToneTag> tags(Grade grade) => describeTone(ReferenceTone.estimate(
+        [for (var i = 1; i <= 4; i++) toneSample(i, grade: grade)])).toSet();
+    expect(tags(warmGrade), contains(ToneTag.warm));
+    expect(tags((r, g, b) => [r * 0.8, g * 0.92, 0.12 + b * 0.88]),
+        contains(ToneTag.cool));
+    expect(
+        tags((r, g, b) => [r * 0.5, g * 0.5, b * 0.5]), contains(ToneTag.dark));
+    expect(tags((r, g, b) => [0.25 + r * 0.7, 0.25 + g * 0.7, 0.25 + b * 0.7]),
+        containsAll([ToneTag.faded, ToneTag.bright]));
+  });
+
   test('LUT는 R이 가장 빨리 변한다', () {
-    final look = _toneOf([_scene(1, _warm)]).look();
+    final look = _toneOf([toneScene(1, grade: warmGrade)]).look();
     const dim = 5;
     final values = look.buildLut(dim: dim).buffer.asUint16List();
     final red = look.apply(const RgbColor(1, 0, 0));
@@ -287,37 +434,5 @@ void main() {
     expect(palette, hasLength(2));
     expect(palette.any((c) => c.r > 0.7 && c.b < 0.3), isTrue);
     expect(palette.any((c) => c.b > 0.7 && c.r < 0.3), isTrue);
-  });
-
-  test('참조 사진의 결을 입자로 착각해 노이즈를 넣지 않는다', () async {
-    final directory = await Directory.systemTemp.createTemp('memoria-tone-');
-    addTearDown(() => directory.delete(recursive: true));
-    final paths = <String>[];
-    for (var i = 0; i < 3; i++) {
-      final file = File('${directory.path}/$i.png');
-      await file.writeAsBytes(img.encodePng(_scene(i + 1, _warm)));
-      paths.add(file.path);
-    }
-    await File('${directory.path}/broken.png').writeAsString('not an image');
-
-    final result = await generateLutFromStyle(
-      ['${directory.path}/broken.png', ...paths],
-      basePath: directory.path,
-      mix: const ToneMix(light: 0.5),
-      leadPath: paths[1],
-    );
-
-    expect((result['defaultParams'] as Map)['grainStrength'] ?? 0, 0);
-    expect(result['generatorType'], 'reference_tone');
-    expect(result['skippedReferenceCount'], 1);
-    expect(result['fallbackReason'], isNull);
-    final recipe = result['filterRecipe'] as Map;
-    expect(recipe['referenceCount'], 3);
-    // 읽지 못한 사진이 앞에 있어도 중심 사진이 밀리지 않는다.
-    final fusion = recipe['referenceFusion'] as Map;
-    expect(fusion['leadReference'], 1);
-    expect(fusion['mix'], {'light': 0.5, 'color': 1.0, 'saturation': 1.0});
-    expect(recipe['engineVersion'], 'on_device_lut_engine_v3');
-    expect(jsonEncode(recipe), isNot(contains(directory.path)));
   });
 }

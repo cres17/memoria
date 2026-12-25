@@ -13,7 +13,10 @@ import 'package:memoria/features/create_filter/create_filter_services.dart';
 import 'package:memoria/features/create_filter/tone_studio_page.dart';
 import 'package:memoria/engine/reference_tone.dart';
 import 'package:memoria/engine/reference_tone_summary.dart';
+import 'package:memoria/engine/tone_filter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/tone_fixtures.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -149,15 +152,39 @@ void main() {
 
     await openStudio(tester);
     await tester.tap(find.text('사진 그대로'));
+    await tester.tap(find.text('사진 쓰임'));
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('tone-reference-1')));
+    await tester.pump();
+    await tester.tap(find.text('빛만'));
+    // 톤을 다시 읽는 일은 다른 isolate에서 하므로 실제 시간이 흘러야 끝난다.
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 800)));
     await tester.pump();
     await tester.tap(find.text('필터 생성'));
     await tester.pumpAndSettle();
 
-    expect(generator.mix, const ToneMix.all(2));
-    expect(generator.leadPath, secondSourceImage.path);
+    final request = generator.request!;
+    expect(request.mix, const ToneMix(light: 2, color: 2, saturation: 2));
+    expect(request.roles, [ReferenceRole.even, ReferenceRole.lightOnly]);
+    expect(request.tone.weights, [0.75, 0.25]);
     await generator.cancel();
     await tester.pump();
+  });
+
+  testWidgets('참조로 고른 사진은 입혀 볼 사진에서 뺀다', (tester) async {
+    await pumpPage(
+      tester,
+      generator: _PendingGenerator(),
+      repository: _MemoryRepository(),
+      previewRenderer: const _NullPreviewRenderer(),
+      recentPaths: [sourceImage.path, secondSourceImage.path],
+    );
+    await openStudio(tester);
+    final studio = tester.widget<ToneStudioPage>(find.byType(ToneStudioPage));
+    expect(studio.referencePaths, [sourceImage.path]);
+    expect([for (final photo in studio.recentPhotos) photo.assetId],
+        [secondSourceImage.path]);
   });
 
   testWidgets('톤 맞추기에서 돌아오면 필터를 만들지 않는다', (tester) async {
@@ -172,7 +199,7 @@ void main() {
     await tester.tap(find.byTooltip('돌아가기'));
     await tester.pumpAndSettle();
 
-    expect(generator.mix, isNull);
+    expect(generator.request, isNull);
     expect(find.text('톤 맞추기'), findsOneWidget);
   });
 
@@ -184,12 +211,13 @@ void main() {
       previewRenderer: const _NullPreviewRenderer(),
       referenceAnalyzer: const _SampleAnalyzer(readable: false),
     );
+    expect(find.text('사진을 읽지 못했어요. 다른 사진을 골라 주세요.'), findsOneWidget);
     await tester.tap(find.text('톤 맞추기'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.byType(ToneStudioPage), findsNothing);
-    expect(find.text('사진을 읽지 못했어요. 다른 사진을 골라 주세요.'), findsOneWidget);
+    expect(find.byType(SnackBar), findsOneWidget);
   });
 
   testWidgets('a stale reference analysis cannot replace the latest result',
@@ -234,6 +262,67 @@ void main() {
     expect(find.text('따뜻하게'), findsNothing);
   });
 
+  testWidgets('사진을 더 고르는 동안 앞의 분석 결과가 자리를 지킨다', (tester) async {
+    final analyzer = _ControlledReferenceAnalyzer();
+    await pumpPage(
+      tester,
+      generator: _PendingGenerator(),
+      repository: _MemoryRepository(),
+      previewRenderer: const _NullPreviewRenderer(),
+      referenceAnalyzer: analyzer,
+      recentPaths: [sourceImage.path, secondSourceImage.path],
+    );
+    Future<void> tapPhoto(int index) async {
+      final photo = find.byKey(ValueKey('recent-photo-$index'));
+      await tester.ensureVisible(photo);
+      await tester.pump();
+      await tester.tap(photo);
+      await tester.pump();
+    }
+
+    const card = ValueKey('create-filter-analysis-summary');
+    expect(find.text('분석 중'), findsOneWidget);
+    analyzer.complete(
+      0,
+      const CreateFilterReferenceAnalysis(
+        palette: [Colors.blue],
+        tags: [ToneTag.cool],
+      ),
+    );
+    await tester.pump();
+    expect(find.text('분석 완료'), findsOneWidget);
+    final height = tester.getSize(find.byKey(card)).height;
+
+    await tapPhoto(1);
+    expect(find.text('분석 중'), findsOneWidget);
+    expect(find.text('차갑게'), findsOneWidget);
+    expect(tester.getSize(find.byKey(card)).height, height);
+    analyzer.complete(
+      1,
+      const CreateFilterReferenceAnalysis(
+        palette: [Colors.orange],
+        tags: [ToneTag.warm],
+        unreadableCount: 1,
+      ),
+    );
+    await tester.pump();
+    expect(find.text('따뜻하게'), findsOneWidget);
+    expect(find.text('사진 1장은 열지 못해 빼고 읽었어요.'), findsOneWidget);
+
+    // 모두 빼면 늦게 끝난 분석도 보이지 않는다.
+    await tapPhoto(1);
+    await tapPhoto(0);
+    analyzer.complete(
+      2,
+      const CreateFilterReferenceAnalysis(
+        palette: [Colors.blue],
+        tags: [ToneTag.cool],
+      ),
+    );
+    await tester.pump();
+    expect(find.byKey(card), findsNothing);
+  });
+
   testWidgets('직접 지은 이름은 두고 제안한 이름만 톤을 따라 바뀐다', (tester) async {
     final analyzer = _ControlledReferenceAnalyzer();
     await pumpPage(
@@ -250,7 +339,7 @@ void main() {
         CreateFilterReferenceAnalysis(
           palette: const [Colors.blue],
           tags: [tag],
-          outlierPaths: [secondSourceImage.path],
+          tone: _outlierTone,
         );
 
     analyzer.complete(0, tone(ToneTag.cool));
@@ -309,20 +398,16 @@ class _FixedRecentPhotoSource implements RecentPhotoSource {
 class _PendingGenerator implements CreateFilterGenerator {
   Completer<Map<String, dynamic>>? _completer;
   int cancelCount = 0;
-  ToneMix? mix;
-  String? leadPath;
+  ToneFilterRequest? request;
 
   @override
   Future<Map<String, dynamic>> generateStyle(
-    List<String> styleImagePaths, {
+    ToneFilterRequest request, {
     required String basePath,
-    ToneMix mix = const ToneMix(),
-    String? leadPath,
     required CreateFilterProgressCallback onProgress,
   }) {
-    this.mix = mix;
-    this.leadPath = leadPath;
-    onProgress('style_analyze', 0.2);
+    this.request = request;
+    onProgress('lut_build', 0.2);
     _completer = Completer<Map<String, dynamic>>();
     return _completer!.future;
   }
@@ -346,6 +431,12 @@ class _PendingGenerator implements CreateFilterGenerator {
   }
 }
 
+/// 다섯 장 가운데 한 장만 톤이 다른 경우.
+final _outlierTone = ReferenceTone.estimate([
+  for (var i = 1; i <= 4; i++) toneSample(i),
+  toneSample(9, grade: (r, g, b) => [r * 0.10, g * 0.22, 0.25 + b * 0.75]),
+]);
+
 /// 고른 사진 수만큼 작은 장면을 만들어 돌려준다.
 class _SampleAnalyzer implements CreateFilterReferenceAnalyzer {
   final bool readable;
@@ -354,22 +445,23 @@ class _SampleAnalyzer implements CreateFilterReferenceAnalyzer {
 
   @override
   Future<CreateFilterReferenceAnalysis> analyze(List<String> paths) async {
-    ReferenceToneSample sample(int seed) {
-      final image = img.Image(width: 24, height: 24);
-      for (final pixel in image) {
-        pixel.setRgb(pixel.x * 10, pixel.y * 9, (seed + 1) * 60);
-      }
-      return ReferenceToneSample.fromImage(image);
+    if (!readable) {
+      return CreateFilterReferenceAnalysis(
+        palette: const [],
+        tags: const [],
+        unreadableCount: paths.length,
+      );
     }
-
+    final samples = [
+      for (var i = 0; i < paths.length; i++) toneSample(i + 1),
+    ];
     return CreateFilterReferenceAnalysis(
       palette: const [Colors.teal],
       tags: const [ToneTag.warm],
-      readablePaths: readable ? paths : const [],
-      samples: [
-        if (readable)
-          for (var i = 0; i < paths.length; i++) sample(i),
-      ],
+      readablePaths: paths,
+      samples: samples,
+      tone: ReferenceTone.estimate(samples),
+      thumbnail: img.encodeJpg(toneScene(1)),
     );
   }
 }
