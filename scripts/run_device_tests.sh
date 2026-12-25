@@ -22,5 +22,43 @@ if [ "${1:-}" = '--list' ]; then
   printf '%s\n' "${tests[@]}"
   exit 0
 fi
-flutter test "${tests[@]}" -d "${1:?device ID required}" --reporter expanded 2>&1 |
-  tee "${2:?log path required}"
+device="${1:?device ID required}"
+log="${2:?log path required}"
+: > "$log"
+
+# 가장 긴 파일이 7분쯤 걸린다(iOS 첫 빌드 포함).
+limit() {
+  python3 scripts/run_with_limit.py "$@"
+}
+run_test() {
+  limit "${DEVICE_TEST_LIMIT_SECONDS:-900}" \
+    flutter test "$1" -d "$device" --reporter expanded 2>&1 | tee -a "$log"
+}
+restart_device() {
+  if [[ "$device" == emulator-* ]]; then
+    limit 60 adb -s "$device" reboot || true
+    limit 60 adb -s "$device" wait-for-disconnect || true
+    limit 300 adb -s "$device" wait-for-device shell \
+      'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+  else
+    xcrun simctl shutdown "$device" || true
+    xcrun simctl boot "$device"
+    xcrun simctl bootstatus "$device" -b
+  fi
+}
+
+# 에뮬레이터가 화면을 그리지 못하면 테스트가 끝나지 않아 작업 제한 시간까지 기다린 적이 있다.
+# 시간을 넘긴 때만 기기를 다시 켜고 한 번 더 실행한다. 테스트 실패는 다시 실행하지 않는다.
+failed=0
+for target in "${tests[@]}"; do
+  status=0
+  run_test "$target" || status=$?
+  if [ "$status" -eq 124 ]; then
+    echo "::warning::${target}: 끝나지 않아 기기를 다시 켜고 한 번 더 실행합니다."
+    restart_device
+    status=0
+    run_test "$target" || status=$?
+  fi
+  [ "$status" -eq 0 ] || failed=1
+done
+exit "$failed"
