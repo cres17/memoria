@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:memoria/engine/camera_look.dart';
 import 'package:memoria/features/create_filter/create_filter_reference_analyzer.dart';
 
 import '../../support/tone_fixtures.dart';
@@ -48,5 +49,31 @@ void main() {
     final again = await analyzer.analyze([at('first'), at('second')]);
     expect(again.readablePaths, [at('first'), at('second')]);
     expect(again.unreadableCount, 0);
+  });
+
+  test('원본에 적힌 카메라 톤은 사진 절반 넘게 같을 때만 알려 준다', () async {
+    for (final (name, look, film) in [
+      ('chrome1', CameraLook.classicChrome, 0x600),
+      ('chrome2', CameraLook.classicChrome, 0x600),
+      ('velvia', CameraLook.velvia, 0x400),
+    ]) {
+      await File(at(name))
+          .writeAsBytes(fujifilmJpeg(photoShotWith(look), film: film));
+    }
+    await File(at('plain'))
+        .writeAsBytes(img.encodeJpg(photoShotWith(CameraLook.standard)));
+
+    final analyzer = FileCreateFilterReferenceAnalyzer();
+    Future<CameraLook?> look(List<String> names) async =>
+        (await analyzer.analyze([for (final name in names) at(name)]))
+            .cameraLook;
+    expect(await look(['chrome1']), CameraLook.classicChrome);
+    expect(
+        await look(['chrome1', 'chrome2', 'plain']), CameraLook.classicChrome);
+    expect(
+        await look(['chrome1', 'chrome2', 'velvia']), CameraLook.classicChrome);
+    expect(await look(['chrome1', 'velvia']), isNull);
+    expect(await look(['chrome1', 'plain']), isNull);
+    expect(await look(['plain']), isNull);
   });
 }

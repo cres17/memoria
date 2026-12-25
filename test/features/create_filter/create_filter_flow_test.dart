@@ -323,6 +323,38 @@ void main() {
     expect(find.byKey(card), findsNothing);
   });
 
+  testWidgets('원본에 적힌 카메라 톤을 보여 주고 이름으로 권한다', (tester) async {
+    final analyzer = _ControlledReferenceAnalyzer();
+    await pumpPage(
+      tester,
+      generator: _PendingGenerator(),
+      repository: _MemoryRepository(),
+      previewRenderer: const _NullPreviewRenderer(),
+      referenceAnalyzer: analyzer,
+      recentPaths: [sourceImage.path],
+    );
+    await tester.enterText(find.byType(TextField), '');
+    analyzer.complete(
+      0,
+      CreateFilterReferenceAnalysis(
+        palette: const [Colors.blue],
+        tags: const [ToneTag.cool],
+        tone:
+            ReferenceTone.estimate([recordedSample(CameraLook.classicChrome)]),
+      ),
+    );
+    await tester.pump();
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('create-filter-camera')),
+        matching: find.text('Classic Chrome'),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'Classic Chrome');
+  });
+
   testWidgets('직접 지은 이름은 두고 제안한 이름만 톤을 따라 바뀐다', (tester) async {
     final analyzer = _ControlledReferenceAnalyzer();
     await pumpPage(

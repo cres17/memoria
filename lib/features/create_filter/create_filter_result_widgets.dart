@@ -10,6 +10,7 @@ class _ControlPanel extends StatelessWidget {
   final String stageMsg;
   final List<Color> palette;
   final List<ToneTag> tags;
+  final CameraLook? cameraLook;
   final _AnalysisState analysisState;
   final int outlierCount;
   final int unreadableCount;
@@ -26,6 +27,7 @@ class _ControlPanel extends StatelessWidget {
     required this.stageMsg,
     required this.palette,
     required this.tags,
+    required this.cameraLook,
     required this.analysisState,
     required this.outlierCount,
     required this.unreadableCount,
@@ -91,6 +93,7 @@ class _ControlPanel extends StatelessWidget {
                     state: analysisState,
                     palette: palette,
                     tags: tags,
+                    cameraLook: cameraLook,
                     outlierCount: outlierCount,
                     unreadableCount: unreadableCount,
                   ),
@@ -218,6 +221,7 @@ class _AnalysisSummary extends StatelessWidget {
   final _AnalysisState state;
   final List<Color> palette;
   final List<ToneTag> tags;
+  final CameraLook? cameraLook;
   final int outlierCount;
   final int unreadableCount;
 
@@ -225,6 +229,7 @@ class _AnalysisSummary extends StatelessWidget {
     required this.state,
     required this.palette,
     required this.tags,
+    required this.cameraLook,
     required this.outlierCount,
     required this.unreadableCount,
   });
@@ -335,6 +340,12 @@ class _AnalysisSummary extends StatelessWidget {
                           spacing: 6,
                           runSpacing: 6,
                           children: [
+                            if (cameraLook case final look? when !waiting)
+                              _TagChip(
+                                look.label,
+                                key: const ValueKey('create-filter-camera'),
+                                icon: Icons.photo_camera_rounded,
+                              ),
                             for (final label in labels) _TagChip(label),
                           ],
                         ),
@@ -435,7 +446,8 @@ class _ColorDot extends StatelessWidget {
 
 class _TagChip extends StatelessWidget {
   final String label;
-  const _TagChip(this.label);
+  final IconData? icon;
+  const _TagChip(this.label, {super.key, this.icon});
 
   @override
   Widget build(BuildContext context) {
@@ -448,13 +460,24 @@ class _TagChip extends StatelessWidget {
           color: AppColors.oceanFoam.withValues(alpha: 0.16),
         ),
       ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          fontSize: 11.5,
-          fontWeight: FontWeight.w700,
-          color: AppColors.oceanFoam,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 13, color: AppColors.oceanFoam),
+            const SizedBox(width: 4),
+          ],
+          Flexible(
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.oceanFoam,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -617,10 +617,14 @@ class _ImageStage extends StatelessWidget {
           [0, 2],
           [1, 3]
         ],
-      _ => const [
+      5 => const [
           [0],
           [1, 3],
           [2, 4]
+        ],
+      final count => [
+          for (var first = 0; first < 3; first++)
+            [for (var i = first; i < count; i += 3) i],
         ],
     };
     return ColoredBox(
@@ -631,14 +635,19 @@ class _ImageStage extends StatelessWidget {
           for (final (at, column) in columns.indexed) ...[
             if (at > 0) const SizedBox(width: 2),
             Expanded(
-              flex: at == 0 && columns.length == 3 ? 2 : 1,
+              flex: at == 0 && paths.length == 5 ? 2 : 1,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (final (row, index) in column.indexed) ...[
                     if (row > 0) const SizedBox(height: 2),
                     Expanded(
-                      child: Image.file(File(paths[index]), fit: BoxFit.cover),
+                      child: Image.file(
+                        File(paths[index]),
+                        fit: BoxFit.cover,
+                        // 원본 크기로 열면 열 장을 고를 때 메모리가 모자란다.
+                        cacheWidth: columns.length == 1 ? 1200 : 800,
+                      ),
                     ),
                   ],
                 ],

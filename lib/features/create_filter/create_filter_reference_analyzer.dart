@@ -14,6 +14,9 @@ import '../../engine/reference_tone_summary.dart';
 const int _readSide = 640;
 const int _thumbnailSide = 480;
 
+/// 함께 고를 수 있는 참조 사진의 수. 카메라 톤은 장면이 다른 사진이 많을수록 정확해진다.
+const int kMaxReferencePhotos = 10;
+
 class CreateFilterReferenceAnalysis {
   final List<Color> palette;
   final List<ToneTag> tags;
@@ -40,6 +43,9 @@ class CreateFilterReferenceAnalysis {
     this.thumbnail,
     this.unreadableCount = 0,
   });
+
+  /// 카메라가 원본 파일에 적어 둔 톤. 사진 절반 넘게 같을 때만 알려 준다.
+  CameraLook? get cameraLook => tone?.recordedLook;
 
   /// 다른 사진들과 톤이 달라 적게 반영할 사진의 수.
   int get outlierCount => tone?.outliers.length ?? 0;
@@ -97,10 +103,11 @@ class FileCreateFilterReferenceAnalyzer
   /// 읽을 수 없는 사진이면 null이다.
   Future<_Photo?> _open(String path) async {
     try {
-      return await _measureInBackground(await PhotoPixels.decode(
-        await File(path).readAsBytes(),
-        longestSide: _readSide,
-      ));
+      final file = await File(path).readAsBytes();
+      return await _measureInBackground(
+        await PhotoPixels.decode(file, longestSide: _readSide),
+        CameraLook.recordedIn(file),
+      );
     } catch (error, stackTrace) {
       ErrorLogger.log(
         'Reference photo could not be opened',
@@ -122,13 +129,13 @@ typedef _Blend = ({
 });
 
 // 호출한 쪽의 상태를 함께 붙잡으면 다른 isolate로 보낼 수 없어 바깥 함수로 둔다.
-Future<_Photo> _measureInBackground(PhotoPixels photo) =>
-    Isolate.run(() => _measure(photo));
+Future<_Photo> _measureInBackground(PhotoPixels photo, CameraLook? recorded) =>
+    Isolate.run(() => _measure(photo, recorded));
 
 Future<_Blend> _blendInBackground(List<ReferenceToneSample> samples) =>
     Isolate.run(() => _blend(samples));
 
-_Photo _measure(PhotoPixels photo) {
+_Photo _measure(PhotoPixels photo, CameraLook? recorded) {
   final image = img.Image.fromBytes(
     width: photo.width,
     height: photo.height,
@@ -137,7 +144,7 @@ _Photo _measure(PhotoPixels photo) {
     numChannels: 4,
   );
   return (
-    sample: ReferenceToneSample.fromImage(image),
+    sample: ReferenceToneSample.fromImage(image, recordedLook: recorded),
     thumbnail: img.encodeJpg(
       img.copyResizeCropSquare(
         image,

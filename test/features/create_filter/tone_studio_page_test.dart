@@ -98,6 +98,29 @@ void main() {
     expect(result()!.previewPath, isNull);
   });
 
+  testWidgets('톤만 고르면 장면의 색을 뺀 톤으로 만든다', (tester) async {
+    final result = await open(tester, warm(1));
+    expect(find.text('톤에 사진의 분위기를 조금 더해 담아요.'), findsOneWidget);
+
+    await tester.tap(find.text('톤만'));
+    await tester.pump();
+    expect(find.text('장면의 색은 빼고 톤만 담아요. 사진이 많을수록 정확해요.'), findsOneWidget);
+    slider(tester, 'light').onChanged!(1.4);
+    await tester.pump();
+    expect(find.text('항목마다 담는 정도를 따로 정했어요.'), findsOneWidget);
+
+    await tester.tap(find.text('필터 생성'));
+    await tester.pumpAndSettle();
+    expect(result()!.mix, const ToneMix(light: 1.4, toneOnly: true));
+  });
+
+  testWidgets('원본에 카메라 톤이 적혀 있으면 그 이름으로 설명한다', (tester) async {
+    await open(tester, [recordedSample(CameraLook.velvia)]);
+    await tester.tap(find.text('톤만'));
+    await tester.pump();
+    expect(find.text('원본에 적힌 Velvia 톤만 담아요.'), findsOneWidget);
+  });
+
   testWidgets('사진마다 쓰임을 고르면 반영 비율이 바뀐다', (tester) async {
     final result = await open(tester, warm(3));
     await tester.tap(find.text('사진 쓰임'));

@@ -16,6 +16,7 @@ import '../../domain/models/adjust_params.dart';
 import '../../domain/models/filter_preset.dart';
 import '../../domain/models/filter_recipe.dart';
 import '../../domain/repositories/filter_repository.dart';
+import '../../engine/camera_look.dart';
 import '../../engine/reference_tone_summary.dart';
 import '../../engine/tone_filter.dart';
 import '../../monetization/feature_flags_service.dart';
@@ -77,6 +78,7 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
   String _stageMsg = '';
   List<Color> _palette = [];
   List<ToneTag> _tags = [];
+  CameraLook? _cameraLook;
   int _outlierCount = 0;
   int _unreadableCount = 0;
   _AnalysisState _analysisState = _AnalysisState.none;
@@ -229,10 +231,10 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
       final selected = List<String>.from(_styleImagePaths);
       if (selected.contains(path)) {
         selected.remove(path);
-      } else if (selected.length < 5) {
+      } else if (selected.length < kMaxReferencePhotos) {
         selected.add(path);
       } else {
-        _showSnack('참조 사진은 최대 5장까지 선택할 수 있어요.');
+        _showSnack('참조 사진은 최대 $kMaxReferencePhotos장까지 선택할 수 있어요.');
         return;
       }
       setState(() {
@@ -256,10 +258,12 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
   Future<void> _pickReferenceImage() async {
     hapticMedium();
     if (_mode == _CreateFilterMode.style) {
-      final xFiles = await ImagePicker().pickMultiImage();
+      final xFiles =
+          await ImagePicker().pickMultiImage(limit: kMaxReferencePhotos);
       if (xFiles.isEmpty || !mounted) return;
 
-      final selectedPaths = xFiles.take(5).map((x) => x.path).toList();
+      final selectedPaths =
+          xFiles.take(kMaxReferencePhotos).map((x) => x.path).toList();
       setState(() {
         _styleImagePaths = selectedPaths;
         _resolvedRecentPhotoPaths.clear();
@@ -324,6 +328,7 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
   void _showAnalysis(CreateFilterReferenceAnalysis? analysis) {
     _palette = analysis?.palette ?? const [];
     _tags = analysis?.tags ?? const [];
+    _cameraLook = analysis?.cameraLook;
     _outlierCount = analysis?.outlierCount ?? 0;
     _unreadableCount = analysis?.unreadableCount ?? 0;
   }
@@ -352,7 +357,8 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
     if (_analysisState == _AnalysisState.failed) return analysis;
     // 사진을 더하면 톤이 달라진다. 직접 지은 이름이 아니면 제안도 따라 바꾼다.
     if (_nameCtrl.text.isEmpty || _nameCtrl.text == _suggestedName) {
-      _suggestedName = _suggestName(_tags, localeNotifier.value.languageCode);
+      _suggestedName = _cameraLook?.label ??
+          _suggestName(_tags, localeNotifier.value.languageCode);
       _nameCtrl.text = _suggestedName;
     }
     return analysis;
@@ -863,6 +869,7 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
               stageMsg: _stageMsg,
               palette: _palette,
               tags: _tags,
+              cameraLook: _cameraLook,
               analysisState: _analysisState,
               outlierCount: _outlierCount,
               unreadableCount: _unreadableCount,

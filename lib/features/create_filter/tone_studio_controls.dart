@@ -3,7 +3,7 @@ part of 'tone_studio_page.dart';
 // 톤 맞추기 화면의 아래쪽: 담는 정도, 사진마다의 쓰임, 직접 조절.
 
 /// 탭을 바꿔도 위의 사진이 들썩이지 않게 높이를 같게 둔다.
-const double _panelHeight = 176;
+const double _panelHeight = 200;
 
 class _StudioPanel extends StatelessWidget {
   final _StudioTab tab;
@@ -70,6 +70,7 @@ class _StudioPanel extends StatelessWidget {
             child: SingleChildScrollView(
               child: switch (tab) {
                 _StudioTab.amount => _AmountControls(
+                    look: tone.recordedLook,
                     mix: mix,
                     onMix: onMix,
                     isMono: isMono,
@@ -166,12 +167,16 @@ class _Tabs extends StatelessWidget {
 
 /// 참조 사진의 톤을 얼마나 담을지.
 class _AmountControls extends StatelessWidget {
-  static const _levels = <(String, double)>[
-    ('tone.level_soft', 0.5),
-    ('tone.level_default', 1),
-    ('tone.level_strong', 1.5),
-    ('tone.level_full', 2),
+  /// (이름, 담는 정도, 장면의 색을 뺄지)
+  static const _levels = <(String, double, bool)>[
+    ('tone', 1, true),
+    ('default', 1, false),
+    ('strong', 1.5, false),
+    ('full', 2, false),
   ];
+
+  /// 참조 사진의 원본에 적힌 카메라 톤. 없으면 null이다.
+  final CameraLook? look;
 
   final ToneMix mix;
   final ValueChanged<ToneMix> onMix;
@@ -179,6 +184,7 @@ class _AmountControls extends StatelessWidget {
   final bool showsColor;
 
   const _AmountControls({
+    required this.look,
     required this.mix,
     required this.onMix,
     required this.isMono,
@@ -187,20 +193,40 @@ class _AmountControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final chosen = _levels
+        .where((level) => mix.isLevel(level.$2, toneOnly: level.$3))
+        .firstOrNull;
     return Column(
       children: [
         _ChoiceRow(choices: [
-          for (final (label, amount) in _levels)
+          for (final level in _levels)
             _Choice(
-              label: S.get(label),
-              selected: mix.isLevel(amount),
+              label: S.get('tone.level_${level.$1}'),
+              selected: level == chosen,
               onTap: () {
                 hapticLight();
-                onMix(mix.withLevel(amount));
+                onMix(mix.withLevel(level.$2, toneOnly: level.$3));
               },
             ),
         ]),
-        const SizedBox(height: 8),
+        SizedBox(
+          height: 32,
+          child: Center(
+            child: Text(
+              switch ((chosen?.$1, look)) {
+                ('tone', final look?) =>
+                  S.get('tone.hint_recorded').replaceAll('{look}', look.label),
+                (final name, _) => S.get('tone.hint_${name ?? 'custom'}'),
+              },
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+        ),
         _LevelSlider(
           id: 'light',
           label: S.get('tone.light'),
