@@ -9,6 +9,7 @@ import 'package:memoria/engine/blur_engine.dart';
 import 'package:memoria/engine/frame_overlay.dart';
 import 'package:memoria/engine/local_adjust.dart';
 import 'package:memoria/engine/lut_engine.dart';
+import 'package:memoria/engine/photo_decode.dart';
 import 'package:memoria/engine/portrait_engine.dart';
 import 'package:memoria/engine/sky_mask.dart';
 import 'package:memoria/features/editor/editor_render_recipe.dart';
@@ -461,7 +462,7 @@ class EditorRenderer {
     if (creative.blendOpacity > 0) {
       final blend = resources.blendImageBytes == null
           ? null
-          : img.decodeImage(resources.blendImageBytes!);
+          : decodePhoto(resources.blendImageBytes!);
       if (blend != null) {
         out = bm.blendImages(
           dst: out,

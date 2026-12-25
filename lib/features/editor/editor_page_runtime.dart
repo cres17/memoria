@@ -663,10 +663,7 @@ extension _EditorRuntimeActions on _EditorPageState {
     if (_decodedCachePath == path && _decodedCache != null) {
       return _decodedCache!;
     }
-    final file = File(path);
-    final bytes = await file.readAsBytes();
-    final rawDecoded = img.decodeImage(bytes);
-    final decoded = rawDecoded == null ? null : img.bakeOrientation(rawDecoded);
+    final decoded = decodePhoto(await File(path).readAsBytes());
     _decodedCachePath = path;
     _decodedCache = decoded;
     _previewBaseCache = null;

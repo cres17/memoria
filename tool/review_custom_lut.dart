@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:image/image.dart' as img;
 import 'package:memoria/engine/color_utils.dart';
 import 'package:memoria/engine/custom_lut_core.dart';
+import 'package:memoria/engine/photo_decode.dart';
 import 'package:memoria/engine/reference_tone.dart';
 import 'package:memoria/engine/reference_tone_summary.dart';
 
@@ -17,8 +18,8 @@ void main(List<String> args) {
     exit(64);
   }
 
-  final original = img.decodeImage(File(args[0]).readAsBytesSync());
-  final targetRaw = img.decodeImage(File(args[1]).readAsBytesSync());
+  final original = decodePhoto(File(args[0]).readAsBytesSync());
+  final targetRaw = decodePhoto(File(args[1]).readAsBytesSync());
   if (original == null || targetRaw == null) {
     throw StateError('Unable to decode input images.');
   }
