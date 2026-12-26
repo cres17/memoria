@@ -5,7 +5,6 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:image/image.dart' as img;
 import 'package:memoria/engine/color_utils.dart';
 import 'package:memoria/engine/custom_lut_core.dart';
 
@@ -39,59 +38,6 @@ Uint8List _makeConstantLut(double r, double g, double b) {
     lut[i + 2] = floatToHalf(b);
   }
   return lut.buffer.asUint8List();
-}
-
-img.Image _solidImage(int r, int g, int b) {
-  final image = img.Image(width: 32, height: 32);
-  for (var y = 0; y < image.height; y++) {
-    for (var x = 0; x < image.width; x++) {
-      image.setPixelRgb(x, y, r, g, b);
-    }
-  }
-  return image;
-}
-
-img.Image _warmSceneImage({required int exposureOffset, required bool invert}) {
-  final image = img.Image(width: 32, height: 32);
-  for (var y = 0; y < image.height; y++) {
-    for (var x = 0; x < image.width; x++) {
-      final position = invert ? image.width - 1 - x : x;
-      final luminance =
-          (45 + position * 5 + y * 2 + exposureOffset).clamp(0, 190).toInt();
-      image.setPixelRgb(
-        x,
-        y,
-        (luminance + 45).clamp(0, 255),
-        (luminance + 12).clamp(0, 255),
-        (luminance - 25).clamp(0, 255),
-      );
-    }
-  }
-  return image;
-}
-
-img.Image _saturatedReferenceImage() {
-  final image = img.Image(width: 48, height: 48);
-  for (var y = 0; y < image.height; y++) {
-    for (var x = 0; x < image.width; x++) {
-      if (x < 16) {
-        image.setPixelRgb(x, y, 215, 62, 35);
-      } else if (x < 32) {
-        image.setPixelRgb(x, y, 40, 105, 220);
-      } else {
-        image.setPixelRgb(x, y, 225, 176, 68);
-      }
-    }
-  }
-  return image;
-}
-
-double _chroma(RgbColor color) {
-  final maxChannel =
-      [color.r, color.g, color.b].reduce((a, b) => a > b ? a : b);
-  final minChannel =
-      [color.r, color.g, color.b].reduce((a, b) => a < b ? a : b);
-  return maxChannel - minChannel;
 }
 
 void main() {
@@ -287,67 +233,22 @@ void main() {
       expect(constrained.report.isSafe, isTrue);
     });
 
-    test('generated color LUT does not collapse saturated primaries to gray',
-        () {
-      final candidate =
-          buildCustomLutFromStyleImage(_saturatedReferenceImage());
-      final constrained = constrainCustomLut(candidate);
-      final blue = applyCustomLut(
-        constrained.bytes,
-        const RgbColor(0.05, 0.25, 0.95),
-      );
-      final red = applyCustomLut(
-        constrained.bytes,
-        const RgbColor(0.95, 0.15, 0.08),
-      );
+    test('흑백으로 만든 LUT는 원색의 채도가 없어도 그대로 둔다', () {
+      const dim = customLutDim;
+      final grey = Uint16List(dim * dim * dim * 3);
+      for (var i = 0; i < grey.length; i += 3) {
+        final node = i ~/ 3;
+        final light = (node % dim + node ~/ dim % dim + node ~/ (dim * dim)) /
+            3 /
+            (dim - 1);
+        grey.fillRange(i, i + 3, floatToHalf(light));
+      }
+      final bytes = grey.buffer.asUint8List();
 
-      expect(constrained.report.isSafe, isTrue);
-      expect(_chroma(blue), greaterThan(0.10));
-      expect(_chroma(red), greaterThan(0.10));
-    });
-  });
-
-  group('reference fusion diagnostics', () {
-    test('keeps a shared look across differently composed scenes', () {
-      final diagnostics = inspectReferenceFusion([
-        _warmSceneImage(exposureOffset: -12, invert: false),
-        _warmSceneImage(exposureOffset: 0, invert: true),
-        _warmSceneImage(exposureOffset: 14, invert: false),
-      ]);
-
-      expect(diagnostics.inputReferenceCount, 3);
-      expect(diagnostics.usedReferenceCount, 3);
-      expect(diagnostics.confidence, greaterThan(0.60));
-    });
-
-    test('excludes a style outlier when three or more references agree', () {
-      final warm = _solidImage(210, 150, 100);
-      final coolOutlier = _solidImage(25, 70, 225);
-
-      final diagnostics = inspectReferenceFusion([
-        warm,
-        _solidImage(210, 150, 100),
-        _solidImage(210, 150, 100),
-        _solidImage(210, 150, 100),
-        coolOutlier,
-      ]);
-
-      expect(diagnostics.inputReferenceCount, 5);
-      expect(diagnostics.usedReferenceCount, 4);
-      expect(diagnostics.excludedReferenceCount, 1);
-      expect(diagnostics.confidence, greaterThan(0.75));
-    });
-
-    test('keeps both references when exactly two looks disagree', () {
-      final diagnostics = inspectReferenceFusion([
-        _solidImage(210, 150, 100),
-        _solidImage(25, 70, 225),
-      ]);
-
-      expect(diagnostics.inputReferenceCount, 2);
-      expect(diagnostics.usedReferenceCount, 2);
-      expect(diagnostics.excludedReferenceCount, 0);
-      expect(diagnostics.confidence, lessThan(1.0));
+      expect(constrainCustomLut(bytes).appliedStrength, lessThan(1));
+      final kept = constrainCustomLut(bytes, monochrome: true);
+      expect(kept.appliedStrength, 1);
+      expect(kept.report.toJson()['monochrome'], isTrue);
     });
   });
 }

@@ -15,6 +15,7 @@ scipy>=1.11.0
 # 이미지 처리
 Pillow>=13.0.0
 imageio>=2.38.1
+scikit-image>=0.25.0  # 55_evaluate_reference_tone.py의 ΔE2000
 
 # 학습 유틸
 tqdm>=4.70.1

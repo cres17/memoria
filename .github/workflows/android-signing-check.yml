@@ -48,10 +48,14 @@ jobs:
 
       - name: Store builds fail without signing config
         run: |
-          set +e
-          MEMORIA_REQUIRE_RELEASE_SIGNING=true flutter build appbundle --release > no-signing.log 2>&1
-          status=$?
-          set -e
+          # Maven 저장소가 요청을 잠시 막아(429) 내려받지 못한 적이 있다. 그때만 1분 뒤에 다시 빌드한다.
+          for attempt in 1 2 3; do
+            status=0
+            MEMORIA_REQUIRE_RELEASE_SIGNING=true flutter build appbundle --release > no-signing.log 2>&1 || status=$?
+            grep -q "Release signing is required" no-signing.log && break
+            grep -q "while downloading artifacts from the network" no-signing.log || break
+            sleep 60
+          done
           if [ "$status" -eq 0 ]; then
             echo "::error::release build succeeded without signing config"
             exit 1

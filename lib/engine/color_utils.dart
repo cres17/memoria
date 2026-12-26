@@ -152,3 +152,53 @@ RgbColor oklabToRgb(OklabColor oklab) {
     _delinearize(bl.clamp(0.0, 1.0)),
   ).clamp01();
 }
+
+/// 화면이 못 내는 색이면 채널을 자르지 않고, 색상을 지킨 채 안쪽으로 당긴다.
+///
+/// 채널을 자르면 진한 색끼리 뭉쳐 결이 사라진다. 색이 옅으면 밝기를 지키며 채도만 줄이고,
+/// 진할수록 중간 회색 쪽으로 당긴다. 흰색에 색조를 얹어도 어두워지지 않고, 밝은 노랑이 갑자기
+/// 흰색이 되지도 않는다.
+///
+/// [source]는 바꾸기 전의 색이다. 이미 끝에 닿아 있던 만큼은 그대로 두어, 톤을 담지 않으면 색이
+/// 바뀌지 않는다.
+RgbColor oklabToRgbInGamut(OklabColor color, RgbColor source) {
+  final r = _linearize(source.r);
+  final g = _linearize(source.g);
+  final b = _linearize(source.b);
+  final floor = math.min(0.0005, math.min(r, math.min(g, b)) - 1e-5);
+  final ceiling = math.max(0.9995, math.max(r, math.max(g, b)) + 1e-5);
+  final away = (color.l - 0.5).abs();
+  final e = 0.5 + away + 0.5 * math.sqrt(color.a * color.a + color.b * color.b);
+  final anchor = 0.5 *
+      (1 +
+          (color.l - 0.5).sign *
+              (e - math.sqrt(math.max(e * e - 2 * away, 0))));
+  OklabColor toward(double scale) => OklabColor(
+        anchor + (color.l - anchor) * scale,
+        color.a * scale,
+        color.b * scale,
+      );
+  bool fits(double scale) {
+    final c = toward(scale);
+    final l = c.l + 0.3963377774 * c.a + 0.2158037573 * c.b;
+    final m = c.l - 0.1055613458 * c.a - 0.0638541728 * c.b;
+    final s = c.l - 0.0894841775 * c.a - 1.2914855480 * c.b;
+    final l3 = l * l * l, m3 = m * m * m, s3 = s * s * s;
+    bool inside(double value) => value >= floor && value <= ceiling;
+    return inside(4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3) &&
+        inside(-1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3) &&
+        inside(-0.0041960863 * l3 - 0.7034186147 * m3 + 1.7076147010 * s3);
+  }
+
+  if (fits(1)) return oklabToRgb(color);
+  var low = 0.0, high = 1.0;
+  for (var i = 0; i < 12; i++) {
+    final middle = (low + high) / 2;
+    if (fits(middle)) {
+      low = middle;
+    } else {
+      high = middle;
+    }
+  }
+  return oklabToRgb(toward(low));
+}

@@ -1,16 +1,16 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:image/image.dart' as img;
-import 'package:memoria/ai/ai_manager.dart';
 import 'package:memoria/domain/models/adjust_params.dart';
 import 'package:memoria/domain/models/filter_preset.dart';
 import 'package:memoria/domain/repositories/filter_repository.dart';
+import 'package:memoria/engine/reference_tone.dart';
+import 'package:memoria/engine/tone_filter.dart';
 import 'package:memoria/features/create_filter/create_filter_services.dart';
-import 'package:memoria/engine/reference_coverage_router.dart';
 
-import '../../support/reference_coverage_fixtures.dart';
+import '../../support/tone_fixtures.dart';
 
 void main() {
   late Directory tempDirectory;
@@ -210,7 +210,7 @@ void main() {
 
     await expectLater(
       generator.generateStyle(
-        ['${tempDirectory.path}/missing-reference.jpg'],
+        _BrokenRequest(toneRequest([toneScene(1)]).tone),
         basePath: tempDirectory.path,
         onProgress: (_, __) {},
       ),
@@ -225,49 +225,37 @@ void main() {
     expect(remaining, [existing.path]);
   });
 
-  test('low reference coverage stops before worker and creates no artifact',
-      () async {
+  test('읽은 톤을 정한 만큼 담아 필터로 만든다', () async {
     final generator = IsolateCreateFilterGenerator(
-      timeout: const Duration(seconds: 5),
+      timeout: const Duration(seconds: 20),
     );
-    final reference = await writeCoverageFixture(tempDirectory, 'monochrome');
-
-    await expectLater(
-      generator.generateStyle(
-        [reference],
-        basePath: tempDirectory.path,
-        onProgress: (_, __) {},
-      ),
-      throwsA(
-        isA<LowReferenceCoverageException>().having(
-          (error) => error.fraction,
-          'fraction',
-          lessThan(colorV3ReferenceCoverageThreshold),
-        ),
-      ),
+    final stages = <String>[];
+    const mix = ToneMix(light: 2, color: 1.5, warmth: 0.4);
+    final result = await generator.generateStyle(
+      toneRequest([toneScene(1, grade: warmGrade)], mix: mix),
+      basePath: tempDirectory.path,
+      onProgress: (stage, _) => stages.add(stage),
     );
 
-    final filters = Directory('${tempDirectory.path}/filters');
-    expect(await filters.exists(), isFalse);
+    expect(stages, ['lut_build', 'thumbnail', 'saving']);
+    expect(result['generatorType'], 'reference_tone');
+    expect(result['lutStrength'], 1);
+    expect(File(result['lutPath'] as String).existsSync(), isTrue);
+    expect(File(result['thumbnailPath'] as String).existsSync(), isTrue);
+    final fusion = Map<String, dynamic>.from(result['referenceFusion'] as Map);
+    expect(fusion['mix'], mix.toJson());
+    expect(fusion['monochrome'], 0);
   });
 
   test('CF-14 cancel kills the worker and cleans its partial directory',
       () async {
-    final source = File('${tempDirectory.path}/cancel-source.png');
-    final image = img.Image(width: 64, height: 64);
-    for (var y = 0; y < image.height; y++) {
-      for (var x = 0; x < image.width; x++) {
-        image.setPixelRgb(x, y, x * 3, y * 3, 100);
-      }
-    }
-    await source.writeAsBytes(img.encodePng(image));
     final generator = IsolateCreateFilterGenerator(
       timeout: const Duration(seconds: 5),
     );
     var requestedCancel = false;
 
     final generation = generator.generateStyle(
-      [source.path],
+      toneRequest([toneScene(1)]),
       basePath: tempDirectory.path,
       onProgress: (stage, progress) {
         if (!requestedCancel) {
@@ -287,45 +275,15 @@ void main() {
         : const <FileSystemEntity>[];
     expect(remaining, isEmpty);
   });
+}
 
-  test('Phase C worker receives the resolved Direct MVP model path', () async {
-    const modelPath = 'assets/models/direct_mvp_color_transfer_fp16.tflite';
-    final source = File('${tempDirectory.path}/neural-source.png');
-    final image = img.Image(width: 64, height: 64);
-    for (var y = 0; y < image.height; y++) {
-      for (var x = 0; x < image.width; x++) {
-        image.setPixelRgb(x, y, x * 3, y * 3, 120);
-      }
-    }
-    await source.writeAsBytes(img.encodePng(image));
-    AiManager.instance.useLocalModelForTesting(
-      kModelColorTransfer,
-      modelPath,
-    );
-    final generator = IsolateCreateFilterGenerator(
-      timeout: const Duration(seconds: 20),
-    );
+/// 필터 파일을 쓰기 시작한 뒤에 실패하는 요청.
+class _BrokenRequest extends ToneFilterRequest {
+  _BrokenRequest(ReferenceTone tone)
+      : super(tone: tone, thumbnail: Uint8List(0));
 
-    try {
-      final result = await generator.generateStyle(
-        [source.path],
-        basePath: tempDirectory.path,
-        onProgress: (_, __) {},
-      );
-      final recipe = Map<String, dynamic>.from(result['filterRecipe'] as Map);
-
-      expect(result['generatorType'], 'neural');
-      expect(recipe['modelId'], kColorTransferModelId);
-      expect(recipe['modelVersion'], kColorTransferModelVersion);
-      expect(
-        result['referenceCoverage'],
-        greaterThanOrEqualTo(colorV3ReferenceCoverageThreshold),
-      );
-      expect(File(result['lutPath'] as String).existsSync(), isTrue);
-    } finally {
-      AiManager.instance.clearLocalModelForTesting(kModelColorTransfer);
-    }
-  });
+  @override
+  Uint8List get thumbnail => throw StateError('simulated thumbnail failure');
 }
 
 class _RecordingPreviewRenderer implements CreateFilterPreviewRenderer {

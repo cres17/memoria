@@ -54,6 +54,7 @@ import 'package:memoria/engine/artistic_effects.dart';
 import 'package:memoria/engine/local_adjust.dart';
 import 'package:memoria/domain/models/crop_ratio_preset.dart';
 import 'package:memoria/engine/lut_engine.dart';
+import 'package:memoria/engine/photo_decode.dart';
 import 'package:memoria/engine/white_balance.dart';
 import 'package:memoria/monetization/feature_flags_service.dart';
 import 'package:memoria/monetization/fullscreen_ad_service.dart';

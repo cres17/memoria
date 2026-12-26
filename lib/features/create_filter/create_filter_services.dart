@@ -3,18 +3,21 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, listEquals, visibleForTesting;
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 import 'package:photo_manager/photo_manager.dart';
 
-import '../../ai/ai_manager.dart';
 import '../../core/error/error_handler.dart';
 import '../../core/services/media_permission_service.dart';
+import '../../core/utils/photo_pixels.dart';
+import '../../domain/models/adjust_params.dart';
 import '../../domain/models/filter_preset.dart';
 import '../../domain/repositories/filter_repository.dart';
 import '../../engine/lut_engine.dart';
 import '../../engine/personal_filter_core.dart';
-import '../../engine/reference_coverage_router.dart';
+import '../../engine/tone_filter.dart';
 
 typedef CreateFilterProgressCallback = void Function(
   String stage,
@@ -45,8 +48,9 @@ class CreateFilterPreviewException implements Exception {
 }
 
 abstract class CreateFilterGenerator {
+  /// 참조 사진에서 읽은 톤을 필터로 저장한다.
   Future<Map<String, dynamic>> generateStyle(
-    List<String> styleImagePaths, {
+    ToneFilterRequest request, {
     required String basePath,
     required CreateFilterProgressCallback onProgress,
   });
@@ -62,19 +66,11 @@ abstract class CreateFilterGenerator {
 }
 
 class _StyleWorkerArgs {
-  final List<String> styleImagePaths;
+  final ToneFilterRequest request;
   final String basePath;
-  final String? neuralModelPath;
-  final double? referenceCoverage;
   final SendPort sendPort;
 
-  const _StyleWorkerArgs(
-    this.styleImagePaths,
-    this.basePath,
-    this.neuralModelPath,
-    this.referenceCoverage,
-    this.sendPort,
-  );
+  const _StyleWorkerArgs(this.request, this.basePath, this.sendPort);
 }
 
 class _PairWorkerArgs {
@@ -98,18 +94,13 @@ class _WorkerProgress {
   const _WorkerProgress(this.stage, this.progress);
 }
 
-Future<void> _styleWorker(_StyleWorkerArgs args) async {
-  final result = await generateLutFromStyle(
-    args.styleImagePaths,
+void _styleWorker(_StyleWorkerArgs args) {
+  args.sendPort.send(createToneFilter(
+    args.request,
     basePath: args.basePath,
-    neuralModelPath: args.neuralModelPath,
     onProgress: (stage, progress) =>
         args.sendPort.send(_WorkerProgress(stage, progress)),
-  );
-  if (args.referenceCoverage != null) {
-    result['referenceCoverage'] = args.referenceCoverage;
-  }
-  args.sendPort.send(result);
+  ));
 }
 
 Future<void> _pairWorker(_PairWorkerArgs args) async {
@@ -141,62 +132,17 @@ class IsolateCreateFilterGenerator implements CreateFilterGenerator {
 
   @override
   Future<Map<String, dynamic>> generateStyle(
-    List<String> styleImagePaths, {
+    ToneFilterRequest request, {
     required String basePath,
     required CreateFilterProgressCallback onProgress,
-  }) async {
-    final generationVersion = _cancelVersion;
-    String? neuralModelPath;
-    double? referenceCoverage;
-    if (styleImagePaths.length == 1) {
-      try {
-        final referencePath = styleImagePaths.first;
-        final coverage = await Isolate.run(
-          () => analyzeReferenceCoverage(referencePath),
-        );
-        _throwIfCancelled(generationVersion);
-        referenceCoverage = coverage.fraction;
-        if (coverage.belowCandidateThreshold) {
-          throw LowReferenceCoverageException(coverage.fraction);
-        }
-      } on LowReferenceCoverageException {
-        rethrow;
-      } on CreateFilterCancelledException {
-        rethrow;
-      } catch (error, stackTrace) {
-        // Invalid or unavailable files keep the existing worker error contract.
-        ErrorLogger.log(
-          'Reference coverage analysis failed before generation',
-          error.runtimeType,
-          stackTrace,
-        );
-      }
-      try {
-        neuralModelPath = await AiManager.instance.require(kModelColorTransfer);
-        _throwIfCancelled(generationVersion);
-      } catch (error, stackTrace) {
-        if (error is CreateFilterCancelledException) rethrow;
-        // The engine records the unavailable-model fallback in its recipe.
-        ErrorLogger.log(
-          'Color-transfer model unavailable; using algorithmic generation',
-          error.runtimeType,
-          stackTrace,
-        );
-      }
-    }
+  }) {
     return _run(
       basePath: basePath,
       onProgress: onProgress,
-      generationVersion: generationVersion,
+      generationVersion: _cancelVersion,
       spawn: (port) => Isolate.spawn<_StyleWorkerArgs>(
         _styleWorker,
-        _StyleWorkerArgs(
-          styleImagePaths,
-          basePath,
-          neuralModelPath,
-          referenceCoverage,
-          port,
-        ),
+        _StyleWorkerArgs(request, basePath, port),
         onError: port,
         onExit: port,
         errorsAreFatal: true,
@@ -480,8 +426,27 @@ class PhotoManagerRecentPhotoSource implements RecentPhotoSource {
     final asset = _assetsById[assetId] ?? await AssetEntity.fromId(assetId);
     if (asset == null) return null;
     _assetsById[assetId] = asset;
-    return (await asset.file)?.path;
+    return (await openableFile(asset))?.path;
   }
+}
+
+/// 사진 보관함의 사진을 앱이 열 수 있는 파일로 받는다. 카메라가 적어 둔 촬영 기록은 되도록 남긴다.
+///
+/// iOS의 [AssetEntity.file]은 사진을 JPEG로 다시 저장하면서 촬영 기록을 지운다. 처음부터 JPEG인
+/// 사진은 원본을 받고, 앱의 모든 화면이 열지는 못하는 HEIC와 RAW만 다시 저장한 것을 쓴다.
+@visibleForTesting
+Future<File?> openableFile(AssetEntity asset) async {
+  if (defaultTargetPlatform == TargetPlatform.iOS &&
+      await asset.mimeTypeAsync == 'image/jpeg') {
+    final original = await asset.originFile;
+    if (original != null && await _isJpeg(original)) return original;
+  }
+  return asset.file;
+}
+
+Future<bool> _isJpeg(File file) async {
+  final start = await file.openRead(0, 2).expand((bytes) => bytes).toList();
+  return listEquals(start, const [0xFF, 0xD8]);
 }
 
 abstract class CreateFilterPreviewRenderer {
@@ -489,23 +454,23 @@ abstract class CreateFilterPreviewRenderer {
 }
 
 class FileCreateFilterPreviewRenderer implements CreateFilterPreviewRenderer {
+  /// 결과 화면에 보일 크기. 원본 크기로 그리면 큰 사진에서 몇 초씩 걸린다.
+  static const int _longestSide = 1280;
+
   @override
   Future<String?> render(FilterPreset preset, String? sourcePath) async {
     try {
       if (sourcePath == null) return null;
-      final decoded = img.decodeImage(await File(sourcePath).readAsBytes());
-      if (decoded == null) return null;
-      final source = img.bakeOrientation(decoded);
-      final lutBytes = await loadLutBytes(preset.lutPath);
-      final preview = applyImagePipeline(
-        image: source,
-        params: preset.params,
-        lutBytes: lutBytes,
-        intensity: preset.defaultIntensity,
+      final photo = await PhotoPixels.decode(
+        await File(sourcePath).readAsBytes(),
+        longestSide: _longestSide,
       );
+      final lutBytes = await loadLutBytes(preset.lutPath);
+      final bytes = await _renderInBackground(
+          photo, preset.params, lutBytes, preset.defaultIntensity);
       final dir = await getTemporaryDirectory();
       final file = File('${dir.path}/filter_preview_${preset.id}.jpg');
-      await file.writeAsBytes(img.encodeJpg(preview, quality: 88));
+      await file.writeAsBytes(bytes);
       return file.path;
     } catch (error, stackTrace) {
       ErrorLogger.log(
@@ -517,6 +482,28 @@ class FileCreateFilterPreviewRenderer implements CreateFilterPreviewRenderer {
     }
   }
 }
+
+Future<Uint8List> _renderInBackground(
+  PhotoPixels photo,
+  AdjustParams params,
+  Uint8List? lutBytes,
+  double intensity,
+) =>
+    Isolate.run(() => img.encodeJpg(
+          applyImagePipeline(
+            image: img.Image.fromBytes(
+              width: photo.width,
+              height: photo.height,
+              bytes: photo.rgba.buffer,
+              bytesOffset: photo.rgba.offsetInBytes,
+              numChannels: 4,
+            ),
+            params: params,
+            lutBytes: lutBytes,
+            intensity: intensity,
+          ),
+          quality: 90,
+        ));
 
 class CommittedFilterResult {
   final FilterPreset preset;

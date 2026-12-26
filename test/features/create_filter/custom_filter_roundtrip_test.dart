@@ -1,15 +1,19 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
-import 'package:memoria/ai/ai_manager.dart';
 import 'package:memoria/data/repositories/filter_repository_impl.dart';
 import 'package:memoria/domain/models/adjust_params.dart';
 import 'package:memoria/domain/models/filter_preset.dart';
 import 'package:memoria/domain/models/filter_recipe.dart';
 import 'package:memoria/engine/lut_engine.dart';
+import 'package:memoria/engine/photo_decode.dart';
+import 'package:memoria/engine/reference_tone.dart';
+import 'package:memoria/engine/tone_filter.dart';
+import 'package:memoria/features/create_filter/create_filter_reference_analyzer.dart';
 import 'package:memoria/features/create_filter/create_filter_services.dart';
 
 void main() {
@@ -32,7 +36,6 @@ void main() {
   });
 
   tearDown(() async {
-    AiManager.instance.clearLocalModelForTesting(kModelColorTransfer);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(pathProviderChannel, null);
     if (await tempDirectory.exists()) {
@@ -41,28 +44,33 @@ void main() {
   });
 
   test(
-    'CF-12 neural generate save reload and apply are byte-stable',
+    'CF-12 generate save reload and apply are byte-stable',
     () async {
-      // Use the checked-in bundle source as an ordinary repository file. In
-      // production the same model is atomically installed into the documents
-      // directory before this worker contract receives its resolved path.
-      AiManager.instance.useLocalModelForTesting(
-        kModelColorTransfer,
-        'assets/models/direct_mvp_color_transfer_fp16.tflite',
-      );
       const sourcePath = 'test/원본_1.jpg';
+      final broken = File('${tempDirectory.path}/broken.png');
+      await broken.writeAsString('not an image');
+      final analysis = await FileCreateFilterReferenceAnalyzer()
+          .analyze([broken.path, sourcePath]);
+      expect(analysis.readablePaths, [sourcePath]);
+      expect(analysis.unreadableCount, 1);
+      expect(analysis.tags, isNotEmpty);
+      expect(analysis.palette, isNotEmpty);
       final generator = IsolateCreateFilterGenerator(
         timeout: const Duration(seconds: 30),
       );
       final result = await generator.generateStyle(
-        const [sourcePath],
+        ToneFilterRequest(
+          tone: analysis.tone!,
+          thumbnail: analysis.thumbnail!,
+          skippedReferences: analysis.unreadableCount,
+        ),
         basePath: tempDirectory.path,
         onProgress: (_, __) {},
       );
       final now = DateTime(2026, 8, 19);
       final preset = FilterPreset(
         id: result['presetId'] as String,
-        name: 'Round-trip Direct MVP',
+        name: 'Round-trip',
         type: FilterPresetType.custom,
         lutPath: result['lutPath'] as String,
         params: AdjustParams.fromJson(
@@ -88,14 +96,18 @@ void main() {
 
       final reloaded = await FilterRepositoryImpl().getPresetById(preset.id);
       expect(reloaded, isNotNull);
-      expect(reloaded!.effectiveRecipe.generatorType, 'neural');
-      expect(reloaded.effectiveRecipe.modelId, kColorTransferModelId);
-      expect(reloaded.effectiveRecipe.modelVersion, kColorTransferModelVersion);
-      expect(File(committed.previewPath).existsSync(), isTrue);
+      expect(reloaded!.effectiveRecipe.generatorType, 'reference_tone');
+      expect(reloaded.effectiveRecipe.referenceFusion?['mix'],
+          const ToneMix().toJson());
+      expect(result['skippedReferenceCount'], 1);
+      final preview =
+          img.decodeJpg(await File(committed.previewPath).readAsBytes())!;
+      expect(math.max(preview.width, preview.height), 1280);
+      final thumbnail =
+          img.decodeJpg(await File(preset.thumbnailPath).readAsBytes())!;
+      expect((thumbnail.width, thumbnail.height), (480, 480));
 
-      final source = img.bakeOrientation(
-        img.decodeImage(await File(sourcePath).readAsBytes())!,
-      );
+      final source = decodePhoto(await File(sourcePath).readAsBytes())!;
       final beforeReload = applyImagePipeline(
         image: source,
         params: preset.params,
@@ -114,9 +126,7 @@ void main() {
       expect(afterHash, beforeHash);
       expect(await repository.getCustomPresets(), hasLength(1));
     },
-    // This is a full neural-model round trip, not a unit-level latency test.
-    // Keep the production worker timeout intact while allowing slower CI hosts
-    // enough time to verify the persisted result deterministically.
+    // Full-resolution rendering is slow on CI hosts.
     timeout: const Timeout(Duration(minutes: 2)),
   );
 }

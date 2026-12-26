@@ -11,6 +11,7 @@ import '../domain/models/adjust_params.dart';
 import '../domain/models/filter_recipe.dart';
 import 'color_utils.dart';
 import 'custom_lut_core.dart';
+import 'photo_decode.dart';
 
 typedef PersonalFilterProgressCallback = void Function(
     String stage, double progress);
@@ -152,12 +153,11 @@ String _prettyJson(Map<String, dynamic> value) =>
     '${const JsonEncoder.withIndent('  ').convert(value)}\n';
 
 img.Image _decodeImage(String path) {
-  final bytes = File(path).readAsBytesSync();
-  final decoded = img.decodeImage(bytes);
+  final decoded = decodePhoto(File(path).readAsBytesSync());
   if (decoded == null) {
     throw StateError('Failed to decode image: $path');
   }
-  return img.bakeOrientation(decoded);
+  return decoded;
 }
 
 class _SampleBatch {

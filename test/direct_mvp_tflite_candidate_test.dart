@@ -1,9 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:memoria/ai/ai_manager.dart';
 import 'package:memoria/ai/models/lut_predictor.dart';
-import 'package:memoria/engine/lut_engine.dart';
 
 const candidateModelPath = String.fromEnvironment(
   'DIRECT_MVP_TFLITE_PATH',
@@ -40,43 +38,5 @@ void main() {
     expect(minimum, inInclusiveRange(0.0, 1.0));
     expect(maximum, inInclusiveRange(0.0, 1.0));
     expect(maximum - minimum, greaterThan(0.05));
-  });
-
-  test('single reference uses Direct MVP and persists deterministic recipe',
-      () async {
-    const modelPath = candidateModelPath;
-    const imagePath = 'test/원본_1.jpg';
-    final outputDirectory =
-        await Directory.systemTemp.createTemp('memoria-direct-mvp-e2e-');
-    AiManager.instance.useLocalModelForTesting(
-      kModelColorTransfer,
-      modelPath,
-    );
-
-    try {
-      final first = await generateLutFromStyle(
-        const [imagePath],
-        basePath: outputDirectory.path,
-      );
-      final second = await generateLutFromStyle(
-        const [imagePath],
-        basePath: outputDirectory.path,
-      );
-      final recipe = Map<String, dynamic>.from(first['filterRecipe'] as Map);
-      final firstBytes = await File(first['lutPath'] as String).readAsBytes();
-      final secondBytes = await File(second['lutPath'] as String).readAsBytes();
-
-      expect(first['generatorType'], 'neural');
-      expect(recipe['generatorType'], 'neural');
-      expect(recipe['modelId'], kColorTransferModelId);
-      expect(recipe['modelVersion'], kColorTransferModelVersion);
-      expect(secondBytes, orderedEquals(firstBytes));
-    } finally {
-      LutPredictor.resetForTesting();
-      AiManager.instance.clearLocalModelForTesting(kModelColorTransfer);
-      if (await outputDirectory.exists()) {
-        await outputDirectory.delete(recursive: true);
-      }
-    }
   });
 }

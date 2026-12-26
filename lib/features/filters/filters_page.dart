@@ -1,18 +1,30 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/l10n/app_locale.dart';
 import '../../core/l10n/strings.dart';
 import '../../core/error/error_handler.dart';
+import '../../core/services/media_permission_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../data/repositories/filter_repository_impl.dart';
 import '../../domain/models/filter_preset.dart';
+import '../../engine/reference_tone.dart';
+import '../../engine/tone_filter.dart';
 import '../../monetization/banner_ad_widget.dart';
 import '../../monetization/feature_flags_service.dart';
 import '../create_filter/create_filter_page.dart'
     show kPhotoFilterGenerationEnabled, kPhotoFilterGenerationIsBeta;
+import '../create_filter/create_filter_services.dart'
+    show PhotoManagerRecentPhotoSource;
+import '../create_filter/tone_studio_page.dart';
+
+// 화면 상태를 함께 붙잡으면 다른 isolate로 보낼 수 없어 바깥 함수로 둔다.
+Future<FilterPreset> _updateInBackground(
+        FilterPreset preset, ReferenceTone tone, ToneMix mix) =>
+    Isolate.run(() => updateToneFilter(preset, tone, mix));
 
 class FiltersPage extends StatefulWidget {
   const FiltersPage({super.key});
@@ -344,6 +356,8 @@ class _FiltersPageState extends State<FiltersPage> {
               preset: preset,
               index: _builtinPresets.length + index,
               onTap: () => _openFilter(preset),
+              onAdjust:
+                  canReopenTone(preset) ? () => _adjustTone(preset) : null,
               onDelete: () => _deletePreset(preset.id),
             );
           },
@@ -366,6 +380,48 @@ class _FiltersPageState extends State<FiltersPage> {
       'imagePath': xFile.path,
       'presetId': preset.id,
     });
+  }
+
+  /// 사진으로 만든 필터는 참조 사진이 없어도 담는 정도를 다시 고를 수 있다.
+  Future<void> _adjustTone(FilterPreset preset) async {
+    hapticLight();
+    final messenger = ScaffoldMessenger.of(context);
+    void say(String key) => messenger.showSnackBar(SnackBar(
+          content: Text(S.get(key)),
+          behavior: SnackBarBehavior.floating,
+        ));
+
+    final saved = await openSavedTone(preset);
+    if (!mounted) return;
+    if (saved == null) return say('tone.reopen_error');
+    final (tone, mix) = saved;
+    // 사진 접근을 이미 허락했을 때만 최근 사진을 보여 준다. 여기서 새로 묻지는 않는다.
+    final photos = PhotoManagerRecentPhotoSource(
+        requestAccess: MediaPermissionService.currentRecentPhotoAccess);
+    final recent = await photos.loadRecent(size: 8);
+    if (!mounted) return;
+    final result = await Navigator.of(context).push<ToneStudioResult>(
+      MaterialPageRoute(
+        builder: (_) => ToneStudioPage(
+          tone: tone,
+          mix: mix,
+          recentPhotos: recent.items,
+          resolvePhoto: photos.resolveOriginalPath,
+          saveLabel: S.get('tone.save_changes'),
+        ),
+      ),
+    );
+    if (result == null || result.mix == mix) return;
+    try {
+      await FilterRepositoryImpl()
+          .savePreset(await _updateInBackground(preset, tone, result.mix));
+      say('tone.saved_changes');
+      if (mounted) await _load();
+    } catch (error, stackTrace) {
+      ErrorLogger.log(
+          'Saved filter could not be updated', error.runtimeType, stackTrace);
+      say('create.error');
+    }
   }
 
   Future<void> _deletePreset(String id) async {
@@ -396,12 +452,14 @@ class _FilterCard extends StatelessWidget {
   final FilterPreset preset;
   final int index;
   final VoidCallback onTap;
+  final VoidCallback? onAdjust;
   final VoidCallback? onDelete;
 
   const _FilterCard({
     required this.preset,
     required this.index,
     required this.onTap,
+    this.onAdjust,
     this.onDelete,
   });
 
@@ -479,22 +537,36 @@ class _FilterCard extends StatelessWidget {
                 ],
               ),
             ),
-            if (onDelete != null)
-              Positioned(
-                top: 8,
-                right: 8,
-                child: IconButton.filledTonal(
-                  style: IconButton.styleFrom(
-                    backgroundColor: Colors.black.withValues(alpha: 0.28),
-                    foregroundColor: AppColors.cloudWhite,
-                  ),
-                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                  onPressed: onDelete,
-                ),
+            Positioned(
+              top: 8,
+              right: 8,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (onAdjust != null)
+                    _iconButton(
+                        Icons.tune_rounded, S.get('tone.reopen'), onAdjust),
+                  if (onDelete != null)
+                    _iconButton(Icons.delete_outline_rounded,
+                        S.get('filters.delete_title'), onDelete),
+                ],
               ),
+            ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _iconButton(IconData icon, String label, VoidCallback? onPressed) {
+    return IconButton.filledTonal(
+      tooltip: label,
+      style: IconButton.styleFrom(
+        backgroundColor: Colors.black.withValues(alpha: 0.28),
+        foregroundColor: AppColors.cloudWhite,
+      ),
+      icon: Icon(icon, size: 18),
+      onPressed: onPressed,
     );
   }
 

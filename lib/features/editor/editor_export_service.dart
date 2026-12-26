@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:image/image.dart' as img;
 import 'package:memoria/core/services/export_preferences.dart';
 import 'package:memoria/engine/export_encoder.dart';
+import 'package:memoria/engine/photo_decode.dart';
 import 'package:memoria/features/editor/editor_export_failure.dart';
 import 'package:memoria/features/editor/editor_render_recipe.dart';
 import 'package:memoria/features/editor/editor_renderer.dart';
@@ -312,9 +313,7 @@ Future<void> _editorExportWorker(EditorExportWorkerContext context) async {
     context.sendPort.send(0.02);
     img.Image? source;
     try {
-      final decoded =
-          img.decodeImage(File(request.imagePath).readAsBytesSync());
-      source = decoded == null ? null : img.bakeOrientation(decoded);
+      source = decodePhoto(File(request.imagePath).readAsBytesSync());
       timing({
         'phase': 'read_decode_orientation',
         'ms': phase.elapsedMicroseconds / 1000

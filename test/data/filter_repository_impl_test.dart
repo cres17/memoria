@@ -66,6 +66,26 @@ void main() {
     expect(Directory('${filtersDir.path}/Golden Walk').existsSync(), isFalse);
   });
 
+  test('앱이 업데이트되어 문서 폴더가 옮겨져도 필터 파일을 찾는다', () async {
+    final createdAt = DateTime.utc(2026, 12, 25);
+    const old = '/var/mobile/Containers/Data/Application/OLD-ID/Documents';
+    await FilterRepositoryImpl().savePreset(FilterPreset(
+      id: 'moved',
+      name: '노을',
+      type: FilterPresetType.custom,
+      lutPath: '$old/filters/moved/lut.bin',
+      params: AdjustParams.zero,
+      defaultIntensity: 1,
+      thumbnailPath: '$old/filters/moved/thumbnail.jpg',
+      createdAt: createdAt,
+      updatedAt: createdAt,
+    ));
+
+    final found = (await FilterRepositoryImpl().getCustomPresets()).single;
+    expect(found.lutPath, '${tempDir.path}/filters/moved/lut.bin');
+    expect(found.thumbnailPath, '${tempDir.path}/filters/moved/thumbnail.jpg');
+  });
+
   test('corrupt index is quarantined and rebuilt from orphan metadata',
       () async {
     final repo = FilterRepositoryImpl();

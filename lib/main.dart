@@ -43,32 +43,32 @@ void main() async {
     return true;
   };
   ErrorWidget.builder = (details) => Material(
-    color: const Color(0xFFF4FAF5),
-    child: Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.error_outline_rounded, size: 36),
-            const SizedBox(height: 12),
-            const Text(
-              '화면을 표시하지 못했습니다.',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        color: const Color(0xFFF4FAF5),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.error_outline_rounded, size: 36),
+                const SizedBox(height: 12),
+                const Text(
+                  '화면을 표시하지 못했습니다.',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  CrashReporter.instance.enabled
+                      ? '앱을 다시 열어 주세요. 설정에 따라 오류 정보가 개인정보를 제외하고 전송됩니다.'
+                      : '앱을 다시 열어 주세요. 진단 기록은 기기에만 저장됩니다.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.black.withValues(alpha: 0.58)),
+                ),
+              ],
             ),
-            const SizedBox(height: 6),
-            Text(
-              CrashReporter.instance.enabled
-                  ? '앱을 다시 열어 주세요. 설정에 따라 오류 정보가 개인정보를 제외하고 전송됩니다.'
-                  : '앱을 다시 열어 주세요. 진단 기록은 기기에만 저장됩니다.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.black.withValues(alpha: 0.58)),
-            ),
-          ],
+          ),
         ),
-      ),
-    ),
-  );
+      );
 
   // Do not hold the native launch screen while creating renderer textures or
   // opening application storage. On iOS the engine cannot reliably produce
@@ -90,9 +90,6 @@ Future<void> _initializeAfterFirstFrame() async {
       StartupTask('remote_config', () async {
         await RemoteConfigService.instance.loadCached();
         unawaited(RemoteConfigService.instance.refresh());
-      }),
-      StartupTask('bundled_color_model', () {
-        unawaited(AiManager.instance.preload(kModelColorTransfer));
       }),
       StartupTask('portrait_model', () {
         unawaited(AiManager.instance.preload(kModelSelfie));

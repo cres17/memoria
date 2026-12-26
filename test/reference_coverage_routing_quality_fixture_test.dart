@@ -1,9 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:memoria/engine/lut_engine.dart';
+import 'package:memoria/engine/photo_decode.dart';
 import 'package:memoria/engine/reference_coverage_router.dart';
+import 'package:memoria/engine/reference_tone.dart';
+import 'package:memoria/engine/tone_filter.dart';
 
 const _runQualityFixture = bool.fromEnvironment(
   'RUN_ROUTING_QUALITY_FIXTURE',
@@ -34,11 +37,16 @@ void main() {
             'ml_pipeline/data/dataset_external_monochrome_calibration_001/graded/$id.jpg';
         final coverage = analyzeReferenceCoverage(imagePath);
         expect(coverage.belowCandidateThreshold, isTrue, reason: id);
-        final result = await generateLutFromStyle(
-          [imagePath],
+        final photo = decodePhoto(File(imagePath).readAsBytesSync())!;
+        final result = createToneFilter(
+          ToneFilterRequest(
+            tone:
+                ReferenceTone.estimate([ReferenceToneSample.fromImage(photo)]),
+            thumbnail: Uint8List(0),
+          ),
           basePath: output.path,
         );
-        expect(result['generatorType'], 'algorithmic', reason: id);
+        expect(result['generatorType'], 'reference_tone', reason: id);
         evidence.add(<String, dynamic>{
           'id': id,
           'sourceLut': row['sourceLut'],

@@ -6,16 +6,15 @@
 <style>:root { --main:#203d2b; --point:#476551; --tint:#e2f3e6; }</style>
 <section class="arch">
   <h2>메모리아 아키텍처</h2>
-  <p>학습은 PC에서, 추론과 편집은 휴대폰에서 합니다. 사진은 서버로 가지 않습니다.</p>
+  <p>필터 만들기와 편집은 모두 휴대폰에서 합니다. 사진은 서버로 가지 않습니다.</p>
   <div class="map" style="height:712px">
-    <div class="zone g" style="left:0px;top:0px;width:1032px;height:172px">학습<small>PyTorch, ml_pipeline/</small></div>
+    <div class="zone g" style="left:0px;top:0px;width:1032px;height:172px">모델 학습<small>PyTorch, ml_pipeline/ · 지금 앱의 필터 만들기에는 쓰지 않음</small></div>
     <div class="zone " style="left:0px;top:222px;width:1032px;height:176px">필터 만들기<small>휴대폰</small></div>
     <div class="zone p" style="left:0px;top:448px;width:1032px;height:264px">편집과 저장<small>휴대폰, 화면과 분리된 isolate</small></div>
     <svg class="wire" width="1032" height="712"><defs><marker id="em" viewBox="0 0 10 10" refX="8.6" refY="5" markerWidth="5.6" markerHeight="5.6" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:var(--main)"/></marker><marker id="sm" viewBox="0 0 10 10" refX="8.6" refY="5" markerWidth="5.6" markerHeight="5.6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--main)"/></marker><marker id="ep" viewBox="0 0 10 10" refX="8.6" refY="5" markerWidth="5.6" markerHeight="5.6" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:var(--point)"/></marker><marker id="sp" viewBox="0 0 10 10" refX="8.6" refY="5" markerWidth="5.6" markerHeight="5.6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--point)"/></marker><marker id="eg" viewBox="0 0 10 10" refX="8.6" refY="5" markerWidth="5.6" markerHeight="5.6" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:#8b93a0"/></marker><marker id="sg" viewBox="0 0 10 10" refX="8.6" refY="5" markerWidth="5.6" markerHeight="5.6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:#8b93a0"/></marker></defs>
       <path d="M246 102 L278 102" fill="none" style="stroke:#8b93a0" stroke-width="2.4" stroke-linejoin="round" marker-end="url(#eg)"/>
       <path d="M500 102 L532 102" fill="none" style="stroke:#8b93a0" stroke-width="2.4" stroke-linejoin="round" marker-end="url(#eg)"/>
       <path d="M754 102 L786 102" fill="none" style="stroke:#8b93a0" stroke-width="2.4" stroke-linejoin="round" marker-end="url(#eg)"/>
-      <path d="M897 154 L897 197 L643 197 L643 272" fill="none" style="stroke:#8b93a0" stroke-width="2.4" stroke-linejoin="round" marker-end="url(#eg)"/>
       <path d="M246 324 L278 324" fill="none" style="stroke:var(--main)" stroke-width="2.4" stroke-linejoin="round" marker-end="url(#em)"/>
       <path d="M500 324 L532 324" fill="none" style="stroke:var(--main)" stroke-width="2.4" stroke-linejoin="round" marker-end="url(#em)"/>
       <path d="M754 324 L786 324" fill="none" style="stroke:var(--main)" stroke-width="2.4" stroke-linejoin="round" marker-end="url(#em)"/>
@@ -31,19 +30,18 @@
     <div class="node " style="left:278px;top:50px;width:222px;height:104px"><b>조건부 LUT 모델</b><span class="m">mobilenetv3_small</span><span>사진 → 17³ LUT</span></div>
     <div class="node " style="left:532px;top:50px;width:222px;height:104px"><b>평가</b><span>LUT 단위로 나눈 시험</span><span>ΔE2000, 부트스트랩 CI</span></div>
     <div class="node " style="left:786px;top:50px;width:222px;height:104px"><b>변환</b><span>ONNX로 출력 비교</span><span>LiteRT, float16</span></div>
-    <div class="node " style="left:24px;top:272px;width:222px;height:104px"><b>참조 사진</b><span>한 장, 여러 장,</span><span>보정 전후 한 쌍</span></div>
-    <div class="node k" style="left:278px;top:272px;width:222px;height:104px"><i>3</i><b>색 범위 검사</b><span class="m">reference_coverage</span><span>3% 미만이면 중단</span></div>
-    <div class="node " style="left:532px;top:272px;width:222px;height:104px"><b>LutPredictor</b><span class="m">LiteRT</span><span>17³ → 65³ 보간</span></div>
-    <div class="node " style="left:786px;top:272px;width:222px;height:104px"><b>내 필터</b><span class="m">filters/&lt;id&gt;/</span><span>LUT, 썸네일, recipe</span></div>
+    <div class="node k" style="left:24px;top:272px;width:222px;height:104px"><i>5 · 6</i><b>참조 사진</b><span>1~10장, 촬영 기록</span><span>ICC 프로필을 sRGB로</span></div>
+    <div class="node k" style="left:278px;top:272px;width:222px;height:104px"><i>3 · 4 · 5</i><b>ReferenceTone</b><span>장면을 뺀 추정, 그 위에</span><span>가까운 색끼리 옮기기</span></div>
+    <div class="node k" style="left:532px;top:272px;width:222px;height:104px"><i>4</i><b>톤 맞추기</b><span>담는 정도, 사진 쓰임</span><span>900px 미리보기, isolate</span></div>
+    <div class="node " style="left:786px;top:272px;width:222px;height:104px"><b>내 필터</b><span class="m">filters/&lt;id&gt;/</span><span>LUT, 톤, 썸네일, recipe</span></div>
     <div class="node " style="left:24px;top:498px;width:222px;height:194px"><b>편집 화면</b><span>Flutter</span><span>도구, 되돌리기 100번</span><span>500ms 뒤 자동 저장</span></div>
-    <div class="node k" style="left:278px;top:498px;width:222px;height:194px"><i>4</i><b>EditorRenderRecipe</b><span>크롭, 노출, 커브,</span><span>HSL, LUT, 인물 마스크</span><span>불변 객체 하나</span></div>
+    <div class="node k" style="left:278px;top:498px;width:222px;height:194px"><i>7</i><b>EditorRenderRecipe</b><span>크롭, 노출, 커브,</span><span>HSL, LUT, 인물 마스크</span><span>불변 객체 하나</span></div>
     <div class="node " style="left:532px;top:498px;width:222px;height:88px"><b>미리보기 isolate</b><span>긴 변 720px</span></div>
     <div class="node " style="left:532px;top:604px;width:222px;height:88px"><b>저장 isolate</b><span>원본 크기, 취소 가능</span></div>
-    <div class="node k" style="left:786px;top:498px;width:222px;height:88px"><i>4</i><b>EditorRenderer</b><span>7단계, 같은 순서</span></div>
+    <div class="node k" style="left:786px;top:498px;width:222px;height:88px"><i>7</i><b>EditorRenderer</b><span>7단계, 같은 순서</span></div>
     <div class="node " style="left:786px;top:604px;width:222px;height:88px"><b>인코딩</b><span>JPEG, PNG, TIFF</span><span>WebP는 Swift ImageIO</span></div>
-    <div class="tag" style="left:770px;top:197px">앱에 번들, SHA-256 확인</div>
     <div class="tag" style="left:643px;top:423px">65³ LUT, R이 가장 빠른 순서</div>
   </div>
-  <div class="legend"><div><i>1 · 2</i>학습 데이터</div><div><i>3</i>색 범위 검사</div><div><i>4</i>같은 렌더링</div></div>
+  <div class="legend"><div><i>1 · 2</i>학습 데이터</div><div><i>3 · 4 · 5</i>톤 읽기와 맞추기</div><div><i>6</i>색 프로필</div><div><i>7</i>같은 렌더링</div></div>
 </section>
 </html>

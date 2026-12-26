@@ -478,7 +478,7 @@ class _EffectChipState extends State<_EffectChip> {
         () async {
           try {
             final bytes = await File(imagePath).readAsBytes();
-            final decoded = img.decodeImage(bytes);
+            final decoded = decodePhoto(bytes);
             if (decoded == null) return null;
             return img.copyResize(
               decoded,

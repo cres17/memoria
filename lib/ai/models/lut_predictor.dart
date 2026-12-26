@@ -117,14 +117,19 @@ class LutPredictor {
     if (decoded == null) {
       throw StateError('Could not decode style image: $styleImagePath');
     }
-    final image = img.bakeOrientation(decoded);
-    final resized = img.copyResize(
-      image,
-      width: _inWH,
-      height: _inWH,
-      interpolation: img.Interpolation.linear,
-    );
+    return predictImage(resizeForInput(img.bakeOrientation(decoded)));
+  }
 
+  /// 모델 입력 크기로 줄인다. 큰 원본을 들고 있지 않아도 되도록 따로 둔다.
+  static img.Image resizeForInput(img.Image image) => img.copyResize(
+        image,
+        width: _inWH,
+        height: _inWH,
+        interpolation: img.Interpolation.linear,
+      );
+
+  /// [resizeForInput]으로 줄인 이미지 → 65³ LUT.
+  Float32List predictImage(img.Image resized) {
     final input = _buildInput(resized);
     final output = _buildOutput();
     _interpreter.run(input, output);
