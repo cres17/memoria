@@ -42,11 +42,11 @@
 </p>
 <p align="center">
   <img src="docs/readme/screens/again.webp" width="49%" alt="만들어 둔 필터를 다시 열어 담은 정도를 바꾸고 저장하는 모습">
-  <img src="docs/readme/screens/tools.webp" width="49%" alt="보정 도구 28가지. 보정 7가지와 부분·인물 7가지가 보인다">
+  <img src="docs/readme/screens/tools.webp" width="49%" alt="보정 도구 28가지. 보정 7가지, 부분·인물 7가지와 효과 도구가 보인다">
 </p>
 <p align="center">
   <img src="docs/readme/screens/compare.webp" width="49%" alt="가운데 선을 끌어 원본과 비교. 하코다테 고료카쿠 사진의 왼쪽은 원본, 오른쪽은 보정 후">
-  <img src="docs/readme/screens/strength.webp" width="49%" alt="필터를 고르고 강도를 조절. Velvia를 85%로 입힌 모습">
+  <img src="docs/readme/screens/strength.webp" width="49%" alt="내 사진으로 만든 미리보기를 보며 필터를 고르고 강도를 조절. Velvia를 85%로 입힌 모습">
 </p>
 
 Fuji 느낌 18종과 Leica 느낌 5종이 기본으로 들어 있습니다. 첫 번째 그림은 앱에서 필터를 하나씩 입힌 화면을, 두 번째 그림은 사진 한 장의 톤을 담는 정도만 바꾼 화면을 나란히 붙인 것입니다.
@@ -171,6 +171,8 @@ static int lutFlatIndex(int r, int g, int b, int c, int dim) =>
 ### 7. 보던 색 그대로 저장되게
 
 원본 크기로 계산하면 슬라이더가 버벅입니다. 화면에는 긴 변 720px로 줄인 사진을 쓰고 저장할 때 원본으로 다시 계산합니다. 두 경로가 갈라지지 않도록 보정값을 불변 객체 `EditorRenderRecipe` 하나로 묶고, 같은 `EditorRenderer`가 같은 순서로 처리합니다. 무거운 계산은 별도 isolate에서 돌려 화면이 멈추지 않습니다. 톤 맞추기의 미리보기도 저장할 필터와 같은 계산을 쓰고, 계조가 끊길 만큼 치우친 톤은 보여 줄 때부터 줄여 둡니다.
+
+흐림은 보정값이 같아도 맞지 않았습니다. 반지름을 픽셀 수로 정해 두어, 1,100만 화소로 저장하면 흐림이 다섯 배쯤 좁아지고 화면에서 흐렸던 배경이 또렷하게 나왔습니다. 반지름을 화면 크기를 기준으로 정하고 사진 크기에 맞춰 넓혔습니다. 넓은 흐림은 원본에서 바로 계산하면 오래 걸려, 줄인 사진을 흐린 뒤 다시 키웁니다. 같은 사진으로 잰 화면과 저장본의 차이(0~255)는 틸트 시프트가 10.1에서 0.4로, 원형 초점 흐림이 13.7에서 0.9로 줄었습니다.
 
 iPhone 17에서 4K JPEG 저장에 2.5초가 걸립니다. Android 실제 휴대폰에서는 아직 재지 못했습니다. 측정 방법은 [품질과 속도 기록](docs/device-quality-performance-validation.md)에 있습니다.
 
