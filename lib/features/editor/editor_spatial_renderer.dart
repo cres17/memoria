@@ -3,13 +3,15 @@ import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
 import 'package:memoria/engine/inpainting.dart';
+import 'package:memoria/features/editor/editor_geometry.dart';
 import 'package:memoria/features/editor/editor_render_recipe.dart';
 
 /// Shared spatial stage for preview and full-resolution export.
 ///
-/// Crop, flip, rotation, perspective, and canvas expansion must be performed
-/// before the visual recipe. Interactive editor tools may opt out of a stage
-/// only while their Flutter overlay renders that stage live.
+/// The order is heal, canvas expansion, flip, rotation, perspective, crop.
+/// Crop comes last so the crop frame is always drawn on the picture the user
+/// sees, also after turning or straightening it. Interactive editor tools may
+/// opt out of a stage only while Flutter renders that stage live.
 class EditorSpatialRenderer {
   /// Computes the exact output dimensions of the spatial stage without
   /// allocating pixels. Text overlays use this geometry before export so their
@@ -33,29 +35,22 @@ class EditorSpatialRenderer {
         (width * crop.expandLeft).round() + (width * crop.expandRight).round();
     height += (height * crop.expandTop).round() +
         (height * crop.expandBottom).round();
+    if (EditorGeometry.quarterTurns(crop.rotation).isOdd) {
+      final temporary = width;
+      width = height;
+      height = temporary;
+    }
+    final straightened = _straightenedSize(
+      width,
+      height,
+      EditorGeometry.straighten(crop.rotation),
+    );
+    width = straightened.width;
+    height = straightened.height;
     final bounds = _cropBounds(width, height, recipe);
     if (bounds != null) {
       width = bounds.width;
       height = bounds.height;
-    }
-    final normalizedRotation = crop.rotation % 360;
-    if (normalizedRotation == 90 ||
-        normalizedRotation == -90 ||
-        normalizedRotation == 270 ||
-        normalizedRotation == -270) {
-      final temporary = width;
-      width = height;
-      height = temporary;
-    } else if (normalizedRotation % 90 != 0) {
-      // Keep this in lockstep with image.copyRotate's generic branch. It
-      // expands the destination canvas to the rotated source bounding box.
-      final radians = normalizedRotation * math.pi / 180;
-      final rotatedWidth = (width * math.cos(radians)).abs() +
-          (height * math.sin(radians)).abs();
-      final rotatedHeight = (width * math.sin(radians)).abs() +
-          (height * math.cos(radians)).abs();
-      width = rotatedWidth.toInt();
-      height = rotatedHeight.toInt();
     }
     return EditorTargetGeometry(width: width, height: height);
   }
@@ -66,10 +61,11 @@ class EditorSpatialRenderer {
     bool skipCrop = false,
     bool skipTransforms = false,
     bool skipExpand = false,
+    bool skipHeal = false,
   }) {
     final crop = recipe.crop;
     // 지우개는 원본 좌표 기준이라 자르기·회전보다 먼저 적용한다.
-    var image = recipe.healStrokes.isEmpty
+    var image = skipHeal || recipe.healStrokes.isEmpty
         ? source
         : applyHealSpots(source, recipe.healStrokes);
     if (!skipExpand &&
@@ -86,24 +82,54 @@ class EditorSpatialRenderer {
         crop.expandMode,
       );
     }
-    if (!skipCrop) image = _applyCrop(image, recipe);
-    if (skipTransforms) return image;
+    if (!skipTransforms) {
+      if (crop.flipH || crop.flipV) {
+        final direction = crop.flipH && crop.flipV
+            ? img.FlipDirection.both
+            : crop.flipH
+                ? img.FlipDirection.horizontal
+                : img.FlipDirection.vertical;
+        image = img.copyFlip(image, direction: direction);
+      }
+      final turns = EditorGeometry.quarterTurns(crop.rotation);
+      if (turns != 0) image = img.copyRotate(image, angle: turns * 90);
+      image = _applyStraighten(
+        image,
+        EditorGeometry.straighten(crop.rotation),
+      );
+      if (crop.perspH != 0 || crop.perspV != 0) {
+        image = _applyPerspective(image, crop.perspH, crop.perspV);
+      }
+    }
+    return skipCrop ? image : _applyCrop(image, recipe);
+  }
 
-    if (crop.flipH || crop.flipV) {
-      final direction = crop.flipH && crop.flipV
-          ? img.FlipDirection.both
-          : crop.flipH
-              ? img.FlipDirection.horizontal
-              : img.FlipDirection.vertical;
-      image = img.copyFlip(image, direction: direction);
-    }
-    if (crop.rotation != 0) {
-      image = img.copyRotate(image, angle: crop.rotation);
-    }
-    if (crop.perspH != 0 || crop.perspV != 0) {
-      image = _applyPerspective(image, crop.perspH, crop.perspV);
-    }
-    return image;
+  static EditorTargetGeometry _straightenedSize(
+    int width,
+    int height,
+    double degrees,
+  ) {
+    final scale = EditorGeometry.straightenScale(
+      width.toDouble(),
+      height.toDouble(),
+      degrees,
+    );
+    return EditorTargetGeometry(
+      width: math.max(1, (width * scale).floor()),
+      height: math.max(1, (height * scale).floor()),
+    );
+  }
+
+  /// 기울기를 바로잡고, 생긴 빈 모서리가 보이지 않게 안쪽만 남긴다.
+  static img.Image _applyStraighten(img.Image source, double degrees) {
+    if (degrees == 0) return source;
+    final size = _straightenedSize(source.width, source.height, degrees);
+    return _resample(
+      source,
+      size.width,
+      size.height,
+      _InverseMap.straighten(degrees),
+    );
   }
 
   static img.Image _applyCrop(img.Image image, EditorRenderRecipe recipe) {
@@ -166,34 +192,82 @@ class EditorSpatialRenderer {
     double horizontalDegrees,
     double verticalDegrees,
   ) {
-    final shearX = math.tan(horizontalDegrees * math.pi / 180);
-    final shearY = math.tan(verticalDegrees * math.pi / 180);
-    final width = source.width;
-    final height = source.height;
-    final centerX = (width - 1) / 2.0;
-    final centerY = (height - 1) / 2.0;
-    final destination = img.Image(width: width, height: height);
-    final rawDenominator = 1 - shearX * shearY;
-    final denominator = rawDenominator.abs() < 0.0001 ? 0.0001 : rawDenominator;
+    return _resample(
+      source,
+      source.width,
+      source.height,
+      _InverseMap.perspective(
+        source.width,
+        source.height,
+        horizontalDegrees,
+        verticalDegrees,
+      ),
+    );
+  }
 
-    for (var y = 0; y < height; y++) {
-      for (var x = 0; x < width; x++) {
-        final dx = x - centerX;
-        final dy = y - centerY;
-        final sourceX = (dx - shearY * dy) / denominator + centerX;
-        final sourceY = (dy - shearX * dx) / denominator + centerY;
-        if (sourceX >= 0 &&
-            sourceX < width - 1 &&
-            sourceY >= 0 &&
-            sourceY < height - 1) {
+  /// 결과의 각 자리를 [map]으로 원본 자리에 옮겨 이웃 네 픽셀을 섞는다.
+  static img.Image _resample(
+    img.Image source,
+    int width,
+    int height,
+    _InverseMap map,
+  ) {
+    final destination =
+        img.Image.fromResized(source, width: width, height: height);
+    final sourceCenterX = (source.width - 1) / 2;
+    final sourceCenterY = (source.height - 1) / 2;
+    final centerX = (width - 1) / 2;
+    final centerY = (height - 1) / 2;
+    final maxX = source.width - 1.0;
+    final maxY = source.height - 1.0;
+
+    if (source.format != img.Format.uint8 || source.hasPalette) {
+      for (var y = 0; y < height; y++) {
+        for (var x = 0; x < width; x++) {
+          final dx = x - centerX;
+          final dy = y - centerY;
           destination.setPixel(
             x,
             y,
-            source.getPixelInterpolate(sourceX, sourceY),
+            source.getPixelInterpolate(
+              (map.xx * dx + map.xy * dy + sourceCenterX).clamp(0.0, maxX),
+              (map.yx * dx + map.yy * dy + sourceCenterY).clamp(0.0, maxY),
+              interpolation: img.Interpolation.linear,
+            ),
           );
-        } else {
-          destination.setPixelRgba(x, y, 0, 0, 0, 255);
         }
+      }
+      return destination;
+    }
+
+    // 큰 사진에서도 빠르도록 바이트를 직접 읽고 쓴다.
+    final channels = source.numChannels;
+    final input = source.toUint8List();
+    final output = destination.toUint8List();
+    final sourceStride = source.width * channels;
+    var target = 0;
+    for (var y = 0; y < height; y++) {
+      final dy = y - centerY;
+      var sourceX = map.xx * -centerX + map.xy * dy + sourceCenterX;
+      var sourceY = map.yx * -centerX + map.yy * dy + sourceCenterY;
+      for (var x = 0; x < width; x++) {
+        final sx = sourceX < 0 ? 0.0 : (sourceX > maxX ? maxX : sourceX);
+        final sy = sourceY < 0 ? 0.0 : (sourceY > maxY ? maxY : sourceY);
+        final x0 = sx.toInt();
+        final y0 = sy.toInt();
+        final fx = sx - x0;
+        final fy = sy - y0;
+        final top = y0 * sourceStride + x0 * channels;
+        final right = x0 < maxX ? channels : 0;
+        final below = y0 < maxY ? sourceStride : 0;
+        for (var c = 0; c < channels; c++) {
+          final upper = input[top + c] * (1 - fx) + input[top + right + c] * fx;
+          final lower = input[top + below + c] * (1 - fx) +
+              input[top + below + right + c] * fx;
+          output[target++] = (upper * (1 - fy) + lower * fy + 0.5).toInt();
+        }
+        sourceX += map.xx;
+        sourceY += map.yx;
       }
     }
     return destination;
@@ -279,18 +353,56 @@ class EditorSpatialRenderer {
         crop.expandRight,
       );
     }
-    if (!skipCrop) {
-      final bounds = _cropBounds(mask.width, mask.height, recipe);
-      if (bounds != null) mask = mask._crop(bounds);
+    if (!skipTransforms) {
+      if (crop.flipH) mask = mask.flipHorizontal();
+      if (crop.flipV) mask = mask.flipVertical();
+      if (crop.rotation != 0) mask = mask.rotate(crop.rotation);
+      if (crop.perspH != 0 || crop.perspV != 0) {
+        mask = mask.perspective(crop.perspH, crop.perspV);
+      }
     }
-    if (skipTransforms) return mask;
-    if (crop.flipH) mask = mask.flipHorizontal();
-    if (crop.flipV) mask = mask.flipVertical();
-    if (crop.rotation != 0) mask = mask.rotate(crop.rotation);
-    if (crop.perspH != 0 || crop.perspV != 0) {
-      mask = mask.perspective(crop.perspH, crop.perspV);
-    }
-    return mask;
+    if (skipCrop) return mask;
+    final bounds = _cropBounds(mask.width, mask.height, recipe);
+    return bounds == null ? mask : mask._crop(bounds);
+  }
+}
+
+/// 결과 사진의 중심에서 잰 거리를 원본의 거리로 되돌리는 2×2 행렬.
+class _InverseMap {
+  final double xx;
+  final double xy;
+  final double yx;
+  final double yy;
+
+  const _InverseMap(this.xx, this.xy, this.yx, this.yy);
+
+  factory _InverseMap.straighten(double degrees) {
+    final radians = degrees * math.pi / 180;
+    final cosine = math.cos(radians);
+    final sine = math.sin(radians);
+    return _InverseMap(cosine, sine, -sine, cosine);
+  }
+
+  factory _InverseMap.perspective(
+    int width,
+    int height,
+    double horizontalDegrees,
+    double verticalDegrees,
+  ) {
+    final a = math.tan(horizontalDegrees * math.pi / 180);
+    final b = math.tan(verticalDegrees * math.pi / 180);
+    final scale = 1 /
+        (EditorGeometry.perspectiveDenominator(
+              horizontalDegrees,
+              verticalDegrees,
+            ) *
+            EditorGeometry.perspectiveFill(
+              width.toDouble(),
+              height.toDouble(),
+              horizontalDegrees,
+              verticalDegrees,
+            ));
+    return _InverseMap(scale, -b * scale, -a * scale, scale);
   }
 }
 
@@ -403,51 +515,43 @@ class EditorSpatialMask {
 
   EditorSpatialMask rotate(double angle) {
     if (!isValid) return this;
-    final normalized = angle % 360.0;
-    if ((normalized % 90.0) == 0.0) {
-      switch (normalized ~/ 90.0) {
-        case 1:
-          return _rotate90();
-        case 2:
-          return _rotate180();
-        case 3:
-          return _rotate270();
-        default:
-          return this;
-      }
-    }
+    final turned = switch (EditorGeometry.quarterTurns(angle)) {
+      1 => _rotate90(),
+      2 => _rotate180(),
+      3 => _rotate270(),
+      _ => this,
+    };
+    final degrees = EditorGeometry.straighten(angle);
+    if (degrees == 0) return turned;
+    final size = EditorSpatialRenderer._straightenedSize(
+      turned.width,
+      turned.height,
+      degrees,
+    );
+    return turned._resample(
+      size.width,
+      size.height,
+      _InverseMap.straighten(degrees),
+    );
+  }
 
-    final radians = normalized * math.pi / 180.0;
-    final cosine = math.cos(radians);
-    final sine = math.sin(radians);
-    final outputWidth =
-        ((width * cosine).abs() + (height * sine).abs()).toInt();
-    final outputHeight =
-        ((width * sine).abs() + (height * cosine).abs()).toInt();
-    if (outputWidth <= 0 || outputHeight <= 0) return this;
-    final output = Float32List(outputWidth * outputHeight);
-    final sourceCenterX = 0.5 * width;
-    final sourceCenterY = 0.5 * height;
-    final destinationCenterX = 0.5 * outputWidth;
-    final destinationCenterY = 0.5 * outputHeight;
-    for (var y = 0; y < outputHeight; y++) {
-      for (var x = 0; x < outputWidth; x++) {
-        final sourceX = sourceCenterX +
-            (x - destinationCenterX) * cosine +
-            (y - destinationCenterY) * sine;
-        final sourceY = sourceCenterY -
-            (x - destinationCenterX) * sine +
-            (y - destinationCenterY) * cosine;
-        if (sourceX >= 0 &&
-            sourceX < width - 1 &&
-            sourceY >= 0 &&
-            sourceY < height - 1) {
-          output[y * outputWidth + x] =
-              data[sourceY.toInt() * width + sourceX.toInt()];
-        }
+  EditorSpatialMask _resample(int width, int height, _InverseMap map) {
+    final output = Float32List(width * height);
+    final centerX = (width - 1) / 2;
+    final centerY = (height - 1) / 2;
+    for (var y = 0; y < height; y++) {
+      for (var x = 0; x < width; x++) {
+        final dx = x - centerX;
+        final dy = y - centerY;
+        output[y * width + x] = _sampleLinear(
+          (map.xx * dx + map.xy * dy + (this.width - 1) / 2)
+              .clamp(0.0, this.width - 1.0),
+          (map.yx * dx + map.yy * dy + (this.height - 1) / 2)
+              .clamp(0.0, this.height - 1.0),
+        );
       }
     }
-    return EditorSpatialMask(output, outputWidth, outputHeight);
+    return EditorSpatialMask(output, width, height);
   }
 
   EditorSpatialMask _rotate90() {
@@ -481,30 +585,20 @@ class EditorSpatialMask {
   }
 
   EditorSpatialMask perspective(
-      double horizontalDegrees, double verticalDegrees) {
+    double horizontalDegrees,
+    double verticalDegrees,
+  ) {
     if (!isValid) return this;
-    final shearX = math.tan(horizontalDegrees * math.pi / 180);
-    final shearY = math.tan(verticalDegrees * math.pi / 180);
-    final centerX = (width - 1) / 2.0;
-    final centerY = (height - 1) / 2.0;
-    final rawDenominator = 1 - shearX * shearY;
-    final denominator = rawDenominator.abs() < 0.0001 ? 0.0001 : rawDenominator;
-    final output = Float32List(data.length);
-    for (var y = 0; y < height; y++) {
-      for (var x = 0; x < width; x++) {
-        final dx = x - centerX;
-        final dy = y - centerY;
-        final sourceX = (dx - shearY * dy) / denominator + centerX;
-        final sourceY = (dy - shearX * dx) / denominator + centerY;
-        if (sourceX >= 0 &&
-            sourceX < width - 1 &&
-            sourceY >= 0 &&
-            sourceY < height - 1) {
-          output[y * width + x] = _sampleLinear(sourceX, sourceY);
-        }
-      }
-    }
-    return EditorSpatialMask(output, width, height);
+    return _resample(
+      width,
+      height,
+      _InverseMap.perspective(
+        width,
+        height,
+        horizontalDegrees,
+        verticalDegrees,
+      ),
+    );
   }
 
   double _sampleLinear(double x, double y) {

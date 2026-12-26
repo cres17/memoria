@@ -22,10 +22,15 @@ class EditorToolResetController {
   EditorToolResetResult reset(String? toolId, EditorEditState state) {
     switch (toolId) {
       case 'filter':
+        // 필터만 뺀다. 노출·대비처럼 직접 맞춘 보정은 그대로 둔다.
         state
+          ..params = paramsAfterPresetChange(
+            current: state.params,
+            previous: state.selectedPreset,
+            next: null,
+          )
           ..selectedPreset = null
           ..intensity = 1
-          ..params = AdjustParams.zero
           ..syncCurvesFromParams();
         return const EditorToolResetResult(
           invalidatePresetSelection: true,
@@ -86,10 +91,7 @@ class EditorToolResetController {
           ..cropBottom = 1;
         break;
       case 'rotate':
-        state
-          ..rotation = 0
-          ..flipH = false
-          ..flipV = false;
+        state.clearRotation();
         break;
       case 'perspective':
         state

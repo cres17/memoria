@@ -42,7 +42,7 @@ class CropState {
   final double cropTop; // 0.0 ~ 1.0
   final double cropRight; // 0.0 ~ 1.0
   final double cropBottom; // 0.0 ~ 1.0
-  final double rotation; // degrees -45..+45
+  final double rotation; // degrees -180..+180, 시계 방향. 90도 단위 + 기울기
   final bool flipH;
   final bool flipV;
   final double perspH; // degrees

@@ -275,7 +275,8 @@ EditorRenderRecipe _highImpactRecipe({Uint8List? lutBytes}) =>
       ),
       lutBytes: lutBytes,
       intensity: 0.82,
-      crop: const CropState(flipH: true),
+      // 자르기는 뒤집기 다음이다. 예전 순서와 같은 자리를 자르도록 반 픽셀을 맞췄다.
+      crop: const CropState(centerX: 0.4985, flipH: true),
       cropAspectRatio: 4 / 3,
       effect: ArtisticEffect.dramaBright1,
       effectStrength: 0.65,

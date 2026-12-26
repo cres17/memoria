@@ -118,6 +118,7 @@ class EditorRenderer {
     bool skipCrop = false,
     bool skipTransforms = false,
     bool skipExpand = false,
+    bool skipHeal = false,
   }) {
     final spatial = EditorSpatialRenderer.apply(
       source,
@@ -125,6 +126,7 @@ class EditorRenderer {
       skipCrop: skipCrop,
       skipTransforms: skipTransforms,
       skipExpand: skipExpand,
+      skipHeal: skipHeal,
     );
     final longest = math.max(spatial.width, spatial.height);
     if (longest <= maxLongEdge) return spatial;

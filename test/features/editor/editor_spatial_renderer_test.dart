@@ -30,8 +30,9 @@ void main() {
     final preview = EditorSpatialRenderer.apply(source, recipe);
     final exported = EditorSpatialRenderer.apply(source, recipe);
 
-    expect(preview.width, 6);
-    expect(preview.height, 6);
+    // 8×6을 돌리면 6×8이고, 돌린 뒤 보이는 그대로 왼쪽 1/4을 잘라 낸다.
+    expect(preview.width, 4);
+    expect(preview.height, 8);
     expect(preview.getBytes(), exported.getBytes());
   });
 
@@ -72,8 +73,27 @@ void main() {
     expect(transformed.width, source.width);
     expect(transformed.height, source.height);
     expect(transformed.getBytes(), isNot(orderedEquals(source.getBytes())));
-    expect(transformed.getPixel(0, 0).r, 0);
-    expect(transformed.getPixel(0, 0).g, 0);
+  });
+
+  test('straightening and perspective leave no empty corners', () {
+    final source = img.Image(width: 60, height: 40)
+      ..clear(img.ColorRgb8(200, 180, 160));
+    for (final crop in const [
+      CropState(rotation: 12),
+      CropState(rotation: -44),
+      CropState(rotation: 97),
+      CropState(perspH: 15, perspV: -8),
+      CropState(rotation: -20, perspH: -12, flipH: true),
+    ]) {
+      final transformed = EditorSpatialRenderer.apply(source, _recipe(crop));
+      for (final pixel in transformed) {
+        expect([pixel.r, pixel.g, pixel.b], [200, 180, 160]);
+      }
+      final geometry =
+          EditorSpatialRenderer.outputGeometry(60, 40, _recipe(crop));
+      expect((geometry.width, geometry.height),
+          (transformed.width, transformed.height));
+    }
   });
 
   test('zero production perspective is an exact no-op', () {
@@ -106,9 +126,9 @@ void main() {
       recipe,
     );
 
-    expect(transformed.width, 4);
-    expect(transformed.height, 4);
-    expect(transformed.data[2 * transformed.width + 1], 1);
+    expect(transformed.width, 3);
+    expect(transformed.height, 5);
+    expect(transformed.data[2 * transformed.width], 1);
     expect(
       transformed.data.where((value) => value > 0.5),
       hasLength(1),

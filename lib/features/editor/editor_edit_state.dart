@@ -1,3 +1,5 @@
+import 'dart:ui' show Offset, Rect;
+
 import 'package:memoria/domain/models/adjust_params.dart';
 import 'package:memoria/domain/models/crop_ratio_preset.dart';
 import 'package:memoria/domain/models/curve_data.dart';
@@ -8,7 +10,22 @@ import 'package:memoria/engine/artistic_effects.dart';
 import 'package:memoria/engine/blend_modes.dart' as bm;
 import 'package:memoria/engine/local_adjust.dart';
 import 'package:memoria/engine/portrait_engine.dart';
+import 'package:memoria/features/editor/editor_geometry.dart';
 import 'package:memoria/features/editor/editor_state_adapter.dart';
+
+/// 필터를 바꾸거나 뺄 때 남길 보정값.
+///
+/// 사용자가 직접 맞춘 보정은 지킨다. 이전 필터가 함께 넣은 값 그대로일 때만
+/// 새 필터가 가진 값으로 바꾼다.
+AdjustParams paramsAfterPresetChange({
+  required AdjustParams current,
+  required FilterPreset? previous,
+  required FilterPreset? next,
+}) {
+  final inherited = previous?.params ?? AdjustParams.zero;
+  final untouched = current.toJsonString() == inherited.toJsonString();
+  return untouched ? next?.params ?? AdjustParams.zero : current;
+}
 
 /// Mutable owner of every user-editable value on [EditorPage].
 ///
@@ -94,6 +111,100 @@ class EditorEditState {
   bool lensActive = false;
   double lensFocusDepth = 0;
   double lensMaxRadius = 8;
+
+  Rect get cropRect => Rect.fromLTRB(cropLeft, cropTop, cropRight, cropBottom);
+
+  set cropRect(Rect rect) {
+    cropLeft = rect.left.clamp(0.0, 1.0);
+    cropTop = rect.top.clamp(0.0, 1.0);
+    cropRight = rect.right.clamp(0.0, 1.0);
+    cropBottom = rect.bottom.clamp(0.0, 1.0);
+    cropCenterX = (cropLeft + cropRight) / 2;
+    cropCenterY = (cropTop + cropBottom) / 2;
+  }
+
+  /// 보이는 그대로 90도 돌린다. 자른 자리와 사진 위에 찍어 둔 보정도 함께 돈다.
+  void turnQuarter({required bool clockwise}) {
+    rotation = EditorGeometry.normalizeRotation(
+      rotation + (clockwise ? 90 : -90),
+    );
+    cropRect = EditorGeometry.rotateRect(cropRect, clockwise: clockwise);
+    // 3:4로 자른 사진은 돌리면 4:3이 된다. 비율 이름만 남아 다시 잘리지 않게 한다.
+    if (cropRatio != CropRatioPreset.r1x1) cropRatio = CropRatioPreset.free;
+    final horizontal = perspectiveH;
+    perspectiveH = _negate(perspectiveV);
+    perspectiveV = _negate(horizontal);
+    _movePlacedEdits(
+      (point) => EditorGeometry.rotatePoint(point, clockwise: clockwise),
+    );
+  }
+
+  /// 보이는 그대로 좌우([horizontal]) 또는 상하로 뒤집는다.
+  void mirror({required bool horizontal}) {
+    if (horizontal) {
+      flipH = !flipH;
+    } else {
+      flipV = !flipV;
+      tiltFocusCenter = 1 - tiltFocusCenter;
+    }
+    rotation = EditorGeometry.normalizeRotation(_negate(rotation));
+    perspectiveH = _negate(perspectiveH);
+    perspectiveV = _negate(perspectiveV);
+    cropRect = EditorGeometry.mirrorRect(cropRect, horizontal: horizontal);
+    _movePlacedEdits(
+      (point) => horizontal
+          ? Offset(1 - point.dx, point.dy)
+          : Offset(point.dx, 1 - point.dy),
+    );
+  }
+
+  /// 90도 단위로 돌린 것은 두고 기울기만 정한다.
+  void straighten(double degrees) {
+    rotation = EditorGeometry.normalizeRotation(
+      (rotation / 90).round() * 90.0 + degrees.clamp(-44.9, 44.9),
+    );
+  }
+
+  /// 돌리고 뒤집은 것을 하나씩 되돌려, 자른 자리와 찍어 둔 보정도 제자리로 보낸다.
+  void clearRotation() {
+    while (EditorGeometry.quarterTurns(rotation) != 0) {
+      turnQuarter(clockwise: false);
+    }
+    if (flipH) mirror(horizontal: true);
+    if (flipV) mirror(horizontal: false);
+    rotation = 0;
+  }
+
+  static double _negate(double value) => value == 0 ? 0 : -value;
+
+  void _movePlacedEdits(Offset Function(Offset point) move) {
+    final selective = move(Offset(selectiveX, selectiveY));
+    selectiveX = selective.dx;
+    selectiveY = selective.dy;
+    for (var i = 0; i < selectiveExtras.length; i++) {
+      final point = selectiveExtras[i];
+      final moved = move(Offset(point.x, point.y));
+      selectiveExtras[i] = SelectivePointState(
+        x: moved.dx,
+        y: moved.dy,
+        brightness: point.brightness,
+        contrast: point.contrast,
+        saturation: point.saturation,
+        radius: point.radius,
+      );
+    }
+    for (var i = 0; i < brushStrokes.length; i++) {
+      final stroke = brushStrokes[i];
+      final moved = move(Offset(stroke.x, stroke.y));
+      brushStrokes[i] = DodgeBurnStroke(
+        x: moved.dx,
+        y: moved.dy,
+        radius: stroke.radius,
+        strength: stroke.strength,
+        isDodge: stroke.isDodge,
+      );
+    }
+  }
 
   EditorStateSnapshot toSnapshot({required String localSubTabName}) =>
       EditorStateSnapshot(

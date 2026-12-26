@@ -3,6 +3,7 @@ import 'package:memoria/domain/models/adjust_params.dart';
 import 'package:memoria/domain/models/crop_ratio_preset.dart';
 import 'package:memoria/domain/models/edit_operation.dart';
 import 'package:memoria/domain/models/curve_data.dart';
+import 'package:memoria/domain/models/filter_preset.dart';
 import 'package:memoria/engine/artistic_effects.dart';
 import 'package:memoria/engine/blend_modes.dart' as bm;
 import 'package:memoria/engine/local_adjust.dart';
@@ -48,6 +49,19 @@ void main() {
     expect(state.params.luminanceNR, 20);
     expect(state.params.lightLeakStrength, 15);
     expect(state.curves[CurveChannel.rgb], curve);
+  });
+
+  test('removing a filter keeps the adjustments made by hand', () {
+    final state = EditorEditState()
+      ..params = const AdjustParams(exposure: 1)
+      ..selectedPreset = BuiltinPresets.fujiProvia
+      ..intensity = 0.4;
+
+    controller.reset('filter', state);
+
+    expect(state.selectedPreset, isNull);
+    expect(state.intensity, 1);
+    expect(state.params.exposure, 1);
   });
 }
 
