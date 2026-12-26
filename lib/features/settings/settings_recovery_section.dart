@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/l10n/strings.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/app_dialog.dart';
 import '../../data/repositories/filter_index_recovery_service.dart';
 import '../../data/repositories/preferences_recovery_service.dart';
 
@@ -444,43 +445,21 @@ class _SettingsRecoverySectionState extends State<SettingsRecoverySection> {
   Future<void> _confirmDiscard(SettingsRecoveryCandidate candidate) async {
     if (!mounted) return;
     final isFilterIndex = candidate.kind == SettingsRecoveryKind.filterIndex;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.oceanMid,
-        title: Text(
-          S.get('settings.recovery_discard_title'),
-          style: const TextStyle(color: AppColors.textOnDark),
-        ),
-        content: Text(
-          S.get(isFilterIndex
-              ? 'settings.recovery_index_discard_body'
-              : 'settings.recovery_discard_body'),
-          style: const TextStyle(color: AppColors.textOnDarkSub),
-        ),
-        actions: [
-          TextButton(
-            key: const Key('settings-recovery-discard-cancel'),
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(
-              S.get('settings.clear_cache_cancel'),
-              style: const TextStyle(color: AppColors.textOnDarkTert),
-            ),
-          ),
-          TextButton(
-            key: const Key('settings-recovery-discard-confirm'),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(
-              S.get(isFilterIndex
-                  ? 'settings.recovery_discard_original'
-                  : 'settings.recovery_discard_reset'),
-              style: const TextStyle(color: AppColors.accentError),
-            ),
-          ),
-        ],
-      ),
+    final confirmed = await showAppConfirm(
+      context,
+      title: S.get('settings.recovery_discard_title'),
+      body: S.get(isFilterIndex
+          ? 'settings.recovery_index_discard_body'
+          : 'settings.recovery_discard_body'),
+      cancelLabel: S.get('settings.clear_cache_cancel'),
+      confirmLabel: S.get(isFilterIndex
+          ? 'settings.recovery_discard_original'
+          : 'settings.recovery_discard_reset'),
+      destructive: true,
+      cancelKey: const Key('settings-recovery-discard-cancel'),
+      confirmKey: const Key('settings-recovery-discard-confirm'),
     );
-    if (confirmed != true) return;
+    if (!confirmed) return;
 
     await widget.controller.discardOriginal(candidate);
     await _refresh();

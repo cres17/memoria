@@ -9,6 +9,7 @@ import 'core/error/crash_reporter.dart';
 import 'core/error/error_handler.dart';
 import 'core/startup/app_startup.dart';
 import 'core/remote_config/remote_config.dart';
+import 'core/theme/app_colors.dart';
 import 'ai/ai_manager.dart';
 import 'engine/gpu_image_view.dart';
 
@@ -43,7 +44,7 @@ void main() async {
     return true;
   };
   ErrorWidget.builder = (details) => Material(
-        color: const Color(0xFFF4FAF5),
+        color: AppColors.mintMist,
         child: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),

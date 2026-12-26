@@ -14,6 +14,16 @@ class TextRasterizer {
     'Dosis',
   ];
 
+  /// 사진에 넣는 글자의 색과 그 이름.
+  static const List<(Color, String)> presetColors = [
+    (Color(0xFFFFFFFF), 'editor.white'),
+    (Color(0xFF000000), 'editor.black'),
+    (Color(0xFFFFEB3B), 'hsl.yellow'),
+    (Color(0xFFF44336), 'hsl.red'),
+    (Color(0xFF2196F3), 'hsl.blue'),
+    (Color(0xFF4CAF50), 'hsl.green'),
+  ];
+
   static Future<Uint8List> rasterize({
     required String text,
     required String fontFamily,

@@ -11,7 +11,6 @@ class AdjustSliderItem {
   final ValueChanged<double>? onChangeStart;
   final ValueChanged<double> onChanged;
   final ValueChanged<double>? onChangeEnd;
-  final Color? accent;
 
   /// 두 번 탭했을 때 돌아갈 값. 기본은 0(범위 밖이면 가장 가까운 값).
   final double? neutral;
@@ -26,7 +25,6 @@ class AdjustSliderItem {
     this.onChangeStart,
     required this.onChanged,
     this.onChangeEnd,
-    this.accent,
     this.neutral,
     this.format,
   });
@@ -53,7 +51,6 @@ class AdjustSlider extends StatelessWidget {
       max: item.max,
       neutral: item.neutral,
       format: item.format,
-      color: item.accent,
       showLabel: showLabel,
       onChangeStart: item.onChangeStart,
       onChanged: item.onChanged,

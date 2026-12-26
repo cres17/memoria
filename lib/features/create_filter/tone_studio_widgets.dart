@@ -64,7 +64,7 @@ class _TonePreview extends StatelessWidget {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(24),
           child: ColoredBox(
-            color: const Color(0xFFE6EEE8),
+            color: AppColors.mintSoft,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -171,7 +171,7 @@ class _PhotoStrip extends StatelessWidget {
       label: S.get('tone.my_photo'),
       excludeSemantics: true,
       child: Material(
-        color: const Color(0xFFE1EEE5),
+        color: AppColors.mintSoft,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           key: const ValueKey('tone-pick-photo'),
@@ -227,7 +227,7 @@ class _PhotoTile extends StatelessWidget {
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(selected ? 11 : 16),
-            child: ColoredBox(color: const Color(0xFFDDE8E0), child: child),
+            child: ColoredBox(color: AppColors.oceanBlue, child: child),
           ),
         ),
       ),

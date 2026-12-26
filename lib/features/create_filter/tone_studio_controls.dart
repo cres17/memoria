@@ -473,7 +473,7 @@ class _ChoiceRow extends StatelessWidget {
       label: choice.label,
       excludeSemantics: true,
       child: Material(
-        color: choice.selected ? AppColors.oceanFoam : const Color(0xFFEDF5EF),
+        color: choice.selected ? AppColors.oceanFoam : AppColors.mintSoft,
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           onTap: choice.onTap,
@@ -610,7 +610,7 @@ class _SliderRow extends StatelessWidget {
                 trackHeight: 4,
                 trackShape: track,
                 activeTrackColor: AppColors.oceanFoam,
-                inactiveTrackColor: const Color(0xFFDCE9DF),
+                inactiveTrackColor: AppColors.oceanBlue,
                 thumbColor: AppColors.oceanFoam,
                 overlayShape: const RoundSliderOverlayShape(overlayRadius: 20),
               ),

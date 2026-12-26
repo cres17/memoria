@@ -7,6 +7,9 @@ import '../../../core/utils/platform_utils.dart';
 class EditorChip extends StatelessWidget {
   final String label;
   final IconData? icon;
+
+  /// 이 항목이 나타내는 사진의 색. 이름 앞에 점으로 보여 준다.
+  final Color? swatch;
   final bool selected;
 
   /// 이 항목의 값이 바뀌어 있으면 작은 점을 붙인다.
@@ -17,6 +20,7 @@ class EditorChip extends StatelessWidget {
     super.key,
     required this.label,
     this.icon,
+    this.swatch,
     required this.selected,
     this.changed = false,
     required this.onTap,
@@ -48,10 +52,10 @@ class EditorChip extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 13),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: selected ? AppColors.oceanTeal : Colors.white,
+              color: selected ? AppColors.oceanFoam : Colors.white,
               borderRadius: BorderRadius.circular(17),
               border: Border.all(
-                color: selected ? AppColors.oceanTeal : AppColors.oceanNavy,
+                color: selected ? AppColors.oceanFoam : AppColors.oceanNavy,
               ),
             ),
             child: Row(
@@ -60,6 +64,20 @@ class EditorChip extends StatelessWidget {
                 if (icon != null) ...[
                   Icon(icon, size: 16, color: foreground),
                   const SizedBox(width: 5),
+                ],
+                if (swatch != null) ...[
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: swatch,
+                      shape: BoxShape.circle,
+                      border: selected
+                          ? Border.all(color: Colors.white, width: 1)
+                          : null,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
                 ],
                 Text(
                   label,
@@ -77,8 +95,8 @@ class EditorChip extends StatelessWidget {
                     height: 6,
                     decoration: BoxDecoration(
                       color: selected
-                          ? const Color(0xFFFFC400)
-                          : const Color(0xFFE5484D),
+                          ? AppColors.accentOnDark
+                          : AppColors.accentMark,
                       shape: BoxShape.circle,
                     ),
                   ),

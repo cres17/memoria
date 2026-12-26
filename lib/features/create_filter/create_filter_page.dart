@@ -718,7 +718,7 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
       }
     }
     return Scaffold(
-      backgroundColor: const Color(0xFFF4FAF5),
+      backgroundColor: AppColors.mintMist,
       body: Stack(
         children: [
           const Positioned.fill(
@@ -728,9 +728,9 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    Color(0xFFF7FFF9),
-                    Color(0xFFE8F5EC),
-                    Color(0xFFF7F1E8),
+                    AppColors.mintMist,
+                    AppColors.mintSoft,
+                    AppColors.mintMist,
                   ],
                   stops: [0, 0.58, 1],
                 ),
@@ -746,10 +746,10 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
                 height: 250,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: const Color(0xFF92D5A7).withValues(alpha: 0.22),
+                  color: AppColors.accentOnDark.withValues(alpha: 0.22),
                   boxShadow: const [
                     BoxShadow(
-                      color: Color(0x3392D5A7),
+                      color: Color(0x338FDDA8),
                       blurRadius: 80,
                       spreadRadius: 25,
                     ),
@@ -767,10 +767,10 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
                 height: 240,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: const Color(0xFFFFD9A8).withValues(alpha: 0.2),
+                  color: AppColors.accentGlow.withValues(alpha: 0.3),
                   boxShadow: const [
                     BoxShadow(
-                      color: Color(0x33FFD9A8),
+                      color: Color(0x4DC9EBD2),
                       blurRadius: 70,
                       spreadRadius: 22,
                     ),

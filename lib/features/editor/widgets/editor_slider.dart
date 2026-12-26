@@ -20,7 +20,6 @@ class EditorSlider extends StatelessWidget {
   /// 두 번 눌렀을 때 돌아갈 값. 기본은 0(범위 밖이면 가장 가까운 값).
   final double? neutral;
   final String Function(double value)? format;
-  final Color? color;
 
   /// 고른 항목의 이름을 위쪽 칩이 이미 보여 주고 있으면 끈다.
   final bool showLabel;
@@ -37,7 +36,6 @@ class EditorSlider extends StatelessWidget {
     this.onChangeEnd,
     this.neutral,
     this.format,
-    this.color,
     this.showLabel = true,
   });
 
@@ -90,7 +88,7 @@ class EditorSlider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final active = color ?? AppColors.oceanFoam;
+    const active = AppColors.oceanFoam;
     final changed = (value - _neutral).abs() > (max - min) * 0.001;
     final span = max - min;
     // 이름·막대·값을 하나로 묶어 화면 낭독기가 "노출, +0.5, 슬라이더"로 읽는다.

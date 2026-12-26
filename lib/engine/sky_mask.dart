@@ -25,7 +25,8 @@ class SkyMask {
     final fx = x - x0;
     final fy = y - y0;
     final top = data[y0 * width + x0] * (1 - fx) + data[y0 * width + x1] * fx;
-    final bottom = data[y1 * width + x0] * (1 - fx) + data[y1 * width + x1] * fx;
+    final bottom =
+        data[y1 * width + x0] * (1 - fx) + data[y1 * width + x1] * fx;
     return top * (1 - fy) + bottom * fy;
   }
 }
@@ -73,7 +74,8 @@ SkyMask detectSky(img.Image image, {int maxEdge = 256}) {
           luma[math.max(y - 1, 0) * w + x];
       final gradient = lx.abs() + ly.abs();
 
-      final blueSky = b >= r + 0.02 && b >= g - 0.02 && l > 0.30 && gradient < 0.15;
+      final blueSky =
+          b >= r + 0.02 && b >= g - 0.02 && l > 0.30 && gradient < 0.15;
       final cloud = l > 0.72 && sat < 0.22 && gradient < 0.10;
       if (blueSky) blue[y * w + x] = 1;
       if (blueSky || cloud) candidate[y * w + x] = 1;
@@ -221,8 +223,11 @@ class SkyAdjust {
   bool get isNeutral => brightness == 0 && saturation == 0 && warmth == 0;
 }
 
+// 화면의 AppColors.maskTint와 같은 색. 픽셀 계산이라 0~1 값으로 둔다.
+const _maskRed = 0x35 / 255, _maskGreen = 0xC7 / 255, _maskBlue = 0x7F / 255;
+
 /// 하늘 영역에만 [adjust]를 적용한 새 이미지를 돌려준다.
-/// [showMask]가 true면 보정 대신 하늘로 본 영역을 붉게 표시한다(영역 확인용).
+/// [showMask]가 true면 보정 대신 하늘로 본 영역을 초록으로 덧칠한다(영역 확인용).
 img.Image applySkyAdjust(
   img.Image image,
   SkyAdjust adjust, {
@@ -252,9 +257,9 @@ img.Image applySkyAdjust(
 
       double nr, ng, nb;
       if (showMask) {
-        nr = r * 0.4 + 0.6;
-        ng = g * 0.4;
-        nb = bl * 0.4;
+        nr = r * 0.4 + 0.6 * _maskRed;
+        ng = g * 0.4 + 0.6 * _maskGreen;
+        nb = bl * 0.4 + 0.6 * _maskBlue;
       } else {
         final luma = 0.299 * r + 0.587 * g + 0.114 * bl;
         nr = luma + (r - luma) * (1 + s);

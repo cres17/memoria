@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:memoria/core/theme/app_colors.dart';
+import 'package:memoria/core/widgets/app_dialog.dart';
 import 'package:memoria/features/editor/editor_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -87,13 +89,12 @@ void main() {
     expect(find.text('계속 편집'), findsOneWidget);
     expect(find.text('나가기'), findsOneWidget);
     expect(find.textContaining('이어서 편집'), findsOneWidget);
-    expect(
-      find.ancestor(
-        of: find.text('저장하지 않고 나갈까요?'),
-        matching: find.byType(BackdropFilter),
-      ),
-      findsOneWidget,
+    // 다른 확인 창과 같은 틀, 같은 초록 단추를 쓴다.
+    expect(find.byType(AppDialog), findsOneWidget);
+    final leave = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, '나가기'),
     );
+    expect(leave.style!.backgroundColor!.resolve({}), AppColors.oceanFoam);
   });
 
   testWidgets('reset restores the active adjustment to its neutral value',

@@ -339,7 +339,7 @@ class _ToneStudioPageState extends State<ToneStudioPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF4FAF5),
+      backgroundColor: AppColors.mintMist,
       body: SafeArea(
         child: Column(
           children: [

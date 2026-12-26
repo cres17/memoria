@@ -95,7 +95,7 @@ class _DockButton extends StatelessWidget {
                           width: 8,
                           height: 8,
                           decoration: const BoxDecoration(
-                            color: Color(0xFFE5484D),
+                            color: AppColors.accentMark,
                             shape: BoxShape.circle,
                           ),
                         ),
@@ -159,16 +159,23 @@ class _ColorDot extends StatelessWidget {
           width: 44,
           height: 44,
           child: Center(
+            // 검은 점을 골라도 테두리가 보이도록 점과 테두리 사이를 띄운다.
             child: Container(
-              width: 28,
-              height: 28,
+              width: 34,
+              height: 34,
+              padding: const EdgeInsets.all(3),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: color,
                 border: Border.all(
-                  color:
-                      selected ? const Color(0xFFFFC400) : AppColors.cloudMist,
-                  width: selected ? 3 : 1,
+                  color: selected ? AppColors.oceanFoam : Colors.transparent,
+                  width: 2,
+                ),
+              ),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: color,
+                  border: Border.all(color: AppColors.cloudMist),
                 ),
               ),
             ),
@@ -289,7 +296,7 @@ class _SubTabBtn extends StatelessWidget {
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(
-          color: selected ? AppColors.oceanTeal : AppColors.oceanNavy,
+          color: selected ? AppColors.oceanFoam : AppColors.oceanNavy,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Row(
@@ -452,7 +459,7 @@ class _GroupDivider extends StatelessWidget {
             fontFamily: 'NotoSerif',
             fontSize: 12,
             fontWeight: FontWeight.bold,
-            color: Colors.black54,
+            color: AppColors.textSecondary,
           ),
         ),
       ],
@@ -539,24 +546,12 @@ class _EffectChipState extends State<_EffectChip> {
         duration: const Duration(milliseconds: 180),
         width: 84,
         decoration: BoxDecoration(
-          color:
-              widget.selected ? AppColors.oceanTeal : const Color(0xFF0B1C14),
+          color: AppColors.cloudWhite,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: widget.selected
-                ? AppColors.oceanFoam
-                : Colors.white.withValues(alpha: 0.26),
-            width: widget.selected ? 2 : 1.25,
+            color: widget.selected ? AppColors.oceanFoam : AppColors.oceanNavy,
+            width: 2,
           ),
-          boxShadow: widget.selected
-              ? const [
-                  BoxShadow(
-                    color: Color(0x3D75E5B1),
-                    blurRadius: 10,
-                    spreadRadius: 1,
-                  ),
-                ]
-              : null,
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -581,7 +576,7 @@ class _EffectChipState extends State<_EffectChip> {
                         );
                       }
                       return Container(
-                        color: const Color(0xFF102B20),
+                        color: AppColors.mintSoft,
                         alignment: Alignment.center,
                         child:
                             snapshot.connectionState == ConnectionState.waiting
@@ -596,7 +591,7 @@ class _EffectChipState extends State<_EffectChip> {
                                 : Icon(
                                     _iconFor(widget.effect),
                                     size: 20,
-                                    color: Colors.white70,
+                                    color: AppColors.oceanFoam,
                                   ),
                       );
                     },
@@ -614,7 +609,9 @@ class _EffectChipState extends State<_EffectChip> {
                 fontSize: 12,
                 height: 1.1,
                 fontWeight: widget.selected ? FontWeight.bold : FontWeight.w600,
-                color: widget.selected ? Colors.white : Colors.white70,
+                color: widget.selected
+                    ? AppColors.oceanFoam
+                    : AppColors.textSecondary,
               ),
             ),
             if (widget.selected)
@@ -725,7 +722,7 @@ class _PortraitPanel extends StatelessWidget {
           margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           decoration: BoxDecoration(
-            color: isReady ? const Color(0xFFEAF2ED) : const Color(0xFFFFF3D6),
+            color: AppColors.mintSoft,
             borderRadius: BorderRadius.circular(12),
           ),
           child: Row(
@@ -1008,12 +1005,10 @@ class _CreativePanelState extends State<_CreativePanel> {
                 width: 64,
                 margin: const EdgeInsets.only(right: 8),
                 decoration: BoxDecoration(
-                  color: sel ? AppColors.oceanTeal : AppColors.oceanNavy,
+                  color: sel ? AppColors.oceanFoam : AppColors.cloudWhite,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                      color: sel
-                          ? AppColors.oceanFoam
-                          : AppColors.oceanFoam.withValues(alpha: 0.15)),
+                      color: sel ? AppColors.oceanFoam : AppColors.oceanNavy),
                 ),
                 child: Center(
                     child: Text(S.get('editor.none'),
@@ -1130,14 +1125,14 @@ class _CreativePanelState extends State<_CreativePanel> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
-                            color:
-                                sel ? AppColors.oceanTeal : AppColors.oceanNavy,
-                            borderRadius: BorderRadius.circular(8),
+                            color: sel
+                                ? AppColors.oceanFoam
+                                : AppColors.cloudWhite,
+                            borderRadius: BorderRadius.circular(16),
                             border: Border.all(
                               color: sel
                                   ? AppColors.oceanFoam
-                                  : Colors.transparent,
-                              width: 1,
+                                  : AppColors.oceanNavy,
                             ),
                           ),
                           alignment: Alignment.center,
@@ -1168,36 +1163,22 @@ class _CreativePanelState extends State<_CreativePanel> {
                       fontSize: 12,
                       color: AppColors.textOnDarkSub)),
               const SizedBox(width: 12),
-              ...[
-                Colors.white,
-                Colors.black,
-                Colors.yellow,
-                Colors.red,
-                Colors.blue,
-                Colors.green
-              ].map((c) {
-                final sel = widget.textColor == c;
-                return GestureDetector(
-                  onTap: () {
-                    hapticLight();
-                    widget.onTextColor(c);
-                  },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 150),
-                    width: 28,
-                    height: 28,
-                    margin: const EdgeInsets.only(right: 8),
-                    decoration: BoxDecoration(
-                      color: c,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: sel ? AppColors.oceanFoam : Colors.transparent,
-                        width: 2.5,
-                      ),
-                    ),
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final (color, name) in TextRasterizer.presetColors)
+                        _ColorDot(
+                          color: color,
+                          label: S.get(name),
+                          selected: widget.textColor == color,
+                          onTap: () => widget.onTextColor(color),
+                        ),
+                    ],
                   ),
-                );
-              }),
+                ),
+              ),
             ],
           ),
         ],

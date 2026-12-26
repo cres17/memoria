@@ -42,10 +42,7 @@ extension _EditorPageMenus on _EditorPageState {
               ),
             ),
           ),
-          if (_canCompare)
-            _buildCompareButton(color: AppColors.textSecondary)
-          else
-            const SizedBox(width: 48),
+          if (_canCompare) _buildCompareButton() else const SizedBox(width: 48),
           IconButton(
             tooltip: S.get('editor.apply'),
             constraints: const BoxConstraints.tightFor(width: 48, height: 48),
@@ -71,7 +68,9 @@ extension _EditorPageMenus on _EditorPageState {
   }
 
   /// 누르고 있는 동안 원본을 보여 주고, 짧게 누르면 고정한다.
-  Widget _buildCompareButton({required Color color}) {
+  Widget _buildCompareButton({bool onDark = false}) {
+    final idle = onDark ? Colors.white : AppColors.textSecondary;
+    final active = onDark ? AppColors.accentOnDark : AppColors.oceanFoam;
     return Tooltip(
       message: S.get('editor.compare'),
       // 길게 누르기는 원본 보기에 쓰므로 말풍선이 끼어들지 않게 한다.
@@ -113,10 +112,24 @@ extension _EditorPageMenus on _EditorPageState {
           child: SizedBox(
             width: 48,
             height: 48,
-            child: Icon(
-              Icons.compare_rounded,
-              size: 24,
-              color: _showComparePreview ? const Color(0xFFFFC400) : color,
+            child: Center(
+              child: Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: !_showComparePreview
+                      ? Colors.transparent
+                      : onDark
+                          ? AppColors.accentOnDark.withValues(alpha: 0.2)
+                          : AppColors.oceanBlue,
+                ),
+                child: Icon(
+                  Icons.compare_rounded,
+                  size: 24,
+                  color: _showComparePreview ? active : idle,
+                ),
+              ),
             ),
           ),
         ),
@@ -155,10 +168,7 @@ extension _EditorPageMenus on _EditorPageState {
     hapticLight();
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFFF7F7F5),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      backgroundColor: AppColors.cloudSilk,
       isScrollControlled: true,
       builder: (context) {
         return StatefulBuilder(
@@ -176,7 +186,7 @@ extension _EditorPageMenus on _EditorPageState {
                       width: 40,
                       height: 5,
                       decoration: BoxDecoration(
-                        color: Colors.black12,
+                        color: AppColors.cloudMist,
                         borderRadius: BorderRadius.circular(2.5),
                       ),
                     ),
@@ -192,7 +202,7 @@ extension _EditorPageMenus on _EditorPageState {
                               fontFamily: 'NotoSerif',
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
-                              color: Colors.black87,
+                              color: AppColors.textPrimary,
                             ),
                           ),
                           TextButton(
@@ -207,7 +217,7 @@ extension _EditorPageMenus on _EditorPageState {
                                 fontFamily: 'NotoSerif',
                                 fontSize: 14,
                                 fontWeight: FontWeight.bold,
-                                color: Color(0xFFFFC400),
+                                color: AppColors.oceanFoam,
                               ),
                             ),
                           ),
@@ -222,7 +232,7 @@ extension _EditorPageMenus on _EditorPageState {
                         style: const TextStyle(
                           fontFamily: 'NotoSerif',
                           fontSize: 12,
-                          color: Colors.black54,
+                          color: AppColors.textSecondary,
                         ),
                       ),
                     ),
@@ -256,21 +266,20 @@ extension _EditorPageMenus on _EditorPageState {
                             child: AnimatedContainer(
                               duration: const Duration(milliseconds: 180),
                               decoration: BoxDecoration(
-                                color: isFav
-                                    ? Colors.white
-                                    : const Color(0xFFECECE9),
+                                color:
+                                    isFav ? Colors.white : AppColors.cloudVeil,
                                 borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
                                   color: isFav
-                                      ? const Color(0xFFFFC400)
+                                      ? AppColors.oceanFoam
                                       : Colors.transparent,
                                   width: 2.0,
                                 ),
                                 boxShadow: isFav
                                     ? [
                                         BoxShadow(
-                                          color: const Color(0xFFFFC400)
-                                              .withValues(alpha: 0.15),
+                                          color: AppColors.oceanFoam
+                                              .withValues(alpha: 0.1),
                                           blurRadius: 8,
                                           offset: const Offset(0, 3),
                                         ),
@@ -288,8 +297,8 @@ extension _EditorPageMenus on _EditorPageState {
                                           tool.icon,
                                           size: 24,
                                           color: isFav
-                                              ? Colors.black87
-                                              : Colors.black54,
+                                              ? AppColors.textPrimary
+                                              : AppColors.textSecondary,
                                         ),
                                         const SizedBox(height: 6),
                                         Text(
@@ -304,8 +313,8 @@ extension _EditorPageMenus on _EditorPageState {
                                                 ? FontWeight.bold
                                                 : FontWeight.normal,
                                             color: isFav
-                                                ? Colors.black87
-                                                : Colors.black54,
+                                                ? AppColors.textPrimary
+                                                : AppColors.textSecondary,
                                           ),
                                         ),
                                       ],
@@ -318,7 +327,7 @@ extension _EditorPageMenus on _EditorPageState {
                                       child: Icon(
                                         Icons.check_circle_rounded,
                                         size: 16,
-                                        color: Color(0xFFFFC400),
+                                        color: AppColors.oceanFoam,
                                       ),
                                     ),
                                 ],
@@ -356,7 +365,7 @@ extension _EditorPageMenus on _EditorPageState {
                     fontFamily: 'NotoSerif',
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
-                    color: Colors.black54,
+                    color: AppColors.textSecondary,
                   ),
                 ),
               ),
@@ -475,13 +484,13 @@ extension _EditorPageMenus on _EditorPageState {
           children: [
             Container(
               padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFC400).withValues(alpha: 0.12),
+              decoration: const BoxDecoration(
+                color: AppColors.mintSoft,
                 shape: BoxShape.circle,
               ),
               child: Icon(
                 icon,
-                color: Colors.black87,
+                color: AppColors.oceanFoam,
                 size: 20,
               ),
             ),
@@ -496,7 +505,7 @@ extension _EditorPageMenus on _EditorPageState {
                       fontFamily: 'NotoSerif',
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
-                      color: Colors.black87,
+                      color: AppColors.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -541,14 +550,13 @@ extension _EditorPageMenus on _EditorPageState {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFFBE6),
+                  color: AppColors.mintSoft,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFFFE58F)),
                 ),
                 child: Row(
                   children: [
                     const Icon(Icons.lightbulb_outline_rounded,
-                        color: Color(0xFFFAAD14), size: 16),
+                        color: AppColors.oceanFoam, size: 16),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -556,7 +564,7 @@ extension _EditorPageMenus on _EditorPageState {
                         style: const TextStyle(
                           fontFamily: 'NotoSerif',
                           fontSize: 12,
-                          color: Colors.black87,
+                          color: AppColors.textPrimary,
                         ),
                       ),
                     ),
@@ -635,35 +643,23 @@ extension _EditorPageMenus on _EditorPageState {
               margin: const EdgeInsets.symmetric(horizontal: 40),
               padding: const EdgeInsets.all(28),
               decoration: BoxDecoration(
-                color: const Color(
-                    0xE6092717), // Premium dark theme matching oceanFoam
+                color: AppColors.cloudWhite,
                 borderRadius: BorderRadius.circular(24),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.12),
-                  width: 1.5,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.4),
-                    blurRadius: 24,
-                    offset: const Offset(0, 12),
-                  ),
-                ],
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
                     padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.08),
+                    decoration: const BoxDecoration(
+                      color: AppColors.mintSoft,
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
                       _exportForShare
                           ? Icons.ios_share_rounded
                           : Icons.save_alt_rounded,
-                      color: const Color(0xFFFFC400),
+                      color: AppColors.oceanFoam,
                       size: 28,
                     ),
                   ),
@@ -675,8 +671,8 @@ extension _EditorPageMenus on _EditorPageState {
                     style: const TextStyle(
                       fontFamily: 'NotoSerif',
                       fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -685,10 +681,10 @@ extension _EditorPageMenus on _EditorPageState {
                         ? S.get('editor.sharing_sub')
                         : S.get('editor.exporting_sub'),
                     textAlign: TextAlign.center,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontFamily: 'NotoSerif',
                       fontSize: 12,
-                      color: Colors.white.withValues(alpha: 0.7),
+                      color: AppColors.textSecondary,
                       height: 1.4,
                     ),
                   ),
@@ -698,9 +694,9 @@ extension _EditorPageMenus on _EditorPageState {
                       LinearProgressIndicator(
                         value: _exportProgress,
                         minHeight: 4,
-                        backgroundColor: Colors.white.withValues(alpha: 0.1),
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                            Color(0xFFFFC400)),
+                        borderRadius: BorderRadius.circular(2),
+                        color: AppColors.oceanFoam,
+                        backgroundColor: AppColors.oceanBlue,
                       ),
                       const SizedBox(height: 14),
                       Text(
@@ -709,7 +705,7 @@ extension _EditorPageMenus on _EditorPageState {
                           fontFamily: 'NotoSerif',
                           fontSize: 14,
                           fontWeight: FontWeight.bold,
-                          color: Colors.white,
+                          color: AppColors.textPrimary,
                         ),
                       ),
                     ],
@@ -721,11 +717,8 @@ extension _EditorPageMenus on _EditorPageState {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 24, vertical: 10),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.08),
+                        color: AppColors.mintSoft,
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.12),
-                        ),
                       ),
                       child: Text(
                         S.get('editor.cancel_export'),
@@ -733,7 +726,7 @@ extension _EditorPageMenus on _EditorPageState {
                           fontFamily: 'NotoSerif',
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: Colors.white70,
+                          color: AppColors.oceanFoam,
                         ),
                       ),
                     ),

@@ -9,6 +9,7 @@ import '../../core/error/error_handler.dart';
 import '../../core/services/media_permission_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/platform_utils.dart';
+import '../../core/widgets/app_dialog.dart';
 import '../../data/repositories/filter_repository_impl.dart';
 import '../../domain/models/filter_preset.dart';
 import '../../engine/reference_tone.dart';
@@ -178,7 +179,7 @@ class _FiltersPageState extends State<FiltersPage> {
               gradient: const LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [Color(0xFFE4F3E8), Color(0xFFF8F5ED)],
+                colors: [AppColors.mintSoft, AppColors.mintMist],
               ),
               borderRadius: BorderRadius.circular(28),
               border: Border.all(color: Colors.white),
@@ -219,7 +220,7 @@ class _FiltersPageState extends State<FiltersPage> {
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFDDF1E3),
+                                color: AppColors.oceanBlue,
                                 borderRadius: BorderRadius.circular(99),
                               ),
                               child: const Text(
@@ -425,24 +426,15 @@ class _FiltersPageState extends State<FiltersPage> {
   }
 
   Future<void> _deletePreset(String id) async {
-    final shouldDelete = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(S.get('filters.delete_title')),
-        content: Text(S.get('filters.delete_message')),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(S.get('common.cancel')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(S.get('common.delete')),
-          ),
-        ],
-      ),
+    final shouldDelete = await showAppConfirm(
+      context,
+      title: S.get('filters.delete_title'),
+      body: S.get('filters.delete_message'),
+      cancelLabel: S.get('common.cancel'),
+      confirmLabel: S.get('common.delete'),
+      destructive: true,
     );
-    if (shouldDelete != true) return;
+    if (!shouldDelete) return;
     await FilterRepositoryImpl().deletePreset(id);
     await _load();
   }

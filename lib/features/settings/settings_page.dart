@@ -13,6 +13,7 @@ import '../../core/services/export_preferences.dart';
 import '../../core/services/media_permission_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/platform_utils.dart';
+import '../../core/widgets/app_dialog.dart';
 import '../../data/repositories/filter_index_recovery_service.dart';
 import '../../data/repositories/preferences_recovery_service.dart';
 import '../../engine/engine_channel.dart';
@@ -121,29 +122,14 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _clearCache() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        backgroundColor: AppColors.oceanMid,
-        title: Text(S.get('settings.clear_cache_title'),
-            style: const TextStyle(color: AppColors.textOnDark)),
-        content: Text(S.get('settings.clear_cache_body'),
-            style: const TextStyle(color: AppColors.textOnDarkSub)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(S.get('settings.clear_cache_cancel'),
-                style: const TextStyle(color: AppColors.textOnDarkTert)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(S.get('settings.clear_cache_confirm'),
-                style: const TextStyle(color: AppColors.oceanFoam)),
-          ),
-        ],
-      ),
+    final confirmed = await showAppConfirm(
+      context,
+      title: S.get('settings.clear_cache_title'),
+      body: S.get('settings.clear_cache_body'),
+      cancelLabel: S.get('settings.clear_cache_cancel'),
+      confirmLabel: S.get('settings.clear_cache_confirm'),
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
 
     try {
       final temp = await getTemporaryDirectory();

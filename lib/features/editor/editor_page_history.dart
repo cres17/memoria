@@ -32,7 +32,7 @@ extension _EditorHistoryActions on _EditorPageState {
     if (!_canZoom) _zoom.reset();
     // 도구마다 화면에 놓이는 사진이 다르다. 글자는 화면에서 바로 고치고,
     // 지우개·크롭·회전은 자르거나 돌리기 전 사진 위에서 다룬다.
-    // 하늘 도구는 인식한 자리를 붉게 칠해 보여 준다.
+    // 하늘 도구는 인식한 자리를 초록으로 덧칠해 보여 준다.
     if (const {'text', 'sky', 'tilt_shift', 'lens_blur'}.contains(toolId) ||
         !_shownPhotoIsCurrent) {
       _renderPreview();
@@ -91,7 +91,7 @@ extension _EditorHistoryActions on _EditorPageState {
     double? intensity,
   }) =>
       _currentEditorState().toRenderRecipe(
-        // 하늘 도구를 열고 값이 0일 때는 인식한 영역을 붉게 보여 준다.
+        // 하늘 도구를 열고 값이 0일 때는 인식한 영역을 초록으로 덧칠해 보여 준다.
         skyShowMask: !forExport &&
             _isToolActive &&
             _activeToolId == 'sky' &&

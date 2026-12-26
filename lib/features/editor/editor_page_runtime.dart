@@ -1220,7 +1220,7 @@ extension _EditorRuntimeActions on _EditorPageState {
   Future<EditorExportRequest> _buildExportRequest(
       EditorMediaExportAttempt attempt) async {
     final fullDecoded = await _decodedSourceImage();
-    // 하늘 도구를 연 채로 내보내도 영역 확인용 붉은 표시는 결과에 들어가지 않는다.
+    // 하늘 도구를 연 채로 내보내도 영역 확인용 초록 표시는 결과에 들어가지 않는다.
     final recipe = _currentRenderRecipe(forExport: true);
     final resources = fullDecoded == null
         ? const EditorPreparedResources(
@@ -1356,53 +1356,28 @@ extension _EditorRuntimeActions on _EditorPageState {
     final ctrl = TextEditingController();
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.oceanMid,
-        title: Text(
-          S.get('editor.adjustment_preset_save'),
-          style: const TextStyle(
-            fontFamily: 'NotoSerif',
-            color: AppColors.textOnDark,
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
+      builder: (ctx) => AppDialog(
+        title: S.get('editor.adjustment_preset_save'),
         content: TextField(
           controller: ctrl,
           autofocus: true,
           style: const TextStyle(
             fontFamily: 'NotoSerif',
-            color: AppColors.textOnDark,
+            color: AppColors.textPrimary,
           ),
           decoration: InputDecoration(
             hintText: S.get('editor.adjustment_preset_name'),
-            hintStyle: const TextStyle(color: AppColors.textOnDarkTert),
-            filled: true,
-            fillColor: AppColors.oceanNavy,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide.none,
-            ),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(S.get('common.cancel'),
-                style: const TextStyle(color: AppColors.textOnDarkSub)),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.oceanTeal),
-            onPressed: () {
-              final name = ctrl.text.trim();
-              if (name.isNotEmpty) {
-                Navigator.pop(ctx);
-                _saveCustomAdjustment(name);
-              }
-            },
-            child: Text(S.get('editor.adjustment_save')),
-          ),
-        ],
+        cancelLabel: S.get('common.cancel'),
+        confirmLabel: S.get('editor.adjustment_save'),
+        onCancel: () => Navigator.pop(ctx),
+        onConfirm: () {
+          final name = ctrl.text.trim();
+          if (name.isEmpty) return;
+          Navigator.pop(ctx);
+          _saveCustomAdjustment(name);
+        },
       ),
     );
   }
@@ -1410,10 +1385,6 @@ extension _EditorRuntimeActions on _EditorPageState {
   void _showLoadAdjustmentSheet() {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: AppColors.oceanMid,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) => SafeArea(
           top: false,
@@ -1495,7 +1466,7 @@ extension _EditorRuntimeActions on _EditorPageState {
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 14, vertical: 8),
                             decoration: BoxDecoration(
-                              color: AppColors.oceanTeal,
+                              color: AppColors.oceanFoam,
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(
@@ -1789,10 +1760,6 @@ extension _EditorRuntimeActions on _EditorPageState {
   void _showLookMenu() {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: AppColors.oceanMid,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
       builder: (ctx) => SafeArea(
         top: false,
         child: Column(
@@ -1801,7 +1768,7 @@ extension _EditorRuntimeActions on _EditorPageState {
             ListTile(
               leading: Icon(Icons.vertical_split_rounded,
                   color: _splitCompare
-                      ? const Color(0xFFFFC400)
+                      ? AppColors.accentMark
                       : AppColors.textOnDark),
               title: Text(
                   S.get(_splitCompare ? 'editor.split_off' : 'editor.split_on'),
@@ -1958,7 +1925,7 @@ extension _EditorRuntimeActions on _EditorPageState {
           shape: BoxShape.circle,
           color: current ? null : Colors.black45,
           border: Border.all(
-            color: current ? const Color(0xFFFFC400) : Colors.white,
+            color: current ? AppColors.accentOnDark : Colors.white,
             width: 2,
           ),
           boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 4)],
@@ -2097,7 +2064,7 @@ extension _EditorRuntimeActions on _EditorPageState {
         width: 8,
         height: 8,
         decoration: const BoxDecoration(
-          color: Color(0xFFE5484D),
+          color: AppColors.accentMark,
           shape: BoxShape.circle,
         ),
       );
@@ -2148,7 +2115,7 @@ extension _EditorRuntimeActions on _EditorPageState {
                           fontFamily: 'NotoSerif',
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: Colors.black87,
+                          color: AppColors.textPrimary,
                         ),
                       ),
                     ),
@@ -2186,7 +2153,7 @@ extension _EditorRuntimeActions on _EditorPageState {
           alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
-            color: active ? const Color(0xFFFFC400) : Colors.transparent,
+            color: active ? AppColors.oceanBlue : Colors.transparent,
             borderRadius: BorderRadius.circular(20),
           ),
           child: FittedBox(
@@ -2197,7 +2164,7 @@ extension _EditorRuntimeActions on _EditorPageState {
                 Icon(
                   icon,
                   size: 20,
-                  color: active ? Colors.black : AppColors.textSecondary,
+                  color: active ? AppColors.oceanFoam : AppColors.textSecondary,
                 ),
                 const SizedBox(width: 6),
                 Text(
@@ -2206,7 +2173,8 @@ extension _EditorRuntimeActions on _EditorPageState {
                     fontFamily: 'NotoSerif',
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: active ? Colors.black : AppColors.textSecondary,
+                    color:
+                        active ? AppColors.oceanFoam : AppColors.textSecondary,
                   ),
                 ),
               ],

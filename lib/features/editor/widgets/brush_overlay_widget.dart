@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_colors.dart';
 import '../../../engine/local_adjust.dart';
 
 /// 밝게·어둡게 칠하는 붓. 사진이 그려진 자리와 똑같은 크기로 놓고 쓴다.
@@ -110,7 +111,7 @@ class _BrushOverlayPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final mask = Paint()..color = const Color(0x3DFF4F7A);
+    final mask = Paint()..color = AppColors.maskTint.withValues(alpha: 0.28);
     for (final stroke in strokes) {
       canvas.drawCircle(
         Offset(stroke.x * size.width, stroke.y * size.height),

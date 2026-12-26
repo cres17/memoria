@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/l10n/strings.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../domain/models/adjust_params.dart';
+import 'editor_chip.dart';
 import 'editor_slider.dart';
 
 class HslPanel extends StatefulWidget {
@@ -23,6 +23,7 @@ class HslPanel extends StatefulWidget {
 class _HslPanelState extends State<HslPanel> {
   HslBand _selectedBand = HslBand.red;
 
+  // 고르는 색을 보여 주는 점에만 쓴다. 단추와 슬라이더는 다른 도구와 같은 초록이다.
   static const _kBandColors = <HslBand, Color>{
     HslBand.red: Color(0xFFFF5252),
     HslBand.orange: Color(0xFFFF9800),
@@ -64,10 +65,6 @@ class _HslPanelState extends State<HslPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final color = _kBandColors[_selectedBand]!;
-    final displayColor = _selectedBand == HslBand.yellow
-        ? const Color(0xFFD4B106)
-        : (_selectedBand == HslBand.cyan ? const Color(0xFF0097A7) : color);
     final bp = _currentBand;
 
     return Padding(
@@ -78,92 +75,26 @@ class _HslPanelState extends State<HslPanel> {
         children: [
           // Band selector chips
           SizedBox(
-            height: 36,
+            height: EditorChip.height,
             child: ListView(
               scrollDirection: Axis.horizontal,
-              children: HslBand.values.map((band) {
-                final selected = band == _selectedBand;
-                final c = _kBandColors[band]!;
-                final bandParams =
-                    widget.params.hsl[band] ?? HslBandParams.zero;
-                final isModified = bandParams.hue != 0.0 ||
-                    bandParams.saturation != 0.0 ||
-                    bandParams.luminance != 0.0;
-
-                return GestureDetector(
-                  onTap: () => setState(() => _selectedBand = band),
-                  child: Container(
-                    margin: const EdgeInsets.only(right: 6),
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: selected
-                          ? c.withValues(alpha: 0.12)
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: selected
-                            ? (band == HslBand.yellow
-                                ? const Color(0xFFD4B106)
-                                : (band == HslBand.cyan
-                                    ? const Color(0xFF0097A7)
-                                    : c))
-                            : AppColors.textSecondary.withValues(alpha: 0.18),
-                        width: selected ? 1.5 : 1,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: c,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          _bandLabel(band),
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontFamily: 'NotoSerif',
-                            color: selected ? Colors.black : Colors.black54,
-                            fontWeight:
-                                selected ? FontWeight.bold : FontWeight.w600,
-                          ),
-                        ),
-                        if (isModified) ...[
-                          const SizedBox(width: 4),
-                          Container(
-                            width: 5,
-                            height: 5,
-                            decoration: BoxDecoration(
-                              color: selected
-                                  ? (band == HslBand.yellow
-                                      ? const Color(0xFFD4B106)
-                                      : (band == HslBand.cyan
-                                          ? const Color(0xFF0097A7)
-                                          : c))
-                                  : AppColors.textSecondary,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
+              children: [
+                for (final band in HslBand.values)
+                  EditorChip(
+                    label: _bandLabel(band),
+                    swatch: _kBandColors[band],
+                    selected: band == _selectedBand,
+                    changed:
+                        !(widget.params.hsl[band] ?? HslBandParams.zero).isZero,
+                    onTap: () => setState(() => _selectedBand = band),
                   ),
-                );
-              }).toList(),
+              ],
             ),
           ),
-          const SizedBox(height: 4),
           // Three sliders: Hue / Saturation / Luminance
           EditorSlider(
             label: S.get('hsl.hue'),
             icon: Icons.colorize_rounded,
-            color: displayColor,
             value: bp.hue,
             min: -180,
             max: 180,
@@ -174,7 +105,6 @@ class _HslPanelState extends State<HslPanel> {
           EditorSlider(
             label: S.get('hsl.saturation'),
             icon: Icons.water_drop_rounded,
-            color: displayColor,
             value: bp.saturation,
             min: -100,
             max: 100,
@@ -185,7 +115,6 @@ class _HslPanelState extends State<HslPanel> {
           EditorSlider(
             label: S.get('hsl.luminance'),
             icon: Icons.brightness_6_rounded,
-            color: displayColor,
             value: bp.luminance,
             min: -100,
             max: 100,

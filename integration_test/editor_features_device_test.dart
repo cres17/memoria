@@ -87,7 +87,7 @@ void main() {
   testWidgets('DEV-01 하늘 도구: 안내와 슬라이더가 보이고 값을 바꿔도 오류 없이 렌더된다', (tester) async {
     await pumpEditor(tester);
     await openTool(tester, '하늘');
-    expect(find.textContaining('붉게 표시된 부분'), findsOneWidget);
+    expect(find.textContaining('초록으로 덮인 부분'), findsOneWidget);
 
     final sliders = find.byType(Slider);
     expect(sliders, findsWidgets);

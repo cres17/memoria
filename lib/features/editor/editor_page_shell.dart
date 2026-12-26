@@ -72,150 +72,14 @@ extension _EditorPageShell on _EditorPageState {
       context.pop();
       return;
     }
-    final discard = await showGeneralDialog<bool>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: S.get('editor.keep_editing'),
-      barrierColor: Colors.black.withValues(alpha: 0.62),
-      transitionDuration: const Duration(milliseconds: 260),
-      transitionBuilder: (_, animation, __, child) => FadeTransition(
-        opacity: CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
-        child: ScaleTransition(
-          scale: Tween(begin: 0.92, end: 1.0).animate(
-            CurvedAnimation(parent: animation, curve: Curves.easeOutBack),
-          ),
-          child: child,
-        ),
-      ),
-      pageBuilder: (dialogContext, _, __) => Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 28),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(30),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-              child: Container(
-                constraints: const BoxConstraints(maxWidth: 390),
-                padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      const Color(0xFF294737).withValues(alpha: 0.96),
-                      const Color(0xFF101B15).withValues(alpha: 0.97),
-                    ],
-                  ),
-                  borderRadius: BorderRadius.circular(30),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.16),
-                  ),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x66000000),
-                      blurRadius: 40,
-                      offset: Offset(0, 18),
-                    ),
-                  ],
-                ),
-                child: Material(
-                  color: Colors.transparent,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 58,
-                        height: 58,
-                        decoration: BoxDecoration(
-                          color:
-                              const Color(0xFFFFDAD6).withValues(alpha: 0.13),
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color:
-                                const Color(0xFFFFB4AB).withValues(alpha: 0.35),
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons.save_alt_rounded,
-                          color: Color(0xFFFFB4AB),
-                          size: 29,
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      Text(
-                        S.get('editor.discard_title'),
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.4,
-                        ),
-                      ),
-                      const SizedBox(height: 9),
-                      Text(
-                        S.get('editor.discard_body'),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.68),
-                          fontSize: 14,
-                          height: 1.5,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: () =>
-                                  Navigator.of(dialogContext).pop(false),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.white,
-                                side: BorderSide(
-                                  color: Colors.white.withValues(alpha: 0.22),
-                                ),
-                                backgroundColor:
-                                    Colors.white.withValues(alpha: 0.07),
-                                minimumSize: const Size.fromHeight(52),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(18),
-                                ),
-                              ),
-                              child: Text(S.get('editor.keep_editing')),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: FilledButton(
-                              onPressed: () =>
-                                  Navigator.of(dialogContext).pop(true),
-                              style: FilledButton.styleFrom(
-                                foregroundColor: const Color(0xFF3B0906),
-                                backgroundColor: const Color(0xFFFFB4AB),
-                                minimumSize: const Size.fromHeight(52),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(18),
-                                ),
-                              ),
-                              child: Text(
-                                S.get('editor.discard'),
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.w800),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+    final leave = await showAppConfirm(
+      context,
+      title: S.get('editor.discard_title'),
+      body: S.get('editor.discard_body'),
+      cancelLabel: S.get('editor.keep_editing'),
+      confirmLabel: S.get('editor.discard'),
     );
-    if (discard == true && mounted) context.pop();
+    if (leave && mounted) context.pop();
   }
 
   /// 위쪽 줄: 뒤로, 실행 취소, 다시 실행 … 원본 보기, 더보기, 저장.
@@ -243,7 +107,7 @@ extension _EditorPageShell on _EditorPageState {
             onTap: _redo,
           ),
           const Spacer(),
-          _buildCompareButton(color: Colors.white),
+          _buildCompareButton(onDark: true),
           _EditorIconButton(
             icon: Icons.more_horiz_rounded,
             tooltip: S.get('editor.more'),
@@ -730,7 +594,7 @@ extension _EditorPageShell on _EditorPageState {
   Widget _buildBottomPanel() {
     return DecoratedBox(
       decoration: const BoxDecoration(
-        color: Color(0xFFF7F7F5),
+        color: AppColors.cloudSilk,
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
       child: SafeArea(top: false, child: _buildBottomPanelContent()),

@@ -33,7 +33,7 @@ class EditorRenderRecipe {
   final List<HealSpot> healStrokes;
   final SkyAdjust sky;
 
-  /// 미리보기에서 하늘로 인식한 영역을 붉게 보여 줄 때만 true. 내보내기에는 쓰지 않는다.
+  /// 미리보기에서 하늘로 인식한 영역을 초록으로 덧칠해 보여 줄 때만 true. 내보내기에는 쓰지 않는다.
   final bool skyShowMask;
   final bool dodgeBurnActive;
   final double dodgeStrength;

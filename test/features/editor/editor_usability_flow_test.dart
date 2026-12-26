@@ -313,7 +313,7 @@ void main() {
     await openToolsTab(tester);
     await openTool(tester, '하늘');
 
-    expect(find.textContaining('붉게 표시된 부분'), findsOneWidget);
+    expect(find.textContaining('초록으로 덮인 부분'), findsOneWidget);
     expect(find.text('밝기'), findsOneWidget);
     expect(find.text('채도'), findsOneWidget);
     expect(find.textContaining('색감'), findsOneWidget);

@@ -243,6 +243,33 @@ class AppTheme {
           foregroundColor: AppColors.oceanFoam,
         ),
       ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: AppColors.cloudWhite,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+      ),
+      snackBarTheme: const SnackBarThemeData(
+        backgroundColor: AppColors.oceanFoam,
+        contentTextStyle: TextStyle(
+          fontFamily: 'NotoSerif',
+          fontSize: 14,
+          color: AppColors.cloudWhite,
+        ),
+        actionTextColor: AppColors.accentOnDark,
+        behavior: SnackBarBehavior.floating,
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.oceanFoam,
+          side: const BorderSide(color: AppColors.cloudMist),
+        ),
+      ),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        color: AppColors.oceanFoam,
+        linearTrackColor: AppColors.oceanBlue,
+      ),
     );
   }
 }

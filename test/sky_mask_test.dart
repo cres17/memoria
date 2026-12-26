@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:memoria/core/theme/app_colors.dart';
 import 'package:memoria/engine/sky_mask.dart';
 
 img.Image _scene() {
@@ -67,10 +68,15 @@ void main() {
     expect(identical(applySkyAdjust(scene, const SkyAdjust()), scene), isTrue);
   });
 
-  test('영역 확인 모드는 하늘을 붉게 표시한다', () {
-    final out = applySkyAdjust(_scene(), const SkyAdjust(), showMask: true);
-    final p = out.getPixel(30, 20);
-    expect(p.r, greaterThan(p.b));
+  test('영역 확인 모드는 하늘을 앱의 초록으로 덧칠한다', () {
+    final scene = _scene();
+    final before = scene.getPixel(30, 20);
+    final p = applySkyAdjust(scene, const SkyAdjust(), showMask: true)
+        .getPixel(30, 20);
+    const tint = AppColors.maskTint;
+    expect(p.r, closeTo(before.r * 0.4 + tint.r * 255 * 0.6, 3));
+    expect(p.g, closeTo(before.g * 0.4 + tint.g * 255 * 0.6, 3));
+    expect(p.b, closeTo(before.b * 0.4 + tint.b * 255 * 0.6, 3));
   });
 
   test('하늘이 없는 사진은 바뀌지 않는다', () {
@@ -95,14 +101,14 @@ void main() {
       final coverage =
           mask.data.where((v) => v > 0.5).length / mask.data.length;
       // ignore: avoid_print
-      print('sky_detect_12mp_ms=${watch.elapsedMilliseconds} coverage=${coverage.toStringAsFixed(3)} $name');
+      print(
+          'sky_detect_12mp_ms=${watch.elapsedMilliseconds} coverage=${coverage.toStringAsFixed(3)} $name');
       expect(coverage, lessThan(0.9));
     }
   });
 
   test('12MP 사진에 하늘 보정을 적용하는 시간', () {
-    final photo =
-        img.decodeImage(File('test/원본_1.jpg').readAsBytesSync())!;
+    final photo = img.decodeImage(File('test/원본_1.jpg').readAsBytesSync())!;
     final watch = Stopwatch()..start();
     applySkyAdjust(photo, const SkyAdjust(brightness: -20, warmth: -20),
         mask: SkyMask(Float32List.fromList(List.filled(64 * 64, 1.0)), 64, 64));

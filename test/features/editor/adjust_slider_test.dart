@@ -17,7 +17,6 @@ void main() {
             item: AdjustSliderItem(
               label: 'Exposure',
               icon: Icons.wb_sunny_outlined,
-              accent: Colors.orange,
               value: 0,
               min: -2,
               max: 2,

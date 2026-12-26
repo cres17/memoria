@@ -42,7 +42,7 @@ class _DevPanelPageState extends State<DevPanelPage> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: AppColors.accentWarning.withValues(alpha: 0.15),
+                color: AppColors.accentMark.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(6),
               ),
               child: const Text(
@@ -51,7 +51,7 @@ class _DevPanelPageState extends State<DevPanelPage> {
                   fontFamily: 'NotoSerif',
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.accentWarning,
+                  color: AppColors.accentMark,
                   letterSpacing: 1,
                 ),
               ),
@@ -123,15 +123,14 @@ class _DevPanelPageState extends State<DevPanelPage> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.accentWarning.withValues(alpha: 0.1),
+        color: AppColors.accentMark.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(14),
-        border:
-            Border.all(color: AppColors.accentWarning.withValues(alpha: 0.3)),
+        border: Border.all(color: AppColors.accentMark.withValues(alpha: 0.3)),
       ),
       child: const Row(
         children: [
           Icon(Icons.warning_amber_rounded,
-              color: AppColors.accentWarning, size: 20),
+              color: AppColors.accentMark, size: 20),
           SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -139,7 +138,7 @@ class _DevPanelPageState extends State<DevPanelPage> {
               style: TextStyle(
                 fontFamily: 'NotoSerif',
                 fontSize: 13,
-                color: AppColors.accentWarning,
+                color: AppColors.accentMark,
               ),
             ),
           ),
@@ -279,7 +278,7 @@ class _FlagRow extends StatelessWidget {
             value: value,
             onChanged: onChanged,
             activeThumbColor: AppColors.oceanFoam,
-            activeTrackColor: AppColors.oceanTeal.withValues(alpha: 0.4),
+            activeTrackColor: AppColors.accentMark.withValues(alpha: 0.4),
             inactiveThumbColor: AppColors.textOnDarkTert,
             inactiveTrackColor: AppColors.oceanNavy,
           ),

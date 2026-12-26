@@ -23,7 +23,7 @@ class _Header extends StatelessWidget {
                 gradient: LinearGradient(
                   colors: [
                     Colors.white.withValues(alpha: 0.78),
-                    const Color(0xFFDDF1E3).withValues(alpha: 0.66),
+                    AppColors.mintSoft.withValues(alpha: 0.66),
                   ],
                 ),
                 borderRadius: BorderRadius.circular(24),
@@ -86,8 +86,7 @@ class _Header extends StatelessWidget {
                           vertical: 7,
                         ),
                         decoration: BoxDecoration(
-                          color:
-                              const Color(0xFFBDE3C7).withValues(alpha: 0.52),
+                          color: AppColors.oceanBlue,
                           borderRadius: BorderRadius.circular(99),
                         ),
                         child: Text(
@@ -674,8 +673,8 @@ class _RecentPhotoStageBackground extends StatelessWidget {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              const Color(0xFFCBEBD5),
-              const Color(0xFFF9E9D2),
+              AppColors.accentGlow,
+              AppColors.mintSoft,
               Colors.white.withValues(alpha: 0.86),
             ],
           ),
@@ -886,7 +885,7 @@ class _RecentPhotoStrip extends StatelessWidget {
                 key: const ValueKey('recent-photo-partial-unavailable'),
                 style: const TextStyle(
                   fontSize: 12,
-                  color: AppColors.accentWarning,
+                  color: AppColors.textSecondary,
                 ),
               ),
             ],

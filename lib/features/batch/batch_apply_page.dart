@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:memoria/core/error/error_handler.dart';
 import 'package:memoria/core/theme/app_colors.dart';
+import 'package:memoria/core/widgets/app_dialog.dart';
 import 'package:memoria/data/repositories/custom_adjustment_repository.dart';
 import 'package:memoria/data/repositories/filter_repository_impl.dart';
 import 'package:memoria/domain/models/custom_adjustment.dart';
@@ -183,24 +184,14 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
   static const _missingFilterMessage = '이 보정에 쓴 필터를 찾을 수 없어요. 다른 보정을 골라 주세요.';
 
   Future<void> _confirmLeave() async {
-    final leave = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('적용을 중단할까요?'),
-        content: const Text('이미 저장한 사진은 갤러리에 남고, 남은 사진에는 적용하지 않아요.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('계속 적용'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('중단하고 나가기'),
-          ),
-        ],
-      ),
+    final leave = await showAppConfirm(
+      context,
+      title: '적용을 중단할까요?',
+      body: '이미 저장한 사진은 갤러리에 남고, 남은 사진에는 적용하지 않아요.',
+      cancelLabel: '계속 적용',
+      confirmLabel: '중단하고 나가기',
     );
-    if (leave != true || !mounted) return;
+    if (!leave || !mounted) return;
     await _service.cancel();
     if (mounted) Navigator.of(context).pop();
   }
@@ -359,11 +350,31 @@ class _ResultTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (icon, color, label) = switch (result.status) {
-      BatchItemStatus.pending => (Icons.schedule_rounded, Colors.grey, '대기'),
-      BatchItemStatus.running => (Icons.autorenew_rounded, Colors.blue, '처리 중'),
-      BatchItemStatus.done => (Icons.check_circle_rounded, Colors.green, '저장됨'),
-      BatchItemStatus.failed => (Icons.error_rounded, Colors.red, '실패'),
-      BatchItemStatus.cancelled => (Icons.block_rounded, Colors.grey, '취소'),
+      BatchItemStatus.pending => (
+          Icons.schedule_rounded,
+          AppColors.textTertiary,
+          '대기'
+        ),
+      BatchItemStatus.running => (
+          Icons.autorenew_rounded,
+          AppColors.accentMark,
+          '처리 중'
+        ),
+      BatchItemStatus.done => (
+          Icons.check_circle_rounded,
+          AppColors.accentMark,
+          '저장됨'
+        ),
+      BatchItemStatus.failed => (
+          Icons.error_rounded,
+          AppColors.accentError,
+          '실패'
+        ),
+      BatchItemStatus.cancelled => (
+          Icons.block_rounded,
+          AppColors.textTertiary,
+          '취소'
+        ),
     };
     return ListTile(
       dense: true,

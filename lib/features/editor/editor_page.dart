@@ -81,6 +81,7 @@ import 'widgets/brush_overlay_widget.dart';
 import 'widgets/focus_overlay_widget.dart';
 import 'package:memoria/features/editor/utils/text_rasterizer.dart';
 import 'package:memoria/core/error/error_handler.dart';
+import 'package:memoria/core/widgets/app_dialog.dart';
 
 part 'editor_page_history.dart';
 part 'editor_page_controls.dart';

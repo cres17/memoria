@@ -204,7 +204,7 @@ class _FilterThumbnail extends StatelessWidget {
               ),
               child: const Icon(
                 Icons.star_rounded,
-                color: Colors.amber,
+                color: AppColors.accentOnDark,
                 size: 12,
               ),
             ),

@@ -53,8 +53,8 @@ class _ControlPanel extends StatelessWidget {
               end: Alignment.bottomRight,
               colors: [
                 Colors.white.withValues(alpha: 0.86),
-                const Color(0xFFDDF2E4).withValues(alpha: 0.76),
-                const Color(0xFFFFF5E8).withValues(alpha: 0.72),
+                AppColors.mintSoft.withValues(alpha: 0.8),
+                AppColors.mintMist.withValues(alpha: 0.8),
               ],
             ),
             borderRadius: const BorderRadius.vertical(top: Radius.circular(38)),
