@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/l10n/strings.dart';
 import '../../../domain/models/adjust_params.dart';
-import '../../../core/theme/app_colors.dart';
+import 'editor_slider.dart';
 
 class DetailsPanel extends StatelessWidget {
   final AdjustParams params;
@@ -22,7 +22,7 @@ class DetailsPanel extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _DetailsSlider(
+          EditorSlider(
             label: S.get('details.structure'),
             icon: Icons.grid_on_outlined,
             value: params.structure,
@@ -32,7 +32,7 @@ class DetailsPanel extends StatelessWidget {
             onChangeEnd: (v) =>
                 onChangeEnd?.call(params.copyWith(structure: v)),
           ),
-          _DetailsSlider(
+          EditorSlider(
             label: S.get('details.clarity'),
             icon: Icons.details_outlined,
             value: params.clarity,
@@ -41,7 +41,7 @@ class DetailsPanel extends StatelessWidget {
             onChanged: (v) => onChanged(params.copyWith(clarity: v)),
             onChangeEnd: (v) => onChangeEnd?.call(params.copyWith(clarity: v)),
           ),
-          _DetailsSlider(
+          EditorSlider(
             label: S.get('details.sharpen'),
             icon: Icons.filter_center_focus_outlined,
             value: params.sharpen,
@@ -49,111 +49,6 @@ class DetailsPanel extends StatelessWidget {
             max: 100,
             onChanged: (v) => onChanged(params.copyWith(sharpen: v)),
             onChangeEnd: (v) => onChangeEnd?.call(params.copyWith(sharpen: v)),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DetailsSlider extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final double value;
-  final double min;
-  final double max;
-  final ValueChanged<double> onChanged;
-  final ValueChanged<double>? onChangeEnd;
-
-  const _DetailsSlider({
-    required this.label,
-    required this.icon,
-    required this.value,
-    required this.min,
-    required this.max,
-    required this.onChanged,
-    this.onChangeEnd,
-  });
-
-  static const _kAccent = Color(0xFF2E7D95);
-
-  void _reset() {
-    onChanged(0.0);
-    onChangeEnd?.call(0.0);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final prefix = value > 0 ? '+' : '';
-    final displayValue = value == 0 ? '0%' : '$prefix${value.round()}%';
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          GestureDetector(
-            onDoubleTap: _reset,
-            behavior: HitTestBehavior.opaque,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 28,
-                      height: 28,
-                      decoration: BoxDecoration(
-                        color: _kAccent.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(7),
-                      ),
-                      child: Icon(icon, size: 15, color: _kAccent),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      label,
-                      style: const TextStyle(
-                        fontFamily: 'NotoSerif',
-                        fontSize: 14,
-                        color: Colors.black87,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-                Tooltip(
-                  message: S.get('editor.reset'),
-                  child: Text(
-                    displayValue,
-                    style: const TextStyle(
-                      fontFamily: 'NotoSerif',
-                      fontSize: 14,
-                      color: _kAccent,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              activeTrackColor: _kAccent,
-              inactiveTrackColor:
-                  AppColors.textTertiary.withValues(alpha: 0.15),
-              thumbColor: _kAccent,
-              overlayColor: _kAccent.withValues(alpha: 0.15),
-              trackHeight: 2.5,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
-            ),
-            child: Slider(
-              value: value.clamp(min, max),
-              min: min,
-              max: max,
-              onChanged: onChanged,
-              onChangeEnd: onChangeEnd,
-            ),
           ),
         ],
       ),

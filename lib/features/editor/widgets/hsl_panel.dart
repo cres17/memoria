@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/l10n/strings.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../domain/models/adjust_params.dart';
+import 'editor_slider.dart';
 
 class HslPanel extends StatefulWidget {
   final AdjustParams params;
@@ -157,9 +158,9 @@ class _HslPanelState extends State<HslPanel> {
               }).toList(),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           // Three sliders: Hue / Saturation / Luminance
-          _HslSlider(
+          EditorSlider(
             label: S.get('hsl.hue'),
             icon: Icons.colorize_rounded,
             color: displayColor,
@@ -170,7 +171,7 @@ class _HslPanelState extends State<HslPanel> {
             onChangeEnd: (v) => widget.onChangeEnd?.call(
                 widget.params.withHslBand(_selectedBand, bp.copyWith(hue: v))),
           ),
-          _HslSlider(
+          EditorSlider(
             label: S.get('hsl.saturation'),
             icon: Icons.water_drop_rounded,
             color: displayColor,
@@ -181,7 +182,7 @@ class _HslPanelState extends State<HslPanel> {
             onChangeEnd: (v) => widget.onChangeEnd?.call(widget.params
                 .withHslBand(_selectedBand, bp.copyWith(saturation: v))),
           ),
-          _HslSlider(
+          EditorSlider(
             label: S.get('hsl.luminance'),
             icon: Icons.brightness_6_rounded,
             color: displayColor,
@@ -191,97 +192,6 @@ class _HslPanelState extends State<HslPanel> {
             onChanged: (v) => _update(bp.copyWith(luminance: v)),
             onChangeEnd: (v) => widget.onChangeEnd?.call(widget.params
                 .withHslBand(_selectedBand, bp.copyWith(luminance: v))),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HslSlider extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final Color color;
-  final double value;
-  final double min;
-  final double max;
-  final ValueChanged<double> onChanged;
-  final ValueChanged<double> onChangeEnd;
-
-  const _HslSlider({
-    required this.label,
-    required this.icon,
-    required this.color,
-    required this.value,
-    required this.min,
-    required this.max,
-    required this.onChanged,
-    required this.onChangeEnd,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final isNeutral = value.abs() < 0.5;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(7),
-                    ),
-                    child: Icon(icon, size: 15, color: color),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    label,
-                    style: const TextStyle(
-                      fontFamily: 'NotoSerif',
-                      fontSize: 14,
-                      color: Colors.black87,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
-              Text(
-                value.round().toString(),
-                style: TextStyle(
-                  fontFamily: 'NotoSerif',
-                  fontSize: 14,
-                  color: isNeutral ? Colors.black54 : color,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-          SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              activeTrackColor: color,
-              inactiveTrackColor:
-                  AppColors.textSecondary.withValues(alpha: 0.12),
-              thumbColor: color,
-              overlayColor: color.withValues(alpha: 0.15),
-              trackHeight: 2.5,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
-            ),
-            child: Slider(
-              value: value.clamp(min, max),
-              min: min,
-              max: max,
-              onChanged: onChanged,
-              onChangeEnd: onChangeEnd,
-            ),
           ),
         ],
       ),

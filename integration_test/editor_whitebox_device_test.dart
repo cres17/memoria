@@ -95,11 +95,17 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pump();
     expect(find.byTooltip('적용'), findsNothing);
-    expect(find.text('편집을 취소할까요?'), findsNothing);
+    expect(find.text('저장하지 않고 나갈까요?'), findsNothing);
 
+    await tester.tap(find.text('기본 보정').first);
+    await tester.pump();
+    tester.widget<Slider>(find.byType(Slider).first).onChanged!(1);
+    await tester.pump();
+    await tester.tap(find.byTooltip('적용'));
+    await tester.pump();
     await tester.binding.handlePopRoute();
     await tester.pump();
-    expect(find.text('편집을 취소할까요?'), findsOneWidget);
+    expect(find.text('저장하지 않고 나갈까요?'), findsOneWidget);
     expect(find.text('계속 편집'), findsOneWidget);
     await tester.tap(find.text('계속 편집'));
     await tester.pump();

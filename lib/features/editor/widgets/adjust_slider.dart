@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import '../../../core/theme/app_colors.dart';
-import '../../../core/utils/platform_utils.dart';
+import 'editor_chip.dart';
+import 'editor_slider.dart';
 
 class AdjustSliderItem {
   final String label;
-  final dynamic icon;
+  final IconData? icon;
   final double value;
   final double min;
   final double max;
@@ -15,10 +15,11 @@ class AdjustSliderItem {
 
   /// 두 번 탭했을 때 돌아갈 값. 기본은 0(범위 밖이면 가장 가까운 값).
   final double? neutral;
+  final String Function(double value)? format;
 
   const AdjustSliderItem({
     required this.label,
-    required this.icon,
+    this.icon,
     required this.value,
     required this.min,
     required this.max,
@@ -27,209 +28,98 @@ class AdjustSliderItem {
     this.onChangeEnd,
     this.accent,
     this.neutral,
+    this.format,
   });
+
+  bool get isChanged {
+    final base = (neutral ?? 0).clamp(min, max);
+    return (value - base).abs() > (max - min) * 0.001;
+  }
 }
 
 class AdjustSlider extends StatelessWidget {
   final AdjustSliderItem item;
+  final bool showLabel;
 
-  const AdjustSlider({super.key, required this.item});
+  const AdjustSlider({super.key, required this.item, this.showLabel = true});
 
   @override
   Widget build(BuildContext context) {
-    final isNeutral = item.value.abs() < 0.5;
-    final trackColor = item.accent ?? AppColors.oceanFoam;
-
-    Widget iconWidget;
-    if (item.icon is IconData) {
-      iconWidget = Icon(
-        item.icon as IconData,
-        size: 18,
-        color: item.accent ?? AppColors.textOnDarkSub,
-      );
-    } else {
-      iconWidget = Text(
-        item.icon.toString(),
-        style: const TextStyle(fontSize: 16),
-      );
-    }
-
-    return Column(
-      children: [
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onDoubleTap: _reset,
-          child: Semantics(
-            hint: '두 번 탭하면 초기값으로 되돌립니다',
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      iconWidget,
-                      const SizedBox(width: 8),
-                      Text(
-                        item.label,
-                        style: const TextStyle(
-                          fontFamily: 'NotoSerif',
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.textOnDarkSub,
-                        ),
-                      ),
-                    ],
-                  ),
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 150),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isNeutral
-                          ? AppColors.oceanNavy
-                          : trackColor.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: isNeutral
-                            ? Colors.transparent
-                            : trackColor.withValues(alpha: 0.4),
-                        width: 0.8,
-                      ),
-                    ),
-                    child: Text(
-                      _formatValue(item.value),
-                      style: TextStyle(
-                        fontFamily: 'NotoSerif',
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: isNeutral
-                            ? AppColors.textOnDarkTert
-                            : trackColor,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        SliderTheme(
-          data: SliderThemeData(
-            activeTrackColor: trackColor,
-            inactiveTrackColor: AppColors.oceanNavy,
-            thumbColor: trackColor,
-            overlayColor: trackColor.withValues(alpha: 0.15),
-            trackHeight: 3,
-            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 10),
-          ),
-          child: Slider(
-            value: item.value.clamp(item.min, item.max),
-            min: item.min,
-            max: item.max,
-            onChangeStart: item.onChangeStart,
-            onChanged: (v) {
-              hapticLight();
-              item.onChanged(v);
-            },
-            onChangeEnd: item.onChangeEnd != null
-                ? (v) {
-                    item.onChangeEnd!(v);
-                  }
-                : null,
-          ),
-        ),
-      ],
+    return EditorSlider(
+      label: item.label,
+      icon: item.icon,
+      value: item.value,
+      min: item.min,
+      max: item.max,
+      neutral: item.neutral,
+      format: item.format,
+      color: item.accent,
+      showLabel: showLabel,
+      onChangeStart: item.onChangeStart,
+      onChanged: item.onChanged,
+      onChangeEnd: item.onChangeEnd,
     );
-  }
-
-  void _reset() {
-    final target = (item.neutral ?? 0).clamp(item.min, item.max).toDouble();
-    if (item.value == target) return;
-    hapticLight();
-    item.onChangeStart?.call(item.value);
-    item.onChanged(target);
-    item.onChangeEnd?.call(target);
-  }
-
-  String _formatValue(double v) {
-    if (v == v.roundToDouble()) return v.toInt().toString();
-    return v.toStringAsFixed(1);
   }
 }
 
-/// Horizontal scrollable list of adjust parameter cards
+/// 조절할 항목을 칩으로 고르고, 고른 항목 하나만 슬라이더로 보여 준다.
+///
+/// 항목이 많아도 두 줄이면 되어 사진이 그만큼 크게 보인다.
 class AdjustParamsPanel extends StatelessWidget {
   final List<AdjustSliderItem> items;
   final int selectedIndex;
   final ValueChanged<int> onSelectIndex;
+
+  /// 칩 줄 끝에 이어 붙는, 켜고 끄는 항목(예: 흑백).
+  final List<Widget> toggles;
+
+  /// 칩 줄 오른쪽에 고정되는 단추(예: 조정 저장).
+  final List<Widget> trailing;
 
   const AdjustParamsPanel({
     super.key,
     required this.items,
     required this.selectedIndex,
     required this.onSelectIndex,
+    this.toggles = const [],
+    this.trailing = const [],
   });
 
   @override
   Widget build(BuildContext context) {
+    final index = selectedIndex.clamp(0, items.length - 1);
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        // Param selector tabs
-        SizedBox(
-          height: 64,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: items.length,
-            itemBuilder: (ctx, i) {
-              final selected = i == selectedIndex;
-              return GestureDetector(
-                onTap: () {
-                  hapticLight();
-                  onSelectIndex(i);
-                },
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  margin: const EdgeInsets.only(right: 8, top: 8, bottom: 8),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  decoration: BoxDecoration(
-                    color: selected ? AppColors.oceanTeal : AppColors.oceanNavy,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (items[i].icon.isNotEmpty) ...[
-                        Text(
-                          items[i].icon,
-                          style: const TextStyle(fontSize: 16),
-                        ),
-                        const SizedBox(height: 2),
-                      ],
-                      Text(
-                        items[i].label,
-                        style: TextStyle(
-                          fontFamily: 'NotoSerif',
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: selected
-                              ? AppColors.cloudWhite
-                              : AppColors.textOnDarkTert,
-                        ),
+        Row(
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: EditorChip.height,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  children: [
+                    for (var i = 0; i < items.length; i++)
+                      EditorChip(
+                        label: items[i].label,
+                        selected: i == index,
+                        changed: items[i].isChanged,
+                        onTap: () => onSelectIndex(i),
                       ),
-                    ],
-                  ),
+                    ...toggles,
+                  ],
                 ),
-              );
-            },
-          ),
+              ),
+            ),
+            ...trailing,
+            if (trailing.isNotEmpty) const SizedBox(width: 4),
+          ],
         ),
-        // Active slider
-        AdjustSlider(item: items[selectedIndex]),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: AdjustSlider(item: items[index], showLabel: false),
+        ),
       ],
     );
   }

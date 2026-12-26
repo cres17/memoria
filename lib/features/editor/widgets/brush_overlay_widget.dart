@@ -1,25 +1,27 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../../engine/local_adjust.dart';
 
+/// 밝게·어둡게 칠하는 붓. 사진이 그려진 자리와 똑같은 크기로 놓고 쓴다.
 class BrushOverlayWidget extends StatefulWidget {
-  final Size imageSize;
   final List<DodgeBurnStroke> strokes;
+
+  /// 화면에서의 붓 지름.
   final double brushSize;
-  final double hardness;
-  final TransformationController transformationController;
+
+  /// 크기를 조절하는 동안 가운데에 붓 크기를 보여 준다.
+  final bool previewSize;
   final ValueChanged<DodgeBurnStroke> onStroke;
   final VoidCallback? onStrokeEnd;
 
   const BrushOverlayWidget({
     super.key,
-    required this.imageSize,
     required this.strokes,
     required this.brushSize,
-    required this.hardness,
-    required this.transformationController,
+    this.previewSize = false,
     required this.onStroke,
     this.onStrokeEnd,
   });
@@ -29,18 +31,24 @@ class BrushOverlayWidget extends StatefulWidget {
 }
 
 class _BrushOverlayWidgetState extends State<BrushOverlayWidget> {
-  Offset? _lastLocal;
+  Offset? _last;
 
-  void _addStroke(Offset local, Size size) {
-    final scene = widget.transformationController.toScene(local);
-    final rect = _containRect(size, widget.imageSize);
-    if (!rect.contains(scene)) return;
-    final x = ((scene.dx - rect.left) / rect.width).clamp(0.0, 1.0);
-    final y = ((scene.dy - rect.top) / rect.height).clamp(0.0, 1.0);
-    final radius = (widget.brushSize / 2.0 / math.min(rect.width, rect.height))
-        .clamp(0.001, 0.5);
-    widget.onStroke(DodgeBurnStroke(
-        x: x, y: y, radius: radius, strength: 1.0, isDodge: true));
+  void _paintAt(Offset position, Size size) {
+    if (size.isEmpty || !(Offset.zero & size).contains(position)) return;
+    widget.onStroke(
+      DodgeBurnStroke(
+        x: position.dx / size.width,
+        y: position.dy / size.height,
+        radius: (widget.brushSize / 2 / size.shortestSide).clamp(0.001, 0.5),
+        strength: 1,
+        isDodge: true,
+      ),
+    );
+  }
+
+  void _finish() {
+    _last = null;
+    widget.onStrokeEnd?.call();
   }
 
   @override
@@ -50,44 +58,35 @@ class _BrushOverlayWidgetState extends State<BrushOverlayWidget> {
         final size = constraints.biggest;
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
+          // 처음 닿은 자리부터 칠해지게 한다.
+          dragStartBehavior: DragStartBehavior.down,
           onPanStart: (details) {
-            _lastLocal = details.localPosition;
-            _addStroke(details.localPosition, size);
+            _last = details.localPosition;
+            _paintAt(details.localPosition, size);
           },
           onPanUpdate: (details) {
-            final last = _lastLocal;
+            final last = _last ?? details.localPosition;
             final current = details.localPosition;
-            if (last == null) {
-              _addStroke(current, size);
-            } else {
-              final distance = (current - last).distance;
-              final step = math.max(6.0, widget.brushSize / 4.0);
-              final count = math.max(1, (distance / step).ceil());
-              for (var i = 1; i <= count; i++) {
-                _addStroke(Offset.lerp(last, current, i / count)!, size);
-              }
+            // 큰 붓은 드문드문, 확대해서 가는 붓은 끊기지 않게 촘촘히 찍는다.
+            final step = math.max(
+              math.min(6.0, widget.brushSize / 2),
+              widget.brushSize / 4,
+            );
+            final count =
+                math.max(1, ((current - last).distance / step).ceil());
+            for (var i = 1; i <= count; i++) {
+              _paintAt(Offset.lerp(last, current, i / count)!, size);
             }
-            _lastLocal = current;
+            _last = current;
           },
-          onPanEnd: (_) {
-            _lastLocal = null;
-            widget.onStrokeEnd?.call();
-          },
-          onPanCancel: () {
-            _lastLocal = null;
-            widget.onStrokeEnd?.call();
-          },
-          child: AnimatedBuilder(
-            animation: widget.transformationController,
-            builder: (context, _) => CustomPaint(
-              painter: _BrushOverlayPainter(
-                imageSize: widget.imageSize,
-                strokes: widget.strokes,
-                brushSize: widget.brushSize,
-                hardness: widget.hardness,
-                transform: widget.transformationController.value,
-              ),
-              size: size,
+          onPanEnd: (_) => _finish(),
+          onPanCancel: _finish,
+          child: CustomPaint(
+            size: size,
+            painter: _BrushOverlayPainter(
+              strokes: widget.strokes,
+              count: widget.strokes.length,
+              previewRadius: widget.previewSize ? widget.brushSize / 2 : null,
             ),
           ),
         );
@@ -97,77 +96,58 @@ class _BrushOverlayWidgetState extends State<BrushOverlayWidget> {
 }
 
 class _BrushOverlayPainter extends CustomPainter {
-  final Size imageSize;
   final List<DodgeBurnStroke> strokes;
-  final double brushSize;
-  final double hardness;
-  final Matrix4 transform;
+
+  /// 같은 목록에 획이 더해지므로 개수로 바뀐 것을 알아본다.
+  final int count;
+  final double? previewRadius;
 
   const _BrushOverlayPainter({
-    required this.imageSize,
     required this.strokes,
-    required this.brushSize,
-    required this.hardness,
-    required this.transform,
+    required this.count,
+    required this.previewRadius,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (imageSize.width <= 0 || imageSize.height <= 0) return;
-    final rect = _containRect(size, imageSize);
-    canvas.save();
-    canvas.transform(transform.storage);
-
-    final maskPaint = Paint()
-      ..color = const Color(0xFFFF4F7A).withValues(alpha: 0.24)
-      ..style = PaintingStyle.fill;
-    final edgePaint = Paint()
-      ..color = const Color(0xFFFFD5DD).withValues(alpha: 0.78)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
-    final minSide = math.min(rect.width, rect.height);
-
+    final mask = Paint()..color = const Color(0x3DFF4F7A);
     for (final stroke in strokes) {
-      final center = Offset(
-        rect.left + stroke.x * rect.width,
-        rect.top + stroke.y * rect.height,
+      canvas.drawCircle(
+        Offset(stroke.x * size.width, stroke.y * size.height),
+        stroke.radius * size.shortestSide,
+        mask,
       );
-      final radius = stroke.radius * minSide;
-      canvas.drawCircle(center, radius, maskPaint);
-      if (hardness > 0.9) {
-        canvas.drawCircle(center, radius, edgePaint);
-      }
     }
-
-    canvas.restore();
+    final radius = previewRadius;
+    if (radius != null) {
+      paintSizePreview(canvas, size.center(Offset.zero), radius);
+    }
   }
 
   @override
   bool shouldRepaint(covariant _BrushOverlayPainter oldDelegate) =>
-      oldDelegate.imageSize != imageSize ||
       oldDelegate.strokes != strokes ||
-      oldDelegate.brushSize != brushSize ||
-      oldDelegate.hardness != hardness ||
-      oldDelegate.transform != transform;
+      oldDelegate.count != count ||
+      oldDelegate.previewRadius != previewRadius;
 }
 
-Rect _containRect(Size bounds, Size imageSize) {
-  if (bounds.width <= 0 ||
-      bounds.height <= 0 ||
-      imageSize.width <= 0 ||
-      imageSize.height <= 0) {
-    return Offset.zero & Size.zero;
-  }
-  final scale = math.min(
-    bounds.width / imageSize.width,
-    bounds.height / imageSize.height,
-  );
-  final width = imageSize.width * scale;
-  final height = imageSize.height * scale;
-  return Rect.fromLTWH(
-    (bounds.width - width) / 2,
-    (bounds.height - height) / 2,
-    width,
-    height,
-  );
+/// 붓이나 지우개의 크기를 어떤 사진 위에서도 보이는 두 겹 원으로 그린다.
+void paintSizePreview(Canvas canvas, Offset center, double radius) {
+  canvas
+    ..drawCircle(
+      center,
+      radius,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..color = const Color(0x99000000),
+    )
+    ..drawCircle(
+      center,
+      radius,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = Colors.white,
+    );
 }

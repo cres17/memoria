@@ -140,12 +140,20 @@ extension _EditorRuntimeActions on _EditorPageState {
   }
 
   Future<void> _selectPreset(FilterPreset? preset) async {
-    _captureComparePreview();
+    // '원본'은 필터를 빼는 것과 같다.
+    if (preset != null && preset.lutPath.isEmpty && preset.params.isZero) {
+      preset = null;
+    }
+    final next = preset;
     final token = ++_presetSelectToken;
     _mutate(() {
-      _selectedPreset = preset;
-      _params = preset?.params ?? AdjustParams.zero;
-      _intensity = preset?.defaultIntensity ?? 1.0;
+      _params = paramsAfterPresetChange(
+        current: _params,
+        previous: _selectedPreset,
+        next: next,
+      );
+      _selectedPreset = next;
+      _intensity = next?.defaultIntensity ?? 1.0;
       _lutBytes = null;
       _syncCurvesFromParams();
     });
@@ -153,7 +161,7 @@ extension _EditorRuntimeActions on _EditorPageState {
     _liveIntensityNotifier.value = _intensity;
 
     final lutBytes =
-        preset == null ? null : await _loadLutBytesCached(preset.lutPath);
+        next == null ? null : await _loadLutBytesCached(next.lutPath);
     if (!mounted || token != _presetSelectToken) return;
     _mutate(() {
       _lutBytes = lutBytes;
@@ -163,7 +171,7 @@ extension _EditorRuntimeActions on _EditorPageState {
 
   Future<void> _selectPresetForPreview(FilterPreset? preset) async {
     // Filters are transactional like every other editing tool. Selecting one
-    // only changes the preview; the top-right check commits it to history.
+    // only changes the preview; the check in the bottom bar commits it.
     if (!_isToolActive) {
       _activateTool('filter', S.get('nav.filters'));
     }
@@ -177,14 +185,17 @@ extension _EditorRuntimeActions on _EditorPageState {
     );
   }
 
-  void _captureComparePreview() {
-    _comparePreviewBytes = _previewBytes;
-  }
-
   void _setComparePreviewVisible(bool visible) {
     if (_showComparePreview == visible) return;
     if (!visible) _compareLocked = false;
     _mutate(() => _showComparePreview = visible);
+    if (visible) unawaited(_prepareOriginal());
+  }
+
+  /// 사진을 길게 누르고 있는 동안 원본을 보여 준다.
+  void _holdOriginal(bool holding) {
+    if (holding) hapticLight();
+    _setComparePreviewVisible(holding);
   }
 
   Future<ui.Image> _imgToUiImage(img.Image image) async {
@@ -385,6 +396,13 @@ extension _EditorRuntimeActions on _EditorPageState {
     final imagePath = widget.imagePath;
     if (imagePath == null) return;
     try {
+      // 열어만 본 사진은 남기지 않는다. 도구를 만지다 취소한 것도 지운다.
+      if (_history.operations.isEmpty && !_isToolActive) {
+        if (_draftWritten) await _draftStore.remove(imagePath);
+        _draftWritten = false;
+        return;
+      }
+      _draftWritten = true;
       await _draftStore.save(imagePath: imagePath, draft: _draftJson());
     } on EditorDraftStorageException catch (e, stackTrace) {
       ErrorLogger.log(
@@ -429,6 +447,9 @@ extension _EditorRuntimeActions on _EditorPageState {
           _selectedPreset = preset;
           _lutBytes = lutBytes;
           if (restoredHistory != null) _history.restore(restoredHistory);
+          if (json['savedCursor'] == _history.cursor) {
+            _savedOperation = _history.activeOperation;
+          }
         });
         _liveParamsNotifier.value = _params;
         _liveIntensityNotifier.value = _intensity;
@@ -557,11 +578,15 @@ extension _EditorRuntimeActions on _EditorPageState {
     }
   }
 
-  Map<String, dynamic> _draftJson() => _currentEditorState().toDraftJson(
-        imagePath: widget.imagePath,
-        initialPresetId: widget.initialPresetId,
-        history: _history.toJson(),
-      );
+  Map<String, dynamic> _draftJson() => {
+        ..._currentEditorState().toDraftJson(
+          imagePath: widget.imagePath,
+          initialPresetId: widget.initialPresetId,
+          history: _history.toJson(),
+        ),
+        // 저장까지 마친 편집은 홈의 '이어서 편집'에 다시 권하지 않는다.
+        if (!_hasUnsavedEdits) 'savedCursor': _history.cursor,
+      };
 
   T _enumByName<T extends Enum>(List<T> values, String? name, T fallback) {
     if (name == null) return fallback;
@@ -571,35 +596,45 @@ extension _EditorRuntimeActions on _EditorPageState {
   double _doubleFromJson(Object? value, double fallback) =>
       value is num ? value.toDouble() : fallback;
 
-  String _previewBaseKey() {
-    final healKey = [
-      for (final spot in _healSpots)
-        '${spot.x.toStringAsFixed(4)},${spot.y.toStringAsFixed(4)},${spot.radius.toStringAsFixed(4)}',
-    ].join(';');
-    if (_isToolActive && _activeToolId == 'crop') return 'crop_active|$healKey';
-    if (_isToolActive && _activeToolId == 'heal') return 'heal_active|$healKey';
+  /// 사진의 구도(지우개 제외)를 정하는 값. 도구에 따라 일부 단계를 빼고 그린다.
+  String _geometryKey() {
+    final tool = _isToolActive ? _activeToolId : null;
+    if (tool == 'heal') return '${widget.imagePath}|source';
     return [
-      healKey,
       widget.imagePath,
-      _cropRatio.name,
-      _cropCenterX.toStringAsFixed(4),
-      _cropCenterY.toStringAsFixed(4),
-      _flipH,
-      _flipV,
-      _rotation.toStringAsFixed(2),
-      _perspH.toStringAsFixed(2),
-      _perspV.toStringAsFixed(2),
       _expandTop.toStringAsFixed(3),
       _expandBottom.toStringAsFixed(3),
       _expandLeft.toStringAsFixed(3),
       _expandRight.toStringAsFixed(3),
       _expandMode,
-      _cropLeft.toStringAsFixed(4),
-      _cropTop.toStringAsFixed(4),
-      _cropRight.toStringAsFixed(4),
-      _cropBottom.toStringAsFixed(4),
+      if (_isSpatialTool)
+        'untransformed'
+      else ...[
+        _flipH,
+        _flipV,
+        _rotation.toStringAsFixed(2),
+        _perspH.toStringAsFixed(2),
+        _perspV.toStringAsFixed(2),
+        if (tool == 'crop')
+          'uncropped'
+        else ...[
+          _cropRatio.name,
+          _cropCenterX.toStringAsFixed(4),
+          _cropCenterY.toStringAsFixed(4),
+          _cropLeft.toStringAsFixed(4),
+          _cropTop.toStringAsFixed(4),
+          _cropRight.toStringAsFixed(4),
+          _cropBottom.toStringAsFixed(4),
+        ],
+      ],
     ].join('|');
   }
+
+  String _previewBaseKey() => [
+        for (final spot in _healSpots)
+          '${spot.x.toStringAsFixed(4)},${spot.y.toStringAsFixed(4)},${spot.radius.toStringAsFixed(4)}',
+        _geometryKey(),
+      ].join(';');
 
   String _previewPipelineKey() => [
         _previewBaseKey(),
@@ -666,6 +701,11 @@ extension _EditorRuntimeActions on _EditorPageState {
     final decoded = decodePhoto(await File(path).readAsBytes());
     _decodedCachePath = path;
     _decodedCache = decoded;
+    _healedSource = null;
+    _healedStrokes = const [];
+    _smallHealed = null;
+    _smallHealedOf = null;
+    _smallOriginal = null;
     _previewBaseCache = null;
     _previewBaseCacheKey = null;
     _previewRenderCache.clear();
@@ -678,25 +718,193 @@ extension _EditorRuntimeActions on _EditorPageState {
       return _previewBaseCache!;
     }
 
-    // While rotate is open flips are rendered by Transform in the widget tree.
-    // Re-encoding and re-running the CPU pipeline for each tap made the two
-    // flip controls noticeably slow on real devices.
-    final previewingSpatialTransform =
-        _isToolActive && _activeToolId == 'rotate';
-    // 지우개는 원본 좌표로 찍으므로 열려 있는 동안은 자르기·회전·확장 없이 보여 준다.
-    final healing = _isToolActive && _activeToolId == 'heal';
-    final preview = EditorRenderer.preparePreviewSource(
-      decoded,
-      _currentRenderRecipe(),
-      maxLongEdge: 720,
-      skipCrop: (_isToolActive && _activeToolId == 'crop') || healing,
-      skipTransforms: previewingSpatialTransform || healing,
-      skipExpand: healing,
-    );
+    final preview = _framedPreview(_editedSource(decoded));
 
     _previewBaseCacheKey = key;
     _previewBaseCache = preview;
     return preview;
+  }
+
+  /// 지우개까지 적용한, 화면 계산에 쓸 사진.
+  img.Image _editedSource(img.Image decoded) {
+    if (_healSpots.isNotEmpty) {
+      return _sourceFor(_applyHealing(decoded), original: false);
+    }
+    _healedSource = null;
+    _healedStrokes = const [];
+    _smallHealed = null;
+    _smallHealedOf = null;
+    return _sourceFor(decoded, original: true);
+  }
+
+  static const _previewLongEdge = 720;
+  static const _workingLongEdge = 1600;
+
+  /// 지금 도구에 맞는 구도로 자르고 돌려 화면 크기로 줄인다.
+  img.Image _framedPreview(
+    img.Image source, {
+    int longEdge = _previewLongEdge,
+  }) {
+    // 지우개는 원본 좌표로 찍으므로 자르기·회전·확장 없이 보여 주고, 회전과
+    // 원근은 화면이 직접 돌려 보여 주므로 돌리기 전 사진이 필요하다.
+    final healing = _isToolActive && _activeToolId == 'heal';
+    final cropping = _isToolActive && _activeToolId == 'crop';
+    return EditorRenderer.preparePreviewSource(
+      source,
+      _currentRenderRecipe(),
+      maxLongEdge: longEdge,
+      skipHeal: true,
+      skipExpand: healing,
+      skipTransforms: healing || _isSpatialTool,
+      skipCrop: healing || cropping || _isSpatialTool,
+    );
+  }
+
+  /// 원본 크기 그대로 자르고 돌리면 화면이 멈칫한다. 화면 계산은 줄인 사진으로
+  /// 하되, 아주 작게 잘라 낸 때만 원본을 써서 흐려지지 않게 한다.
+  img.Image _sourceFor(img.Image full, {required bool original}) {
+    final longest = math.max(full.width, full.height);
+    final wholeView = _isSpatialTool ||
+        (_isToolActive && (_activeToolId == 'crop' || _activeToolId == 'heal'));
+    final kept = wholeView
+        ? 1.0
+        : math.min(_cropRight - _cropLeft, _cropBottom - _cropTop);
+    if (longest <= _workingLongEdge || kept < 0.45) return full;
+    if (original) return _smallOriginal ??= _shrink(full);
+    if (!identical(_smallHealedOf, full)) {
+      _smallHealed = _shrink(full);
+      _smallHealedOf = full;
+    }
+    return _smallHealed!;
+  }
+
+  img.Image _shrink(img.Image full) {
+    final scale = _workingLongEdge / math.max(full.width, full.height);
+    return img.copyResize(
+      full,
+      width: (full.width * scale).round(),
+      height: (full.height * scale).round(),
+      interpolation: img.Interpolation.average,
+    );
+  }
+
+  /// 지우개는 원본 크기에서 적용해 저장 결과와 같은 조각을 고르게 한다. 앞서
+  /// 지운 것은 다시 계산하지 않고 새로 찍은 것만 더한다.
+  img.Image _applyHealing(img.Image decoded) {
+    final done = _healedStrokes;
+    final previous = _healedSource;
+    var reusable = previous != null && done.length <= _healSpots.length;
+    for (var i = 0; reusable && i < done.length; i++) {
+      reusable = identical(done[i], _healSpots[i]);
+    }
+    final base = reusable ? previous! : decoded;
+    final added = _healSpots.skip(reusable ? done.length : 0);
+    final healed = added.isEmpty
+        ? base
+        : applyHealSpots(base, [
+            for (final spot in added)
+              HealSpot(x: spot.x, y: spot.y, radius: spot.radius),
+          ]);
+    _healedSource = healed;
+    _healedStrokes = List.of(_healSpots);
+    return healed;
+  }
+
+  /// 지금 화면과 같은 구도의 보정 전 사진을 준비한다. 지운 것도 되돌려 보인다.
+  Future<void> _prepareOriginal() async {
+    final decoded = _decodedCache;
+    final key = _geometryKey();
+    if (decoded == null || _isSpatialTool || _originalKey == key) return;
+    _originalKey = key;
+    final base = _healSpots.isEmpty
+        ? _previewBaseImage(decoded)
+        : _framedPreview(_sourceFor(decoded, original: true));
+    final image = await _imgToUiImage(base);
+    if (!mounted || _originalKey != key) {
+      image.dispose();
+      return;
+    }
+    final old = _originalImage;
+    _mutate(() => _originalImage = image);
+    _disposeAfterFrame(old);
+  }
+
+  void _disposeAfterFrame(ui.Image? image) {
+    if (image == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => image.dispose());
+  }
+
+  /// 다 그린 사진을 화면에 올린다. 구도가 바뀌었으면 새 그림을 먼저 풀어 두고
+  /// 바꿔, 예전 구도의 사진이 한순간 비치지 않게 한다.
+  Future<void> _showRendered(
+    Uint8List bytes, {
+    required String geometryKey,
+    required Size size,
+    required bool spatial,
+    required int token,
+  }) async {
+    if (spatial) {
+      final codec = await ui.instantiateImageCodec(bytes);
+      final frame = await codec.getNextFrame();
+      codec.dispose();
+      if (!mounted || !_previewScheduler.isLatest(token) || !_isSpatialTool) {
+        frame.image.dispose();
+        return;
+      }
+      final old = _spatialImage;
+      _mutate(() {
+        _spatialImage = frame.image;
+        _shownGeometryKey = geometryKey;
+      });
+      _disposeAfterFrame(old);
+      return;
+    }
+    if (geometryKey != _shownGeometryKey && mounted) {
+      await precacheImage(MemoryImage(bytes), context);
+      if (!mounted || !_previewScheduler.isLatest(token)) return;
+    }
+    final old = _spatialImage;
+    _mutate(() {
+      _previewBytes = bytes;
+      _shownGeometryKey = geometryKey;
+      _shownImageSize = size;
+      _spatialImage = null;
+    });
+    _disposeAfterFrame(old);
+  }
+
+  /// 확대한 동안에는 같은 보정을 더 큰 사진에 적용해 선명하게 보여 준다.
+  void _scheduleZoomDetail() {
+    _zoomDetailTimer?.cancel();
+    if (!_zoom.isZoomed || !_canRenderDetail) return;
+    _zoomDetailTimer = Timer(const Duration(milliseconds: 250), () {
+      if (!mounted || !_zoom.isZoomed || _isSliding || _processingPreview) {
+        return;
+      }
+      _renderPreview(detail: true);
+    });
+  }
+
+  /// 흐림·선명도·입자처럼 픽셀 크기에 따라 세기가 달라지는 효과가 켜져 있으면
+  /// 확대했을 때 느낌이 바뀌므로 원래 크기 그대로 보여 준다.
+  bool get _canRenderDetail {
+    final p = _params;
+    return p.sharpen == 0 &&
+        p.structure == 0 &&
+        p.clarity == 0 &&
+        p.luminanceNR == 0 &&
+        p.colourNR == 0 &&
+        p.grainStrength == 0 &&
+        p.glowStrength == 0 &&
+        p.hdrStrength == 0 &&
+        p.halationStrength == 0 &&
+        _effect == ArtisticEffect.none &&
+        !_tiltActive &&
+        !_lensActive &&
+        !_portraitActive &&
+        _blendImagePath == null &&
+        _frameIndex < 0 &&
+        _overlayText.isEmpty;
   }
 
   bool get _portraitActive =>
@@ -740,12 +948,15 @@ extension _EditorRuntimeActions on _EditorPageState {
     return mask;
   }
 
-  Future<void> _renderPreview() async {
+  Future<void> _renderPreview({bool detail = false}) async {
     if (widget.imagePath == null) return;
+    _zoomDetailTimer?.cancel();
+    // 미리보기를 다시 그린다는 것은 편집이 바뀌었다는 뜻이다. 앱이 갑자기 꺼져도
+    // 이어서 편집할 수 있게 바로 저장을 예약한다.
+    if (!detail) _scheduleDraftSave();
     final renderToken = _previewScheduler.beginRequest();
     if (_processingPreview) {
       _previewPending = true;
-      _scheduleDraftSave();
       return;
     }
     _previewPending = false;
@@ -765,33 +976,54 @@ extension _EditorRuntimeActions on _EditorPageState {
         // re-dispatch below is still reached.
         return;
       }
-      final preview = _previewBaseImage(decoded);
-      _updateSplitBefore(preview);
-      final previewKey = _previewPipelineKey();
+      final base = _previewBaseImage(decoded);
+      final preview = detail
+          ? _framedPreview(
+              _editedSource(decoded),
+              longEdge: _workingLongEdge,
+            )
+          : base;
+      final baseKey = _previewBaseKey();
+      final geometryKey = _geometryKey();
+      final spatial = _isSpatialTool;
+      final shownSize = Size(base.width.toDouble(), base.height.toDouble());
+      // 누르는 순간 바로 보이도록 원본도 같은 구도로 미리 준비해 둔다.
+      if (_canCompare) unawaited(_prepareOriginal());
+      final previewKey = '${_previewPipelineKey()}|$detail';
       final cachedPreview = _previewRenderCache[previewKey];
       if (cachedPreview != null) {
         // Re-insert to mark as recently used (LRU order).
         _previewRenderCache.remove(previewKey);
         _previewRenderCache[previewKey] = cachedPreview;
         if (mounted && _previewScheduler.isLatest(renderToken)) {
-          _mutate(() => _previewBytes = cachedPreview);
+          await _showRendered(
+            cachedPreview,
+            geometryKey: geometryKey,
+            size: shownSize,
+            spatial: spatial,
+            token: renderToken,
+          );
         }
-        _scheduleDraftSave();
+        if (!detail) _scheduleZoomDetail();
         return;
       }
 
-      final useLiveTextOverlay = _isToolActive && _activeToolId == 'text';
+      // 글자는 화면에서 바로 고치고, 회전 중에는 글자와 액자가 사진과 함께
+      // 돌아가 보이지 않도록 뺀다.
+      final hideOverlays =
+          spatial || (_isToolActive && _activeToolId == 'text');
+      final recipe = _currentRenderRecipe();
       final resources = await _resourcePreparer.prepare(
         EditorResourcePreparationRequest(
-          recipe: _currentRenderRecipe(),
+          recipe: recipe,
           maskSource: preview,
-          maskSourceKey: _previewBaseKey(),
+          maskSourceKey: detail ? '$baseKey|detail' : baseKey,
           targetGeometry: EditorTargetGeometry(
               width: preview.width, height: preview.height),
-          frameIndex: _frameIndex,
+          frameIndex: spatial ? -1 : _frameIndex,
           blendImagePath: _blendImagePath,
           preparePortraitMask: _portraitActive,
-          prepareTextOverlay: !useLiveTextOverlay,
+          prepareTextOverlay: !hideOverlays,
           prepareSkyMask: _skyModelWanted,
         ),
       );
@@ -805,9 +1037,9 @@ extension _EditorRuntimeActions on _EditorPageState {
         width: preview.width,
         height: preview.height,
         imageBytes: previewRaw,
-        recipe: _currentRenderRecipe(),
+        recipe: recipe,
         resources: resources.renderResources,
-        overlayTextOverride: useLiveTextOverlay ? '' : null,
+        overlayTextOverride: hideOverlays ? '' : null,
       );
       final execution = await _previewScheduler.execute(
         params,
@@ -821,8 +1053,16 @@ extension _EditorRuntimeActions on _EditorPageState {
       while (_previewRenderCache.length >= 24) {
         _previewRenderCache.remove(_previewRenderCache.keys.first);
       }
-      _previewRenderCache[previewKey] = bytes;
-      _mutate(() => _previewBytes = bytes);
+      // 확대용 큰 그림은 메모리를 많이 써서 따로 모아 두지 않는다.
+      if (!detail) _previewRenderCache[previewKey] = bytes;
+      await _showRendered(
+        bytes,
+        geometryKey: geometryKey,
+        size: shownSize,
+        spatial: spatial,
+        token: renderToken,
+      );
+      if (!detail) _scheduleZoomDetail();
     } on GpuWorkInterrupted {
       // A background transition cancels this render without a CPU retry.
     } catch (e, stackTrace) {
@@ -930,7 +1170,11 @@ extension _EditorRuntimeActions on _EditorPageState {
         },
       );
       if (!result.cancelled && mounted) {
-        _mutate(() => _exportProgress = 1.0);
+        _mutate(() {
+          _exportProgress = 1.0;
+          _savedOperation = _history.activeOperation;
+        });
+        _scheduleDraftSave();
         hapticMedium();
         if (!share) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -1031,6 +1275,32 @@ extension _EditorRuntimeActions on _EditorPageState {
         _exportProgress = 0;
       });
     }
+  }
+
+  /// 필터 목록에 보이는 칸부터 하나씩, 지금 사진에 필터를 입힌 그림을 만든다.
+  void _requestFilterThumbnail(FilterPreset preset) {
+    final decoded = _decodedCache;
+    if (decoded == null || !_filterThumbnailRequests.add(preset.id)) return;
+    _filterThumbnailQueue = _filterThumbnailQueue.then((_) async {
+      if (!mounted) return;
+      try {
+        final request = EditorFilterThumbnailRequest(
+          rgba: _filterThumbnailPixels ??= filterThumbnailSample(
+            _sourceFor(decoded, original: true),
+          ),
+          size: filterThumbnailSize,
+          params: preset.params,
+          lutBytes: await _loadLutBytesCached(preset.lutPath),
+          intensity: preset.defaultIntensity,
+        );
+        final bytes = await compute(renderFilterThumbnail, request);
+        if (mounted) _mutate(() => _filterThumbnails[preset.id] = bytes);
+      } catch (error, stackTrace) {
+        // 미리보기를 못 만들어도 견본 사진으로 고를 수 있다.
+        ErrorLogger.log(
+            'Filter thumbnail unavailable', error.runtimeType, stackTrace);
+      }
+    });
   }
 
   Future<void> _toggleFavorite(String presetId) async {
@@ -1313,8 +1583,8 @@ extension _EditorRuntimeActions on _EditorPageState {
           'Sky model download failed', error.runtimeType, stackTrace);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('하늘 인식 모델을 내려받지 못했어요. 네트워크를 확인하고 다시 시도해 주세요.'),
+        SnackBar(
+          content: Text(S.get('editor.sky_model_failed')),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -1326,22 +1596,24 @@ extension _EditorRuntimeActions on _EditorPageState {
     const textStyle = TextStyle(fontSize: 12, color: AppColors.textSecondary);
     final Widget content;
     if (_skyModelReady && !_skyModelFailed) {
-      content = const Row(
+      content = Row(
         children: [
-          Icon(Icons.check_circle_outline_rounded,
+          const Icon(Icons.check_circle_outline_rounded,
               size: 16, color: AppColors.oceanFoam),
-          SizedBox(width: 6),
-          Expanded(child: Text('정밀 하늘 인식을 사용 중이에요.', style: textStyle)),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(S.get('editor.sky_model_ready'), style: textStyle),
+          ),
         ],
       );
     } else if (_skyModelFailed) {
-      content =
-          const Text('정밀 하늘 인식을 실행하지 못해 색 기반 방식으로 찾고 있어요.', style: textStyle);
+      content = Text(S.get('editor.sky_model_fallback'), style: textStyle);
     } else if (state.status == ModelStatus.downloading) {
       content = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('정밀 하늘 인식 모델을 내려받는 중 ${(state.progress * 100).floor()}%',
+          Text(
+              '${S.get('editor.sky_model_loading')} ${(state.progress * 100).floor()}%',
               style: textStyle),
           const SizedBox(height: 6),
           LinearProgressIndicator(value: state.progress),
@@ -1350,17 +1622,20 @@ extension _EditorRuntimeActions on _EditorPageState {
     } else {
       content = Row(
         children: [
-          const Expanded(
+          Expanded(
             child: Text(
-              '지금은 색으로 하늘을 찾아서 건물 벽이나 흐린 하늘을 잘못 잡을 수 있어요. '
-              '정밀 인식 모델(약 88MB, 한 번만)을 받으면 더 정확해집니다.',
+              S.get('editor.sky_model_offer'),
               style: textStyle,
             ),
           ),
           TextButton(
             key: const ValueKey('sky-model-download'),
             onPressed: _downloadSkyModel,
-            child: Text(state.status == ModelStatus.error ? '다시 시도' : '내려받기'),
+            child: Text(S.get(
+              state.status == ModelStatus.error
+                  ? 'editor.retry'
+                  : 'editor.download',
+            )),
           ),
         ],
       );
@@ -1416,42 +1691,29 @@ extension _EditorRuntimeActions on _EditorPageState {
 
   void _copyLook() {
     EditorLookClipboard.value = _editState.captureLook();
-    _showLookMessage('보정을 복사했어요. 크롭·부분 보정·텍스트는 제외돼요.');
+    _showLookMessage(S.get('editor.look_copied'));
   }
 
   void _pasteLook() {
     final look = _lookClipboard;
     if (look == null) {
-      _showLookMessage('복사한 보정이 없어요.');
+      _showLookMessage(S.get('editor.look_empty'));
       return;
     }
     _applyLook(look);
-    _showLookMessage('보정을 붙여넣었어요.');
-  }
-
-  void _updateSplitBefore(img.Image base) {
-    if (!_splitCompare) return;
-    final key = _previewBaseKey();
-    if (_splitBeforeKey == key && _splitBeforeBytes != null) return;
-    final bytes = Uint8List.fromList(img.encodeJpg(base, quality: 88));
-    _splitBeforeKey = key;
-    if (mounted) _mutate(() => _splitBeforeBytes = bytes);
+    _showLookMessage(S.get('editor.look_pasted'));
   }
 
   void _toggleSplitCompare() {
     _mutate(() {
       _splitCompare = !_splitCompare;
       _splitPosition = 0.5;
-      if (!_splitCompare) {
-        _splitBeforeBytes = null;
-        _splitBeforeKey = null;
-      }
     });
-    if (_splitCompare) _renderPreview();
+    if (_splitCompare) unawaited(_prepareOriginal());
   }
 
   Widget _buildSplitCompareOverlay() {
-    final before = _splitBeforeBytes;
+    final before = _currentOriginal;
     if (before == null) return const SizedBox.shrink();
     return Positioned.fill(
       child: LayoutBuilder(
@@ -1477,15 +1739,7 @@ extension _EditorRuntimeActions on _EditorPageState {
               children: [
                 ClipRect(
                   clipper: _SplitClipper(_splitPosition),
-                  child: Center(
-                    child: Image.memory(
-                      before,
-                      fit: BoxFit.contain,
-                      width: double.infinity,
-                      filterQuality: FilterQuality.high,
-                      gaplessPlayback: true,
-                    ),
-                  ),
+                  child: _fittedImage(before),
                 ),
                 Positioned(
                   left: _splitPosition * width - 1,
@@ -1508,9 +1762,14 @@ extension _EditorRuntimeActions on _EditorPageState {
                         color: Colors.white, size: 20),
                   ),
                 ),
-                const Positioned(left: 10, top: 10, child: _SplitLabel('원본')),
-                const Positioned(
-                    right: 10, top: 10, child: _SplitLabel('보정 후')),
+                Positioned(
+                    left: 10,
+                    top: 10,
+                    child: _SplitLabel(S.get('editor.before'))),
+                Positioned(
+                    right: 10,
+                    top: 10,
+                    child: _SplitLabel(S.get('editor.after'))),
               ],
             ),
           );
@@ -1544,10 +1803,11 @@ extension _EditorRuntimeActions on _EditorPageState {
                   color: _splitCompare
                       ? const Color(0xFFFFC400)
                       : AppColors.textOnDark),
-              title: Text(_splitCompare ? '분할 비교 끄기' : '원본과 분할 비교',
+              title: Text(
+                  S.get(_splitCompare ? 'editor.split_off' : 'editor.split_on'),
                   style: const TextStyle(color: AppColors.textOnDark)),
-              subtitle: const Text('가운데 선을 좌우로 끌어 비교',
-                  style: TextStyle(color: AppColors.textOnDarkTert)),
+              subtitle: Text(S.get('editor.split_hint'),
+                  style: const TextStyle(color: AppColors.textOnDarkTert)),
               onTap: () {
                 Navigator.pop(ctx);
                 _toggleSplitCompare();
@@ -1556,10 +1816,10 @@ extension _EditorRuntimeActions on _EditorPageState {
             ListTile(
               leading:
                   const Icon(Icons.copy_rounded, color: AppColors.textOnDark),
-              title: const Text('보정 복사',
-                  style: TextStyle(color: AppColors.textOnDark)),
-              subtitle: const Text('기본 보정·필터·효과·인물 보정',
-                  style: TextStyle(color: AppColors.textOnDarkTert)),
+              title: Text(S.get('editor.look_copy'),
+                  style: const TextStyle(color: AppColors.textOnDark)),
+              subtitle: Text(S.get('editor.look_copy_hint'),
+                  style: const TextStyle(color: AppColors.textOnDarkTert)),
               onTap: () {
                 Navigator.pop(ctx);
                 _copyLook();
@@ -1571,13 +1831,15 @@ extension _EditorRuntimeActions on _EditorPageState {
                   color: _lookClipboard != null
                       ? AppColors.textOnDark
                       : AppColors.textOnDarkTert),
-              title: Text('보정 붙여넣기',
+              title: Text(S.get('editor.look_paste'),
                   style: TextStyle(
                       color: _lookClipboard != null
                           ? AppColors.textOnDark
                           : AppColors.textOnDarkTert)),
               subtitle: Text(
-                  _lookClipboard != null ? '복사한 보정을 이 사진에 적용' : '먼저 보정을 복사하세요',
+                  S.get(_lookClipboard != null
+                      ? 'editor.look_paste_hint'
+                      : 'editor.look_paste_empty'),
                   style: const TextStyle(color: AppColors.textOnDarkTert)),
               onTap: _lookClipboard == null
                   ? null
@@ -1614,11 +1876,12 @@ extension _EditorRuntimeActions on _EditorPageState {
 
   /// 다른 지점의 핀을 누르면 그 지점을 편집 대상으로 바꾼다.
   bool _pickSelectivePin(Offset position, Size size) {
+    final reach = _pinHitRadius / _zoom.scale;
     for (var i = 0; i < _selExtras.length; i++) {
       final pin = _selExtras[i];
       final dx = pin.x * size.width - position.dx;
       final dy = pin.y * size.height - position.dy;
-      if (dx * dx + dy * dy > _pinHitRadius * _pinHitRadius) continue;
+      if (dx * dx + dy * dy > reach * reach) continue;
       _mutate(() {
         final picked = _selExtras.removeAt(i);
         if (_selActive) _selExtras.add(_currentSelectivePoint());
@@ -1633,7 +1896,8 @@ extension _EditorRuntimeActions on _EditorPageState {
     if (!_selActive) return false;
     final dx = _selX * size.width - position.dx;
     final dy = _selY * size.height - position.dy;
-    return dx * dx + dy * dy <= _pinHitRadius * _pinHitRadius;
+    final reach = _pinHitRadius / _zoom.scale;
+    return dx * dx + dy * dy <= reach * reach;
   }
 
   /// 빈 곳을 누르면 새 지점을 만든다(최대 8개). 이미 편집 중인 지점은
@@ -1649,7 +1913,9 @@ extension _EditorRuntimeActions on _EditorPageState {
         _selActive = true;
       });
     } else if (_selectivePointCount >= _maxSelectivePoints) {
-      _showLookMessage('부분 보정 지점은 최대 $_maxSelectivePoints개예요.');
+      _showLookMessage(S
+          .get('editor.point_limit')
+          .replaceAll('{n}', '$_maxSelectivePoints'));
       return;
     } else {
       _mutate(() {
@@ -1708,46 +1974,33 @@ extension _EditorRuntimeActions on _EditorPageState {
     );
   }
 
-  Widget _buildHealTouchOverlay() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final size = Size(constraints.maxWidth, constraints.maxHeight);
-        final shortSide = math.min(size.width, size.height);
+  Widget _buildHealTouchOverlay(Size size) {
+    return AnimatedBuilder(
+      animation: _zoom,
+      builder: (context, _) {
+        // 확대해서 누르면 그만큼 작은 자리만 지워진다.
+        final radius = (_healRadius / _zoom.scale).clamp(0.002, 0.1);
         return GestureDetector(
-          behavior: HitTestBehavior.translucent,
+          behavior: HitTestBehavior.opaque,
           onTapUp: (details) {
             if (size.isEmpty) return;
             _mutate(() {
               _healSpots.add(HealHistoryStroke(
                 x: (details.localPosition.dx / size.width).clamp(0.0, 1.0),
                 y: (details.localPosition.dy / size.height).clamp(0.0, 1.0),
-                radius: _healRadius,
+                radius: radius,
               ));
             });
             hapticLight();
             _renderPreview();
           },
-          child: Stack(
-            children: [
-              for (final spot in _healSpots)
-                Positioned(
-                  left: spot.x * size.width - spot.radius * shortSide,
-                  top: spot.y * size.height - spot.radius * shortSide,
-                  child: IgnorePointer(
-                    child: Container(
-                      width: spot.radius * shortSide * 2,
-                      height: spot.radius * shortSide * 2,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.85),
-                          width: 1.5,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
+          child: CustomPaint(
+            size: size,
+            painter: _HealSpotsPainter(
+              spots: List.of(_healSpots),
+              strokeWidth: 1.5 / _zoom.scale,
+              previewRadius: _showSizePreview ? radius : null,
+            ),
           ),
         );
       },
@@ -1853,7 +2106,7 @@ extension _EditorRuntimeActions on _EditorPageState {
   /// 시스템 글자 크기 설정을 반영한다.
   double _toolTileExtent(BuildContext context, {required double iconSize}) {
     final line = MediaQuery.textScalerOf(context).scale(12) * 1.45;
-    return iconSize + 6 + line * 2 + 14;
+    return iconSize + 6 + line * 2 + 8;
   }
 
   Widget _buildToolTile(EditorToolDefinition tool) {
@@ -1861,7 +2114,7 @@ extension _EditorRuntimeActions on _EditorPageState {
     return Semantics(
       button: true,
       label: tool.label,
-      value: modified ? '조정됨' : null,
+      value: modified ? S.get('editor.changed') : null,
       excludeSemantics: true,
       onTap: () => _activateTool(tool.id, tool.label),
       child: GestureDetector(
@@ -1869,22 +2122,9 @@ extension _EditorRuntimeActions on _EditorPageState {
           hapticLight();
           _activateTool(tool.id, tool.label);
         },
-        child: Container(
+        behavior: HitTestBehavior.opaque,
+        child: SizedBox.expand(
           key: ValueKey('editor-tool-${tool.id}'),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.03),
-                blurRadius: 4,
-                offset: const Offset(0, 2),
-              ),
-            ],
-            border: Border.all(
-              color: Colors.black.withValues(alpha: 0.04),
-            ),
-          ),
           child: Stack(
             children: [
               Center(
@@ -1893,8 +2133,8 @@ extension _EditorRuntimeActions on _EditorPageState {
                   children: [
                     Icon(
                       tool.icon,
-                      size: 22,
-                      color: Colors.black87,
+                      size: 24,
+                      color: AppColors.textPrimary,
                     ),
                     const SizedBox(height: 6),
                     Padding(
@@ -1915,8 +2155,8 @@ extension _EditorRuntimeActions on _EditorPageState {
                   ],
                 ),
               ),
-              if (_isToolModified(tool.id))
-                Positioned(top: 6, right: 6, child: _modifiedDot()),
+              if (modified)
+                Positioned(top: 6, right: 14, child: _modifiedDot()),
             ],
           ),
         ),
@@ -1937,34 +2177,40 @@ extension _EditorRuntimeActions on _EditorPageState {
           }
         });
       },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-        decoration: BoxDecoration(
-          color: active ? const Color(0xFFFFC400) : Colors.transparent,
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                icon,
-                size: 18,
-                color: active ? Colors.black : AppColors.textSecondary,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontFamily: 'NotoSerif',
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
+      behavior: HitTestBehavior.opaque,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          height: 40,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: active ? const Color(0xFFFFC400) : Colors.transparent,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  size: 20,
                   color: active ? Colors.black : AppColors.textSecondary,
                 ),
-              ),
-            ],
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: 'NotoSerif',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: active ? Colors.black : AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

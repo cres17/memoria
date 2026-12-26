@@ -11,6 +11,7 @@ import 'dart:typed_data';
 import 'dart:ui';
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show compute;
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -43,6 +44,8 @@ import 'package:memoria/features/editor/editor_export_service.dart';
 import 'package:memoria/features/editor/editor_media_export_coordinator.dart';
 import 'package:memoria/features/editor/editor_draft_store.dart';
 import 'package:memoria/features/editor/editor_edit_state.dart';
+import 'package:memoria/features/editor/editor_filter_thumbnails.dart';
+import 'package:memoria/features/editor/editor_geometry.dart';
 import 'package:memoria/features/editor/editor_history_controller.dart';
 import 'package:memoria/features/editor/editor_state_adapter.dart';
 import 'package:memoria/features/editor/editor_tool_transaction_controller.dart';
@@ -51,6 +54,7 @@ import 'package:memoria/features/editor/editor_tool_reset_controller.dart';
 import 'package:memoria/features/editor/editor_tool_apply_controller.dart';
 import 'package:memoria/features/editor/editor_preview_scheduler.dart';
 import 'package:memoria/engine/artistic_effects.dart';
+import 'package:memoria/engine/inpainting.dart';
 import 'package:memoria/engine/local_adjust.dart';
 import 'package:memoria/domain/models/crop_ratio_preset.dart';
 import 'package:memoria/engine/lut_engine.dart';
@@ -60,6 +64,9 @@ import 'package:memoria/monetization/feature_flags_service.dart';
 import 'package:memoria/monetization/fullscreen_ad_service.dart';
 import 'widgets/adjust_slider.dart';
 import 'widgets/curve_editor.dart';
+import 'widgets/editor_chip.dart';
+import 'widgets/editor_slider.dart';
+import 'widgets/photo_zoom_area.dart';
 import 'widgets/filter_strip.dart';
 import 'widgets/details_panel.dart';
 import 'widgets/noise_panel.dart';
@@ -94,6 +101,9 @@ class _EditorUiState {
   bool isSliding = false;
   bool slideGestureActive = false;
   int adjustIndex = 0;
+
+  /// 부분 보정·하늘처럼 항목을 골라 조절하는 도구에서 고른 항목.
+  int toolItemIndex = 0;
   bool exporting = false;
   double exportProgress = 0;
   bool exportForShare = false;
@@ -141,6 +151,8 @@ class _EditorPageState extends State<EditorPage> {
   set _slideGestureActive(bool value) => _uiState.slideGestureActive = value;
   int get _adjustIndex => _uiState.adjustIndex;
   set _adjustIndex(int value) => _uiState.adjustIndex = value;
+  int get _toolItemIndex => _uiState.toolItemIndex;
+  set _toolItemIndex(int value) => _uiState.toolItemIndex = value;
   bool get _exporting => _uiState.exporting;
   set _exporting(bool value) => _uiState.exporting = value;
   double get _exportProgress => _uiState.exportProgress;
@@ -299,8 +311,8 @@ class _EditorPageState extends State<EditorPage> {
   late final EditorDraftStore _draftStore;
   late final EditorResourcePreparer _resourcePreparer;
 
-  final TransformationController _transformationController =
-      TransformationController();
+  final PhotoZoomController _zoom = PhotoZoomController();
+  Timer? _zoomDetailTimer;
 
   void _mutate(VoidCallback action) => setState(action);
 
@@ -312,9 +324,19 @@ class _EditorPageState extends State<EditorPage> {
 
   Uint8List? _lutBytes;
   Uint8List? _previewBytes;
-  Uint8List? _spatialBaseBytes;
-  Uint8List? _comparePreviewBytes;
+
+  /// [_previewBytes]가 어떤 자르기·회전 상태로 만들어졌는지와 그 크기.
+  String? _shownGeometryKey;
+  Size? _shownImageSize;
+
+  /// 회전·원근 도구에서 화면이 직접 돌려 보여 주는, 돌리기 전 사진.
+  ui.Image? _spatialImage;
+
+  /// 같은 구도의 보정 전 사진. 원본 보기와 분할 비교가 쓴다.
+  ui.Image? _originalImage;
+  String? _originalKey;
   Timer? _draftSaveDebounce;
+  bool _draftWritten = false;
   int _presetSelectToken = 0;
   late final EditorPreviewScheduler<_PreviewParams, Uint8List>
       _previewScheduler;
@@ -322,11 +344,27 @@ class _EditorPageState extends State<EditorPage> {
   String? _decodedCachePath;
   img.Image? _previewBaseCache;
   String? _previewBaseCacheKey;
+
+  /// 지우개까지만 적용한 원본 크기 사진과, 화면 계산용으로 줄인 사진들.
+  img.Image? _healedSource;
+  List<HealHistoryStroke> _healedStrokes = const [];
+  img.Image? _smallHealed;
+  img.Image? _smallHealedOf;
+  img.Image? _smallOriginal;
   final Map<String, Uint8List?> _lutByteCache = {};
   final Map<String, Uint8List> _previewRenderCache = {};
   // Blend image bytes cache — keyed by file path, avoids re-reading on each render.
   String? _blendImageCachedPath;
   Uint8List? _blendImageCachedBytes;
+
+  /// 지금 사진으로 만든 필터 미리보기.
+  final Map<String, Uint8List> _filterThumbnails = {};
+  final Set<String> _filterThumbnailRequests = {};
+  Future<void> _filterThumbnailQueue = Future<void>.value();
+  Uint8List? _filterThumbnailPixels;
+
+  /// 마지막으로 저장하거나 공유한 편집. 이보다 뒤의 편집이 있으면 나갈 때 묻는다.
+  EditOperation? _savedOperation;
 
   // Favorites & custom adjustments
   Set<String> _favoriteFilterIds = {};
@@ -346,17 +384,23 @@ class _EditorPageState extends State<EditorPage> {
   /// `원본` is a ratio lock to the source image, not the old -1 sentinel.
   /// Keeping the resolved value here prevents invalid negative crop sizes in
   /// the interactive overlay and in the editor preview path.
-  double? _resolvedCropAspectRatio({img.Image? imageSize}) {
+  double? _resolvedCropAspectRatio() {
     if (_cropRatio == CropRatioPreset.free) return null;
-    if (_cropRatio == CropRatioPreset.original) {
-      final image = imageSize ?? _decodedCache;
-      if (image != null && image.height > 0) {
-        return image.width / image.height;
-      }
-      final size = _currentImageSize;
-      return size.height > 0 ? size.width / size.height : null;
-    }
+    if (_cropRatio == CropRatioPreset.original) return _uncroppedAspect;
     return _cropRatio.ratio;
+  }
+
+  /// 자르기 전 사진의 가로세로 비율. 90도 돌린 것과 여백 확장을 반영한다.
+  double get _uncroppedAspect {
+    final decoded = _decodedCache;
+    if (decoded == null || decoded.height == 0) {
+      final size = _currentImageSize;
+      return size.height > 0 ? size.width / size.height : 1;
+    }
+    final aspect = decoded.width *
+        (1 + _expandLeft + _expandRight) /
+        (decoded.height * (1 + _expandTop + _expandBottom));
+    return EditorGeometry.quarterTurns(_rotation).isOdd ? 1 / aspect : aspect;
   }
 
   late List<FilterPreset> _allPresets;
@@ -394,10 +438,13 @@ class _EditorPageState extends State<EditorPage> {
     _previewScheduler.dispose();
     _exportLifecycle.dispose();
     _draftSaveDebounce?.cancel();
-    _saveDraft();
+    unawaited(_saveDraft().whenComplete(EditorDraftStore.notifyClosed));
     AiManager.instance.removeListener(_onAiModelChanged);
     _segmenter?.dispose();
-    _transformationController.dispose();
+    _zoomDetailTimer?.cancel();
+    _zoom.dispose();
+    _spatialImage?.dispose();
+    _originalImage?.dispose();
     _liveParamsNotifier.dispose();
     _liveIntensityNotifier.dispose();
     _disposeLiveImages();
@@ -415,9 +462,15 @@ class _EditorPageState extends State<EditorPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Theme(
-      data: AppTheme.dark,
-      child: _buildScaffold(context),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      // 어두운 화면이라 시계·배터리 표시는 밝게 둔다.
+      value: SystemUiOverlayStyle.light.copyWith(
+        statusBarColor: Colors.transparent,
+      ),
+      child: Theme(
+        data: AppTheme.dark,
+        child: _buildScaffold(context),
+      ),
     );
   }
 
@@ -458,10 +511,6 @@ class _EditorPageState extends State<EditorPage> {
 
   double _splitPosition = 0.5;
 
-  Uint8List? _splitBeforeBytes;
-
-  String? _splitBeforeKey;
-
   final int _maxSelectivePoints = 8;
 
   final double _pinHitRadius = 28;
@@ -471,6 +520,48 @@ class _EditorPageState extends State<EditorPage> {
   int get _selectivePointCount => (_selActive ? 1 : 0) + _selExtras.length;
 
   double _healRadius = 0.03;
+
+  double get _brushRadius => _brushMode == 'dodge' ? _dodgeRadius : _burnRadius;
+
+  /// 붓·지우개 크기를 조절하는 동안 사진 위에 실제 크기를 보여 준다.
+  bool _showSizePreview = false;
+
+  bool get _hasUnsavedEdits =>
+      _history.activeOperation != null &&
+      !identical(_history.activeOperation, _savedOperation);
+
+  bool get _isSpatialTool =>
+      _isToolActive &&
+      (_activeToolId == 'rotate' || _activeToolId == 'perspective');
+
+  /// 사진을 직접 만져 쓰는 도구. 길게 눌러 원본 보기와 겹치지 않게 한다.
+  bool get _toolOwnsTouch =>
+      _isToolActive &&
+      const {'crop', 'selective', 'heal', 'brush', 'tilt_shift', 'text'}
+          .contains(_activeToolId);
+
+  bool get _canZoom =>
+      !_isToolActive ||
+      !const {
+        'crop',
+        'rotate',
+        'perspective',
+        'expand',
+        'tilt_shift',
+        'text',
+      }.contains(_activeToolId);
+
+  /// 구도를 바꾸는 도구에서는 원본과 나란히 볼 것이 없어 원본 보기를 감춘다.
+  bool get _canCompare =>
+      !_isToolActive ||
+      !const {'crop', 'rotate', 'perspective', 'expand'}
+          .contains(_activeToolId);
+
+  /// 화면의 사진이 지금 도구에 맞는 구도로 다 그려졌는지.
+  bool get _shownPhotoIsCurrent => _shownGeometryKey == _geometryKey();
+
+  ui.Image? get _currentOriginal =>
+      _originalKey == _geometryKey() ? _originalImage : null;
 
   /// 원격 킬 스위치가 켜지면 하늘 도구를 목록에서 뺀다.
   List<EditorToolDefinition> get _tools =>

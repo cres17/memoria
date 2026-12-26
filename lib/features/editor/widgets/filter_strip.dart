@@ -1,17 +1,25 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 import '../../../core/theme/app_colors.dart';
 import '../../../core/l10n/strings.dart';
 import '../../../core/utils/platform_utils.dart';
 import '../../../domain/models/filter_preset.dart';
+import 'editor_slider.dart';
 
 class FilterStrip extends StatelessWidget {
   final List<FilterPreset> presets;
   final String? selectedId;
   final ValueChanged<FilterPreset?> onSelect;
-  final String? previewImagePath;
   final Set<String>? favoriteIds;
+
+  /// 지금 편집하는 사진에 필터를 입힌 미리보기(필터 id별). 아직 없으면 견본
+  /// 사진을 보여 준다.
+  final Map<String, Uint8List> thumbnails;
+
+  /// 화면에 보이는 필터의 미리보기가 필요할 때 부른다.
+  final ValueChanged<FilterPreset>? onThumbnailNeeded;
   final ValueChanged<String>? onFavoriteToggle;
 
   const FilterStrip({
@@ -19,13 +27,29 @@ class FilterStrip extends StatelessWidget {
     required this.presets,
     required this.selectedId,
     required this.onSelect,
-    this.previewImagePath,
     this.favoriteIds,
+    this.thumbnails = const {},
+    this.onThumbnailNeeded,
     this.onFavoriteToggle,
   });
 
+  /// 원본, 즐겨찾기, 나머지 순서.
+  List<FilterPreset> get _ordered {
+    final favorites = favoriteIds ?? const <String>{};
+    return [
+      ...presets.where((preset) => preset.id == _originalId),
+      ...presets.where((preset) =>
+          preset.id != _originalId && favorites.contains(preset.id)),
+      ...presets.where((preset) =>
+          preset.id != _originalId && !favorites.contains(preset.id)),
+    ];
+  }
+
+  static const _originalId = 'original';
+
   @override
   Widget build(BuildContext context) {
+    final presets = _ordered;
     return SizedBox(
       height: 100,
       child: ListView.builder(
@@ -34,7 +58,8 @@ class FilterStrip extends StatelessWidget {
         itemCount: presets.length,
         itemBuilder: (ctx, i) {
           final preset = presets[i];
-          final selected = preset.id == selectedId;
+          final selected = preset.id == (selectedId ?? _originalId);
+          onThumbnailNeeded?.call(preset);
           final isFavorite = favoriteIds?.contains(preset.id) ?? false;
 
           return GestureDetector(
@@ -66,6 +91,7 @@ class FilterStrip extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                       child: _FilterThumbnail(
                         preset: preset,
+                        bytes: thumbnails[preset.id],
                         selected: selected,
                         isFavorite: isFavorite,
                       ),
@@ -73,14 +99,16 @@ class FilterStrip extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    preset.name,
+                    preset.id == _originalId
+                        ? S.get('tone.original')
+                        : preset.name,
                     style: TextStyle(
                       fontFamily: 'NotoSerif',
                       fontSize: 12,
                       fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                       color: selected
                           ? AppColors.oceanFoam
-                          : AppColors.textOnDarkTert,
+                          : AppColors.textSecondary,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -98,11 +126,13 @@ class FilterStrip extends StatelessWidget {
 
 class _FilterThumbnail extends StatelessWidget {
   final FilterPreset preset;
+  final Uint8List? bytes;
   final bool selected;
   final bool isFavorite;
 
   const _FilterThumbnail({
     required this.preset,
+    required this.bytes,
     required this.selected,
     required this.isFavorite,
   });
@@ -111,8 +141,11 @@ class _FilterThumbnail extends StatelessWidget {
   Widget build(BuildContext context) {
     final path = preset.thumbnailPath;
 
+    final own = bytes;
     Widget image;
-    if (path.startsWith('assets/')) {
+    if (own != null) {
+      image = Image.memory(own, fit: BoxFit.cover, gaplessPlayback: true);
+    } else if (path.startsWith('assets/')) {
       image = Image.asset(
         path,
         fit: BoxFit.cover,
@@ -209,52 +242,16 @@ class IntensitySlider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Row(
-        children: [
-          Text(
-            S.get('editor.effect_strength'),
-            style: const TextStyle(
-              fontFamily: 'NotoSerif',
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              color: AppColors.textOnDarkSub,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: SliderTheme(
-              data: SliderThemeData(
-                activeTrackColor: AppColors.oceanFoam,
-                inactiveTrackColor: AppColors.oceanNavy,
-                thumbColor: AppColors.cloudWhite,
-                overlayColor: AppColors.oceanFoam.withValues(alpha: 0.15),
-                trackHeight: 3,
-              ),
-              child: Slider(
-                value: value,
-                min: 0.0,
-                max: 1.0,
-                onChangeStart: onChangeStart,
-                onChanged: (v) {
-                  hapticLight();
-                  onChanged(v);
-                },
-                onChangeEnd: onChangeEnd,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            '${(value * 100).round()}%',
-            style: const TextStyle(
-              fontFamily: 'NotoSerif',
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: AppColors.oceanFoam,
-            ),
-          ),
-        ],
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: EditorSlider(
+        label: S.get('editor.effect_strength'),
+        value: value,
+        min: 0,
+        max: 1,
+        format: EditorSlider.percent,
+        onChangeStart: onChangeStart,
+        onChanged: onChanged,
+        onChangeEnd: onChangeEnd,
       ),
     );
   }

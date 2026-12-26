@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -23,6 +24,9 @@ enum _CropHandle {
 
 class CropOverlayWidget extends StatefulWidget {
   final Size imageSize; // Visual width/height of the image on screen
+
+  /// 사진 바깥으로 이만큼 넓게 만져지게 한다. 모서리가 사진 끝에 있어도 잡힌다.
+  final double touchMargin;
   final double cropLeft; // Normalized [0..1]
   final double cropTop;
   final double cropRight;
@@ -36,6 +40,7 @@ class CropOverlayWidget extends StatefulWidget {
   const CropOverlayWidget({
     super.key,
     required this.imageSize,
+    this.touchMargin = 0,
     required this.cropLeft,
     required this.cropTop,
     required this.cropRight,
@@ -64,9 +69,10 @@ class _CropOverlayWidgetState extends State<CropOverlayWidget> {
       28.0; // Total hit area around a boundary is ~56px (> 44px)
   static const double _minSize = 44.0; // Minimum size of the crop box in pixels
 
+  Offset get _margin => Offset(widget.touchMargin, widget.touchMargin);
+
   void _onPanStart(DragStartDetails details) {
-    final box = context.findRenderObject() as RenderBox;
-    final localPos = box.globalToLocal(details.globalPosition);
+    final localPos = details.localPosition - _margin;
 
     final W = widget.imageSize.width;
     final H = widget.imageSize.height;
@@ -132,7 +138,7 @@ class _CropOverlayWidgetState extends State<CropOverlayWidget> {
     final H = widget.imageSize.height;
     if (W <= 0 || H <= 0) return;
 
-    final currentPos = details.localPosition;
+    final currentPos = details.localPosition - _margin;
     final delta = currentPos - _dragStartOffset;
 
     // Start pixel coordinates
@@ -391,6 +397,10 @@ class _CropOverlayWidgetState extends State<CropOverlayWidget> {
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      // 손가락이 처음 닿은 자리로 어느 모서리인지 정한다. 기본값은 조금 끈 뒤의
+      // 자리라, 모서리를 잡아도 안쪽을 잡은 것으로 여겨졌다.
+      dragStartBehavior: DragStartBehavior.down,
       onPanStart: _onPanStart,
       onPanUpdate: _onPanUpdate,
       onPanEnd: _onPanEnd,
@@ -400,14 +410,17 @@ class _CropOverlayWidgetState extends State<CropOverlayWidget> {
           widget.onDragEnd!();
         }
       },
-      child: CustomPaint(
-        size: widget.imageSize,
-        painter: _CropPainter(
-          left: widget.cropLeft,
-          top: widget.cropTop,
-          right: widget.cropRight,
-          bottom: widget.cropBottom,
-          gridMode: widget.gridMode,
+      child: Padding(
+        padding: EdgeInsets.all(widget.touchMargin),
+        child: CustomPaint(
+          size: widget.imageSize,
+          painter: _CropPainter(
+            left: widget.cropLeft,
+            top: widget.cropTop,
+            right: widget.cropRight,
+            bottom: widget.cropBottom,
+            gridMode: widget.gridMode,
+          ),
         ),
       ),
     );

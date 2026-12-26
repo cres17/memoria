@@ -1,8 +1,10 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import '../../../core/l10n/strings.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/platform_utils.dart';
 import '../../../domain/models/curve_data.dart';
+import 'editor_chip.dart';
 
 class CurveEditor extends StatefulWidget {
   final CurveData curve;
@@ -21,9 +23,10 @@ class CurveEditor extends StatefulWidget {
 }
 
 class _CurveEditorState extends State<CurveEditor> {
-  static const double _canvasSize = 240.0;
+  static const double _canvasHeight = 156;
   static const double _hitRadius = 32.0;
 
+  Size _canvas = const Size(_canvasHeight, _canvasHeight);
   int? _draggingIndex;
   late List<CurvePoint> _points;
 
@@ -42,11 +45,11 @@ class _CurveEditorState extends State<CurveEditor> {
   }
 
   Offset _toCanvas(CurvePoint p) =>
-      Offset(p.x * _canvasSize, (1.0 - p.y) * _canvasSize);
+      Offset(p.x * _canvas.width, (1.0 - p.y) * _canvas.height);
 
   CurvePoint _fromCanvas(Offset o) => CurvePoint(
-        (o.dx / _canvasSize).clamp(0.0, 1.0),
-        (1.0 - o.dy / _canvasSize).clamp(0.0, 1.0),
+        (o.dx / _canvas.width).clamp(0.0, 1.0),
+        (1.0 - o.dy / _canvas.height).clamp(0.0, 1.0),
       );
 
   int? _hitTest(Offset pos) {
@@ -128,38 +131,42 @@ class _CurveEditorState extends State<CurveEditor> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        // 커브 캔버스
-        Container(
-          width: _canvasSize,
-          height: _canvasSize,
-          decoration: BoxDecoration(
-            color: AppColors.oceanNavy,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: GestureDetector(
-            onPanStart: _onPanStart,
-            onPanUpdate: _onPanUpdate,
-            onPanEnd: _onPanEnd,
-            onDoubleTapDown: _onDoubleTap,
-            child: CustomPaint(
-              size: const Size(_canvasSize, _canvasSize),
-              painter: _CurvePainter(
-                points: _points,
-                channel: widget.curve.channel,
-                draggingIndex: _draggingIndex,
+        // 커브 캔버스. 사진이 크게 보이도록 높이는 낮추고 폭은 화면에 맞춘다.
+        LayoutBuilder(
+          builder: (context, constraints) {
+            _canvas = Size(constraints.maxWidth, _canvasHeight);
+            return DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.oceanNavy),
               ),
-            ),
-          ),
+              child: GestureDetector(
+                // 손가락이 처음 닿은 자리에서 점을 잡아야 조금 끈 뒤에도
+                // 새 점이 생기지 않고 그 점이 움직인다.
+                dragStartBehavior: DragStartBehavior.down,
+                onPanStart: _onPanStart,
+                onPanUpdate: _onPanUpdate,
+                onPanEnd: _onPanEnd,
+                onDoubleTapDown: _onDoubleTap,
+                child: CustomPaint(
+                  size: _canvas,
+                  painter: _CurvePainter(
+                    points: _points,
+                    channel: widget.curve.channel,
+                    draggingIndex: _draggingIndex,
+                  ),
+                ),
+              ),
+            );
+          },
         ),
-        const SizedBox(height: 10),
         // 프리셋 버튼 행
         SizedBox(
-          height: 30,
-          child: ListView.separated(
+          height: EditorChip.height,
+          child: ListView.builder(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 4),
             itemCount: CurvePresets.presetNames.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 6),
             itemBuilder: (ctx, i) {
               final name = CurvePresets.presetNames[i];
               String displayName = name;
@@ -183,9 +190,10 @@ class _CurveEditorState extends State<CurveEditor> {
                   displayName = S.get('curve.hard_contrast');
                   break;
               }
-              return GestureDetector(
+              return EditorChip(
+                label: displayName,
+                selected: false,
                 onTap: () {
-                  hapticLight();
                   final newCurve =
                       CurvePresets.fromPresetName(name, widget.curve.channel);
                   setState(() => _points = [...newCurve.points]);
@@ -194,25 +202,6 @@ class _CurveEditorState extends State<CurveEditor> {
                     widget.onChangeEnd!(newCurve);
                   }
                 },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: BoxDecoration(
-                    color: AppColors.oceanMid,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                        color: AppColors.oceanFoam.withValues(alpha: 0.2)),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    displayName,
-                    style: const TextStyle(
-                      fontFamily: 'NotoSerif',
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
               );
             },
           ),
@@ -238,13 +227,13 @@ class _CurvePainter extends CustomPainter {
   Color get _curveColor {
     switch (channel) {
       case CurveChannel.red:
-        return const Color(0xFFFF6B6B);
+        return const Color(0xFFD94F4F);
       case CurveChannel.green:
-        return const Color(0xFF6BFF8E);
+        return const Color(0xFF2F8A4B);
       case CurveChannel.blue:
-        return const Color(0xFF6BB5FF);
+        return const Color(0xFF3A72C8);
       case CurveChannel.rgb:
-        return AppColors.cloudWhite;
+        return AppColors.textSecondary;
       case CurveChannel.luminance:
         return AppColors.oceanFoam;
     }
@@ -258,7 +247,7 @@ class _CurvePainter extends CustomPainter {
 
     // 격자
     final gridPaint = Paint()
-      ..color = AppColors.oceanFoam.withValues(alpha: 0.08)
+      ..color = AppColors.oceanFoam.withValues(alpha: 0.12)
       ..strokeWidth = 0.5;
     for (int i = 1; i < 4; i++) {
       canvas.drawLine(Offset(W * i / 4, 0), Offset(W * i / 4, H), gridPaint);
@@ -281,7 +270,7 @@ class _CurvePainter extends CustomPainter {
     // 커브 경로 (Catmull-Rom spline 근사)
     final curvePaint = Paint()
       ..color = _curveColor
-      ..strokeWidth = 1.8
+      ..strokeWidth = 2
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
 
@@ -306,7 +295,7 @@ class _CurvePainter extends CustomPainter {
         ..style = PaintingStyle.fill;
       final borderPaint = Paint()
         ..color = _curveColor
-        ..strokeWidth = 1.5
+        ..strokeWidth = 2
         ..style = PaintingStyle.stroke;
 
       canvas.drawCircle(center, isDragging ? 8.0 : 6.0, fillPaint);
@@ -347,49 +336,27 @@ class _CurveEditorPanelState extends State<CurveEditorPanel> {
       children: [
         // 채널 탭
         SizedBox(
-          height: 36,
+          height: EditorChip.height,
           child: Row(
             children: [
               Expanded(
                 child: ListView(
                   scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  children: CurveChannel.values.map((ch) {
-                    final selected = ch == _activeChannel;
-                    final label = _channelLabel(ch);
-                    return GestureDetector(
-                      onTap: () {
-                        hapticLight();
-                        setState(() => _activeChannel = ch);
-                      },
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        margin: const EdgeInsets.only(right: 6),
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? _channelColor(ch)
-                              : AppColors.oceanNavy,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          label,
-                          style: TextStyle(
-                            fontFamily: 'NotoSerif',
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                            color: selected ? Colors.white : Colors.white60,
-                          ),
-                        ),
+                  children: [
+                    for (final channel in CurveChannel.values)
+                      EditorChip(
+                        label: _channelLabel(channel),
+                        selected: channel == _activeChannel,
+                        changed: !(widget.curves[channel]?.isLinear ?? true),
+                        onTap: () => setState(() => _activeChannel = channel),
                       ),
-                    );
-                  }).toList(),
+                  ],
                 ),
               ),
               IconButton(
+                tooltip: S.get('curve.reset_channel'),
                 icon: const Icon(Icons.replay_rounded,
-                    color: AppColors.textOnDarkSub),
+                    color: AppColors.textSecondary),
                 onPressed: () {
                   hapticLight();
                   final cleanCurve = CurveData.linear(_activeChannel);
@@ -399,11 +366,9 @@ class _CurveEditorPanelState extends State<CurveEditorPanel> {
                   }
                 },
               ),
-              const SizedBox(width: 8),
             ],
           ),
         ),
-        const SizedBox(height: 12),
         // 현재 채널 커브 에디터
         CurveEditor(
           curve:
@@ -429,21 +394,6 @@ class _CurveEditorPanelState extends State<CurveEditorPanel> {
         return 'G';
       case CurveChannel.blue:
         return 'B';
-    }
-  }
-
-  Color _channelColor(CurveChannel ch) {
-    switch (ch) {
-      case CurveChannel.red:
-        return const Color(0xFFD94F4F);
-      case CurveChannel.green:
-        return const Color(0xFF3D9B5A);
-      case CurveChannel.blue:
-        return const Color(0xFF3A72C8);
-      case CurveChannel.rgb:
-        return AppColors.textOnDarkSub;
-      case CurveChannel.luminance:
-        return AppColors.oceanTeal;
     }
   }
 }

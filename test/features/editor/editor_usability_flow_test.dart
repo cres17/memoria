@@ -1,9 +1,12 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:memoria/features/editor/editor_geometry.dart';
 import 'package:memoria/features/editor/editor_page.dart';
+import 'package:memoria/features/editor/widgets/photo_zoom_area.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -38,6 +41,51 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
   }
 
+  /// 사진을 읽고 그리는 일은 실제 시간이 걸린다.
+  Future<void> settle(WidgetTester tester, [int times = 5]) async {
+    for (var i = 0; i < times; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 250)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+
+  /// 첫 미리보기가 화면에 올라올 때까지 기다린다.
+  Future<void> waitForPhoto(WidgetTester tester) async {
+    final photo = find.byWidgetPredicate(
+      (widget) => widget is Image && widget.image is MemoryImage,
+    );
+    for (var i = 0; i < 40 && photo.evaluate().isEmpty; i++) {
+      await settle(tester, 1);
+    }
+    expect(photo, findsOneWidget);
+  }
+
+  /// 화면에서 사진이 실제로 보이는 자리. 48×32 사진이라 위아래에 여백이 있다.
+  Rect photoRect(WidgetTester tester) {
+    final area = tester.getRect(find.byType(PhotoZoomArea));
+    return EditorGeometry.containRect(area.size, const Size(48, 32))
+        .shift(area.topLeft);
+  }
+
+  Offset onPhoto(WidgetTester tester, double x, double y) {
+    final rect = photoRect(tester);
+    return Offset(rect.left + x * rect.width, rect.top + y * rect.height);
+  }
+
+  Future<Map<String, dynamic>> savedEffects(WidgetTester tester) async {
+    await tester.pump(const Duration(milliseconds: 700));
+    final preferences = await SharedPreferences.getInstance();
+    final key = preferences
+        .getKeys()
+        .singleWhere((name) => name.startsWith('editor.draft.'));
+    final draft =
+        jsonDecode(preferences.getString(key)!) as Map<String, dynamic>;
+    final snapshot = draft['snapshot'] as Map<String, dynamic>;
+    return snapshot['effects'] as Map<String, dynamic>;
+  }
+
   Future<void> openToolsTab(WidgetTester tester) async {
     await tester.tap(find.text('도구'));
     await tester.pump();
@@ -65,7 +113,7 @@ void main() {
   testWidgets('보정 복사 메뉴에서 복사하면 붙여넣기가 켜진다', (tester) async {
     await pumpEditor(tester);
 
-    await tester.tap(find.byTooltip('보정 복사·분할 비교'));
+    await tester.tap(find.byTooltip('더보기'));
     await tester.pumpAndSettle();
     expect(find.text('보정 붙여넣기'), findsOneWidget);
     expect(find.text('먼저 보정을 복사하세요'), findsOneWidget);
@@ -75,7 +123,7 @@ void main() {
     expect(find.textContaining('보정을 복사했어요'), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 5));
-    await tester.tap(find.byTooltip('보정 복사·분할 비교'));
+    await tester.tap(find.byTooltip('더보기'));
     await tester.pumpAndSettle();
     expect(find.text('복사한 보정을 이 사진에 적용'), findsOneWidget);
   });
@@ -87,7 +135,7 @@ void main() {
     });
     await tester.pump();
 
-    await tester.tap(find.byTooltip('보정 복사·분할 비교'));
+    await tester.tap(find.byTooltip('더보기'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('원본과 분할 비교'));
     await tester.pump();
@@ -100,7 +148,7 @@ void main() {
 
     expect(find.text('보정 후'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('보정 복사·분할 비교'));
+    await tester.tap(find.byTooltip('더보기'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('분할 비교 끄기'));
     await tester.pump();
@@ -117,50 +165,150 @@ void main() {
           find.descendant(of: grid, matching: find.byType(Scrollable));
       await tester.scrollUntilVisible(find.text(group), 120,
           scrollable: scrollable);
+      await tester.pump();
       expect(find.text(group), findsWidgets);
     }
     await openTool(tester, '지우개');
     expect(find.textContaining('지울 잡티나 작은 물체'), findsOneWidget);
   });
 
-  testWidgets('부분 보정은 사진을 눌러 지점을 만들고 지점 수를 보여 준다', (tester) async {
+  testWidgets('부분 보정은 누른 자리에 지점을 만들고 지점 수를 보여 준다', (tester) async {
     await pumpEditor(tester);
+    await waitForPhoto(tester);
     await openToolsTab(tester);
     await openTool(tester, '부분 보정');
 
     expect(find.text('지점 0/8'), findsOneWidget);
 
-    final area = tester.getRect(find.byType(Scaffold).first);
-    await tester.tapAt(Offset(area.center.dx, area.top + 220));
+    await tester.tapAt(onPhoto(tester, 0.25, 0.2));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('지점 1/8'), findsOneWidget);
+    var effects = await savedEffects(tester);
+    expect(effects['selectiveX'], closeTo(0.25, 0.01));
+    expect(effects['selectiveY'], closeTo(0.2, 0.01));
 
-    await tester.tapAt(Offset(area.center.dx - 90, area.top + 300));
+    // 핀을 잡고 끌면 새 지점이 생기지 않고 그 지점이 따라온다.
+    await tester.dragFrom(onPhoto(tester, 0.25, 0.2), const Offset(60, 40));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('지점 1/8'), findsOneWidget);
+    effects = await savedEffects(tester);
+    expect(effects['selectiveX'], greaterThan(0.35));
+
+    await tester.tapAt(onPhoto(tester, 0.8, 0.8));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('지점 2/8'), findsOneWidget);
 
-    await tester.tap(find.text('이 지점 삭제'));
+    // 사진 바깥의 검은 여백은 눌러도 아무 일이 없다.
+    final area = tester.getRect(find.byType(PhotoZoomArea));
+    await tester.tapAt(area.topCenter + const Offset(0, 4));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('지점 2/8'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('이 지점 삭제'));
     await tester.pump();
     expect(find.text('지점 1/8'), findsOneWidget);
   });
 
-  testWidgets('지우개로 사진을 누르면 지운 곳 수가 늘고 되돌릴 수 있다', (tester) async {
+  testWidgets('지우개는 누른 자리를 지우고 되돌릴 수 있다', (tester) async {
     await pumpEditor(tester);
+    await waitForPhoto(tester);
     await openToolsTab(tester);
     await openTool(tester, '지우개');
+    await settle(tester);
 
-    final area = tester.getRect(find.byType(Scaffold).first);
-    await tester.tapAt(Offset(area.center.dx, area.top + 220));
+    await tester.tapAt(onPhoto(tester, 0.5, 0.15));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.textContaining('지운 곳 1개'), findsOneWidget);
+    final spots = (await savedEffects(tester))['healStrokes'] as List<dynamic>;
+    final spot = spots.single as Map<String, dynamic>;
+    expect(spot['x'], closeTo(0.5, 0.01));
+    expect(spot['y'], closeTo(0.15, 0.01));
 
-    await tester.tap(find.text('마지막 지우기 취소'));
+    await tester.tap(find.byTooltip('마지막 지우기 취소'));
     await tester.pump();
     expect(find.textContaining('지울 잡티나 작은 물체'), findsOneWidget);
   });
 
-  testWidgets('하늘 도구는 안내문과 3개 슬라이더를 보여 주고 값을 바꾸면 안내가 달라진다',
-      (tester) async {
+  testWidgets('필터를 골라도 먼저 맞춘 노출이 남고, 필터를 빼도 그대로다', (tester) async {
+    await pumpEditor(tester);
+    await tester.tap(find.text('기본 보정').first);
+    await tester.pump();
+    tester.widget<Slider>(find.byType(Slider).first).onChanged!(1);
+    await tester.pump();
+    await tester.tap(find.byTooltip('적용'));
+    await tester.pump();
+
+    await tester.tap(find.text('스타일'));
+    await tester.pump();
+    await tester.tap(find.text('Provia'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('초기화'));
+    await tester.pump();
+    await tester.tap(find.text('Provia'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('적용'));
+    await tester.pump();
+
+    await tester.tap(find.text('스타일'));
+    await tester.pump();
+    await tester.tap(find.text('기본 보정').first);
+    await tester.pump();
+    expect(tester.widget<Slider>(find.byType(Slider).first).value, 1);
+  });
+
+  testWidgets('90도로 돌리고 뒤집은 것이 저장된다', (tester) async {
+    await pumpEditor(tester);
+    await tester.tap(find.text('회전').first);
+    await tester.pump();
+    await tester.tap(find.text('오른쪽 90°'));
+    await tester.tap(find.text('좌우 반전'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('적용'));
+    await tester.pump(const Duration(milliseconds: 700));
+
+    final preferences = await SharedPreferences.getInstance();
+    final key = preferences
+        .getKeys()
+        .singleWhere((name) => name.startsWith('editor.draft.'));
+    final draft =
+        jsonDecode(preferences.getString(key)!) as Map<String, dynamic>;
+    final crop = (draft['snapshot'] as Map<String, dynamic>)['crop']
+        as Map<String, dynamic>;
+    expect(crop['rotation'], -90);
+    expect(crop['flipH'], isTrue);
+  });
+
+  testWidgets('두 손가락으로 확대하고, 길게 누르면 원본이 보인다', (tester) async {
+    await pumpEditor(tester);
+    await waitForPhoto(tester);
+    final center = photoRect(tester).center;
+
+    final hold = await tester.startGesture(center);
+    await tester.pump(const Duration(milliseconds: 400));
+    await settle(tester, 2);
+    expect(find.text('원본'), findsOneWidget);
+    await hold.up();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('원본'), findsNothing);
+
+    final left = await tester.startGesture(center - const Offset(20, 0));
+    final right = await tester.startGesture(center + const Offset(20, 0));
+    await left.moveBy(const Offset(-40, 0));
+    await right.moveBy(const Offset(40, 0));
+    await tester.pump();
+    await left.up();
+    await right.up();
+    await tester.pump(const Duration(milliseconds: 400));
+    final zoom = tester.widget<PhotoZoomArea>(find.byType(PhotoZoomArea));
+    expect(zoom.controller.scale, closeTo(3, 0.2));
+
+    await openToolsTab(tester);
+    await openTool(tester, '크롭');
+    expect(zoom.controller.scale, 1);
+    await settle(tester, 2);
+  });
+
+  testWidgets('하늘 도구는 안내문과 조절 항목 3개를 보여 준다', (tester) async {
     await pumpEditor(tester);
     await openToolsTab(tester);
     await openTool(tester, '하늘');
@@ -172,8 +320,7 @@ void main() {
   });
 
   for (final scale in [1.0, 1.3]) {
-    testWidgets('좁은 화면(320dp, 글자 ${scale}배)에서 도구 타일이 넘치지 않는다',
-        (tester) async {
+    testWidgets('좁은 화면(320dp, 글자 ${scale}배)에서 도구 타일이 넘치지 않는다', (tester) async {
       await tester.binding.setSurfaceSize(const Size(320, 640));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(

@@ -8,17 +8,20 @@ extension _EditorHistoryActions on _EditorPageState {
       // synchronous so the new tool snapshots the restored state.
       _cancelActiveTool();
     }
-    _captureComparePreview();
-    if (toolId == 'rotate' || toolId == 'perspective') {
-      _spatialBaseBytes = _previewBytes;
-    }
     _mutate(() {
+      _compareLocked = false;
+      _showComparePreview = false;
+      _toolItemIndex = 0;
       _toolTransaction.begin(
         toolId: toolId,
         toolName: toolName,
         snapshot: _currentEditorState(),
         lutBytes: _lutBytes,
       );
+      // 흐림 도구는 열자마자 효과가 보여야 무엇을 조절하는지 알 수 있다.
+      // 취소하면 열기 전으로 돌아간다.
+      if (toolId == 'tilt_shift' && _tiltMaxBlur > 0) _tiltActive = true;
+      if (toolId == 'lens_blur' && _lensMaxRadius > 0) _lensActive = true;
     });
     if (toolId == 'portrait') {
       // Portrait is the only editor tool that needs this network model. Start
@@ -26,9 +29,12 @@ extension _EditorHistoryActions on _EditorPageState {
       // free, while the status panel can report download progress.
       unawaited(AiManager.instance.preload(kModelSelfie));
     }
-    if (toolId == 'text') {
-      // Keep text editable as a live widget while this tool is open instead
-      // of waiting for a full image raster on every keystroke.
+    if (!_canZoom) _zoom.reset();
+    // 도구마다 화면에 놓이는 사진이 다르다. 글자는 화면에서 바로 고치고,
+    // 지우개·크롭·회전은 자르거나 돌리기 전 사진 위에서 다룬다.
+    // 하늘 도구는 인식한 자리를 붉게 칠해 보여 준다.
+    if (const {'text', 'sky', 'tilt_shift', 'lens_blur'}.contains(toolId) ||
+        !_shownPhotoIsCurrent) {
       _renderPreview();
     }
   }
@@ -42,7 +48,7 @@ extension _EditorHistoryActions on _EditorPageState {
         _applyEditorState(entryState.snapshot);
         _lutBytes = entryState.lutBytes;
       }
-      _spatialBaseBytes = null;
+      _compareLocked = false;
       _showComparePreview = false;
     });
     _renderPreview();
@@ -68,7 +74,7 @@ extension _EditorHistoryActions on _EditorPageState {
     _mutate(() {
       _saveToHistory();
       _toolTransaction.complete();
-      _spatialBaseBytes = null;
+      _compareLocked = false;
       _showComparePreview = false;
     });
     _renderPreview();

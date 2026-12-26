@@ -84,8 +84,7 @@ void main() {
     await settle(tester, ms: 500);
   }
 
-  testWidgets('DEV-01 하늘 도구: 안내와 슬라이더가 보이고 값을 바꿔도 오류 없이 렌더된다',
-      (tester) async {
+  testWidgets('DEV-01 하늘 도구: 안내와 슬라이더가 보이고 값을 바꿔도 오류 없이 렌더된다', (tester) async {
     await pumpEditor(tester);
     await openTool(tester, '하늘');
     expect(find.textContaining('붉게 표시된 부분'), findsOneWidget);
@@ -111,7 +110,7 @@ void main() {
 
   testWidgets('DEV-03 분할 비교를 켜고 끈다', (tester) async {
     await pumpEditor(tester);
-    await tester.tap(find.byTooltip('보정 복사·분할 비교'));
+    await tester.tap(find.byTooltip('더보기'));
     await settle(tester, ms: 500);
     await tester.tap(find.text('원본과 분할 비교'));
     await settle(tester, ms: 3000);
@@ -141,8 +140,7 @@ void main() {
       expect(error, isNull);
       expect(result!.source, RawImportSource.developed);
       expect(result!.width, inInclusiveRange(1100, 1200));
-      final developed =
-          img.decodeJpg(await File(result!.path).readAsBytes())!;
+      final developed = img.decodeJpg(await File(result!.path).readAsBytes())!;
       final skyPixel = developed.getPixel(developed.width ~/ 2, 40);
       final groundPixel =
           developed.getPixel(developed.width ~/ 2, developed.height - 40);
@@ -233,11 +231,11 @@ img.Image _skyScene(int w, int h) {
   for (var y = 0; y < h; y++) {
     for (var x = 0; x < w; x++) {
       if (y < horizon) {
-        image.setPixelRgb(x, y, 100 + y * 40 ~/ horizon,
-            150 + y * 40 ~/ horizon, 235);
+        image.setPixelRgb(
+            x, y, 100 + y * 40 ~/ horizon, 150 + y * 40 ~/ horizon, 235);
       } else {
-        image.setPixelRgb(x, y, 60 + (x * 7 + y * 3) % 20,
-            110 + (x * 3 + y * 5) % 25, 45);
+        image.setPixelRgb(
+            x, y, 60 + (x * 7 + y * 3) % 20, 110 + (x * 3 + y * 5) % 25, 45);
       }
     }
   }

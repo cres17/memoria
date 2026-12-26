@@ -37,7 +37,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
   }
 
-  testWidgets('active tool exposes top apply and bottom reset actions',
+  testWidgets('active tool exposes cancel, reset and apply actions',
       (tester) async {
     await pumpEditor(tester);
 
@@ -46,6 +46,8 @@ void main() {
 
     expect(find.byTooltip('적용'), findsOneWidget);
     expect(find.byTooltip('초기화'), findsOneWidget);
+    expect(find.byTooltip('취소'), findsOneWidget);
+    expect(find.byTooltip('뒤로 가기'), findsNothing);
     expect(find.text('기본 보정'), findsAtLeastNWidgets(1));
 
     await tester.tap(find.byTooltip('적용'));
@@ -54,7 +56,7 @@ void main() {
     expect(find.byTooltip('초기화'), findsNothing);
   });
 
-  testWidgets('system back cancels an active tool before asking to leave',
+  testWidgets('leaving asks only when an applied edit is not saved',
       (tester) async {
     await pumpEditor(tester);
 
@@ -65,17 +67,29 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pump();
     expect(find.byTooltip('적용'), findsNothing);
-    expect(find.text('편집을 취소할까요?'), findsNothing);
+    expect(find.text('저장하지 않고 나갈까요?'), findsNothing);
+
+    // 바꾼 것이 없으면 묻지 않는다.
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.text('저장하지 않고 나갈까요?'), findsNothing);
+
+    await tester.tap(find.text('기본 보정').first);
+    await tester.pump();
+    tester.widget<Slider>(find.byType(Slider).first).onChanged!(1);
+    await tester.pump();
+    await tester.tap(find.byTooltip('적용'));
+    await tester.pump();
 
     await tester.binding.handlePopRoute();
     await tester.pump();
-    expect(find.text('편집을 취소할까요?'), findsOneWidget);
+    expect(find.text('저장하지 않고 나갈까요?'), findsOneWidget);
     expect(find.text('계속 편집'), findsOneWidget);
-    expect(find.text('편집 취소'), findsOneWidget);
-    expect(find.textContaining('저장되지 않고 사라집니다'), findsOneWidget);
+    expect(find.text('나가기'), findsOneWidget);
+    expect(find.textContaining('이어서 편집'), findsOneWidget);
     expect(
       find.ancestor(
-        of: find.text('편집을 취소할까요?'),
+        of: find.text('저장하지 않고 나갈까요?'),
         matching: find.byType(BackdropFilter),
       ),
       findsOneWidget,

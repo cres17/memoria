@@ -2,370 +2,186 @@ part of 'editor_page.dart';
 
 extension _EditorToolControls on _EditorPageState {
   List<AdjustSliderItem> get _sliderItems => [
-        AdjustSliderItem(
-          label: S.get('editor.exposure'),
-          icon: '',
-          value: _params.exposure,
-          min: -2.0,
-          max: 2.0,
-          onChangeStart: (_) {
-            _captureComparePreview();
-            unawaited(_startLiveSliding());
-          },
-          onChanged: (v) {
-            if (!_isSliding) _startLiveSliding();
-            _mutate(() => _params = _params.copyWith(exposure: v));
-            _updateLiveSliding(_params);
-            if (!_isSliding) _debouncedPreview();
-          },
-          onChangeEnd: (_) => _endLiveSliding(),
-        ),
-        AdjustSliderItem(
-          label: S.get('editor.contrast'),
-          icon: '',
-          value: _params.contrast,
-          min: -100,
-          max: 100,
-          onChangeStart: (_) {
-            _captureComparePreview();
-            unawaited(_startLiveSliding());
-          },
-          onChanged: (v) {
-            if (!_isSliding) _startLiveSliding();
-            _mutate(() => _params = _params.copyWith(contrast: v));
-            _updateLiveSliding(_params);
-            if (!_isSliding) _debouncedPreview();
-          },
-          onChangeEnd: (_) => _endLiveSliding(),
-        ),
-        AdjustSliderItem(
-          label: S.get('editor.saturation'),
-          icon: '',
-          value: _params.saturation,
-          min: -100,
-          max: 100,
-          onChangeStart: (_) {
-            _captureComparePreview();
-            unawaited(_startLiveSliding());
-          },
-          onChanged: (v) {
-            if (!_isSliding) _startLiveSliding();
-            _mutate(() => _params = _params.copyWith(saturation: v));
-            _updateLiveSliding(_params);
-            if (!_isSliding) _debouncedPreview();
-          },
-          onChangeEnd: (_) => _endLiveSliding(),
-        ),
-        AdjustSliderItem(
-          label: S.get('editor.temperature'),
-          icon: '',
-          value: _params.temperature,
-          min: -100,
-          max: 100,
-          onChangeStart: (_) {
-            _captureComparePreview();
-            unawaited(_startLiveSliding());
-          },
-          onChanged: (v) {
-            if (!_isSliding) _startLiveSliding();
-            _mutate(() => _params = _params.copyWith(temperature: v));
-            _updateLiveSliding(_params);
-            if (!_isSliding) _debouncedPreview();
-          },
-          onChangeEnd: (_) => _endLiveSliding(),
-        ),
-        AdjustSliderItem(
-          label: S.get('editor.tint'),
-          icon: '',
-          value: _params.tint,
-          min: -100,
-          max: 100,
-          onChangeStart: (_) {
-            _captureComparePreview();
-            unawaited(_startLiveSliding());
-          },
-          onChanged: (v) {
-            if (!_isSliding) _startLiveSliding();
-            _mutate(() => _params = _params.copyWith(tint: v));
-            _updateLiveSliding(_params);
-            if (!_isSliding) _debouncedPreview();
-          },
-          onChangeEnd: (_) => _endLiveSliding(),
-        ),
-        AdjustSliderItem(
-          label: S.get('editor.highlights'),
-          icon: '',
-          value: _params.highlights,
-          min: -100,
-          max: 100,
-          onChangeStart: (_) {
-            _captureComparePreview();
-            unawaited(_startLiveSliding());
-          },
-          onChanged: (v) {
-            if (!_isSliding) _startLiveSliding();
-            _mutate(() => _params = _params.copyWith(highlights: v));
-            _updateLiveSliding(_params);
-            if (!_isSliding) _debouncedPreview();
-          },
-          onChangeEnd: (_) => _endLiveSliding(),
-        ),
-        AdjustSliderItem(
-          label: S.get('editor.shadows'),
-          icon: '',
-          value: _params.shadows,
-          min: -100,
-          max: 100,
-          onChangeStart: (_) {
-            _captureComparePreview();
-            unawaited(_startLiveSliding());
-          },
-          onChanged: (v) {
-            if (!_isSliding) _startLiveSliding();
-            _mutate(() => _params = _params.copyWith(shadows: v));
-            _updateLiveSliding(_params);
-            if (!_isSliding) _debouncedPreview();
-          },
-          onChangeEnd: (_) => _endLiveSliding(),
-        ),
-        AdjustSliderItem(
-          label: S.get('editor.sharpen'),
-          icon: '',
-          value: _params.sharpen,
-          min: 0,
-          max: 100,
-          onChanged: (v) {
-            _mutate(() => _params = _params.copyWith(sharpen: v));
-            _debouncedPreview();
-          },
-          onChangeEnd: (_) => _renderPreview(),
-        ),
-        AdjustSliderItem(
-          label: S.get('vignette.strength'),
-          icon: '',
-          value: _params.vignette,
-          min: 0,
-          max: 100,
-          onChangeStart: (_) {
-            _captureComparePreview();
-            unawaited(_startLiveSliding());
-          },
-          onChanged: (v) {
-            if (!_isSliding) _startLiveSliding();
-            _mutate(() => _params = _params.copyWith(vignette: v));
-            _updateLiveSliding(_params);
-            if (!_isSliding) _debouncedPreview();
-          },
-          onChangeEnd: (_) => _endLiveSliding(),
-        ),
-        AdjustSliderItem(
-          label: S.get('editor.structure'),
-          icon: '',
-          value: _params.structure,
-          min: -100,
-          max: 100,
-          onChanged: (v) {
-            _mutate(() => _params = _params.copyWith(structure: v));
-            _debouncedPreview();
-          },
-          onChangeEnd: (_) => _renderPreview(),
-        ),
-        AdjustSliderItem(
-          label: S.get('editor.clarity'),
-          icon: '',
-          value: _params.clarity,
-          min: -100,
-          max: 100,
-          onChanged: (v) {
-            _mutate(() => _params = _params.copyWith(clarity: v));
-            _debouncedPreview();
-          },
-          onChangeEnd: (_) => _renderPreview(),
-        ),
-        AdjustSliderItem(
-          label: S.get('editor.tonal_shadows'),
-          icon: '',
-          value: _params.tonalShadows,
-          min: -100,
-          max: 100,
-          onChangeStart: (_) {
-            _captureComparePreview();
-            unawaited(_startLiveSliding());
-          },
-          onChanged: (v) {
-            if (!_isSliding) _startLiveSliding();
-            _mutate(() => _params = _params.copyWith(tonalShadows: v));
-            _updateLiveSliding(_params);
-            if (!_isSliding) _debouncedPreview();
-          },
-          onChangeEnd: (_) => _endLiveSliding(),
-        ),
-        AdjustSliderItem(
-          label: S.get('editor.tonal_midtones'),
-          icon: '',
-          value: _params.tonalMidtones,
-          min: -100,
-          max: 100,
-          onChangeStart: (_) {
-            _captureComparePreview();
-            unawaited(_startLiveSliding());
-          },
-          onChanged: (v) {
-            if (!_isSliding) _startLiveSliding();
-            _mutate(() => _params = _params.copyWith(tonalMidtones: v));
-            _updateLiveSliding(_params);
-            if (!_isSliding) _debouncedPreview();
-          },
-          onChangeEnd: (_) => _endLiveSliding(),
-        ),
-        AdjustSliderItem(
-          label: S.get('editor.tonal_highlights'),
-          icon: '',
-          value: _params.tonalHighlights,
-          min: -100,
-          max: 100,
-          onChangeStart: (_) {
-            _captureComparePreview();
-            unawaited(_startLiveSliding());
-          },
-          onChanged: (v) {
-            if (!_isSliding) _startLiveSliding();
-            _mutate(() => _params = _params.copyWith(tonalHighlights: v));
-            _updateLiveSliding(_params);
-            if (!_isSliding) _debouncedPreview();
-          },
-          onChangeEnd: (_) => _endLiveSliding(),
-        ),
+        _liveItem(S.get('editor.exposure'), _params.exposure, -2, 2,
+            (v) => _params.copyWith(exposure: v)),
+        _liveItem(S.get('editor.contrast'), _params.contrast, -100, 100,
+            (v) => _params.copyWith(contrast: v)),
+        _liveItem(S.get('editor.saturation'), _params.saturation, -100, 100,
+            (v) => _params.copyWith(saturation: v)),
+        _liveItem(S.get('editor.temperature'), _params.temperature, -100, 100,
+            (v) => _params.copyWith(temperature: v)),
+        _liveItem(S.get('editor.tint'), _params.tint, -100, 100,
+            (v) => _params.copyWith(tint: v)),
+        _liveItem(S.get('editor.highlights'), _params.highlights, -100, 100,
+            (v) => _params.copyWith(highlights: v)),
+        _liveItem(S.get('editor.shadows'), _params.shadows, -100, 100,
+            (v) => _params.copyWith(shadows: v)),
+        _renderedItem(S.get('editor.sharpen'), _params.sharpen, 0, 100,
+            (v) => _params.copyWith(sharpen: v)),
+        _liveItem(S.get('vignette.strength'), _params.vignette, 0, 100,
+            (v) => _params.copyWith(vignette: v)),
+        _renderedItem(S.get('editor.structure'), _params.structure, -100, 100,
+            (v) => _params.copyWith(structure: v)),
+        _renderedItem(S.get('editor.clarity'), _params.clarity, -100, 100,
+            (v) => _params.copyWith(clarity: v)),
+        _liveItem(S.get('editor.tonal_shadows'), _params.tonalShadows, -100,
+            100, (v) => _params.copyWith(tonalShadows: v)),
+        _liveItem(S.get('editor.tonal_midtones'), _params.tonalMidtones, -100,
+            100, (v) => _params.copyWith(tonalMidtones: v)),
+        _liveItem(S.get('editor.tonal_highlights'), _params.tonalHighlights,
+            -100, 100, (v) => _params.copyWith(tonalHighlights: v)),
       ];
 
-  Widget _sliderRow(String label, double value, double min, double max,
-      ValueChanged<double> onChanged,
-      {ValueChanged<double>? onChangeEnd}) {
-    // 라벨·슬라이더·값을 하나의 접근성 항목으로 묶어 화면 낭독기가 "노출, 0.5, 슬라이더"로 읽게 한다.
-    return MergeSemantics(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 72,
-              child: Text(
-                label,
-                style: const TextStyle(
-                  fontFamily: 'NotoSerif',
-                  fontSize: 12,
-                  color: AppColors.textSecondary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            Expanded(
-              child: SliderTheme(
-                data: SliderThemeData(
-                  activeTrackColor: const Color(0xFFFFC400),
-                  inactiveTrackColor:
-                      AppColors.textSecondary.withValues(alpha: 0.2),
-                  thumbColor: const Color(0xFFFFC400),
-                  trackHeight: 2.5,
-                  thumbShape:
-                      const RoundSliderThumbShape(enabledThumbRadius: 6),
-                ),
-                child: Slider(
-                  value: value.clamp(min, max),
-                  min: min,
-                  max: max,
-                  onChanged: onChanged,
-                  onChangeEnd: onChangeEnd,
-                ),
-              ),
-            ),
-            SizedBox(
-              width: 44,
-              child: Text(
-                value.toStringAsFixed(1),
-                textAlign: TextAlign.right,
-                style: const TextStyle(
-                  fontFamily: 'NotoSerif',
-                  fontSize: 12,
-                  color: AppColors.textSecondary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  /// 손을 떼기 전에도 GPU로 바로 보여 줄 수 있는 보정.
+  AdjustSliderItem _liveItem(
+    String label,
+    double value,
+    double min,
+    double max,
+    AdjustParams Function(double value) apply,
+  ) =>
+      AdjustSliderItem(
+        label: label,
+        value: value,
+        min: min,
+        max: max,
+        onChangeStart: (_) => unawaited(_startLiveSliding()),
+        onChanged: (v) {
+          if (!_isSliding) unawaited(_startLiveSliding());
+          _mutate(() => _params = apply(v));
+          _updateLiveSliding(_params);
+          if (!_isSliding) _debouncedPreview();
+        },
+        onChangeEnd: (_) => _endLiveSliding(),
+      );
 
-  Widget _actionChip(
-      String label, IconData icon, bool active, VoidCallback onTap,
-      {bool rotate = false}) {
-    return ActionChip(
-      avatar: Transform.rotate(
-        angle: rotate ? math.pi / 2 : 0,
-        child: Icon(icon,
-            size: 16, color: active ? Colors.black : AppColors.textSecondary),
-      ),
-      label: Text(label),
-      onPressed: onTap,
-      backgroundColor: active ? const Color(0xFFFFC400) : Colors.white,
-      labelStyle: TextStyle(
-        color: active ? Colors.black : AppColors.textSecondary,
-        fontWeight: FontWeight.w600,
-        fontSize: 12,
-      ),
-    );
-  }
+  /// 이웃 픽셀을 함께 봐야 해서 다시 그려야 보이는 보정.
+  AdjustSliderItem _renderedItem(
+    String label,
+    double value,
+    double min,
+    double max,
+    AdjustParams Function(double value) apply,
+  ) =>
+      AdjustSliderItem(
+        label: label,
+        value: value,
+        min: min,
+        max: max,
+        onChanged: (v) {
+          _mutate(() => _params = apply(v));
+          _debouncedPreview();
+        },
+        onChangeEnd: (_) => _renderPreview(),
+      );
+
+  /// 화면 상태를 바꾸고 미리보기를 다시 그리는 항목.
+  AdjustSliderItem _item(
+    String label,
+    double value,
+    double min,
+    double max,
+    ValueChanged<double> set, {
+    double? neutral,
+    String Function(double value)? format,
+  }) =>
+      AdjustSliderItem(
+        label: label,
+        value: value,
+        min: min,
+        max: max,
+        neutral: neutral,
+        format: format,
+        onChanged: (v) {
+          _mutate(() => set(v));
+          _debouncedPreview();
+        },
+      );
+
+  Widget _itemPicker(
+    List<AdjustSliderItem> items, {
+    List<Widget> trailing = const [],
+  }) =>
+      AdjustParamsPanel(
+        items: items,
+        selectedIndex: _toolItemIndex,
+        onSelectIndex: (i) => _mutate(() => _toolItemIndex = i),
+        trailing: trailing,
+      );
+
+  Widget _slider(AdjustSliderItem item) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: AdjustSlider(item: item),
+      );
+
+  /// 붓·지우개 크기. 조절하는 동안 사진 위에 실제 크기의 원을 보여 준다.
+  Widget _sizeSlider(
+    double value,
+    double min,
+    double max,
+    ValueChanged<double> set, {
+    required double neutral,
+  }) =>
+      _slider(
+        AdjustSliderItem(
+          label: S.get('editor.size'),
+          value: value,
+          min: min,
+          max: max,
+          neutral: neutral,
+          format: (v) => '${(v / max * 100).round()}',
+          onChangeStart: (_) => _mutate(() => _showSizePreview = true),
+          onChanged: (v) => _mutate(() => set(v)),
+          onChangeEnd: (_) => _mutate(() => _showSizePreview = false),
+        ),
+      );
+
+  Widget _hint(String text) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+        child: Text(
+          text,
+          style: const TextStyle(
+            fontSize: 12,
+            height: 1.35,
+            color: AppColors.textSecondary,
+          ),
+        ),
+      );
+
+  Widget _panelIcon(IconData icon, String tooltip, VoidCallback? onPressed) =>
+      IconButton(
+        tooltip: tooltip,
+        constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+        padding: EdgeInsets.zero,
+        iconSize: 23,
+        color: AppColors.textPrimary,
+        disabledColor: AppColors.cloudMist,
+        icon: Icon(icon),
+        onPressed: onPressed,
+      );
 
   Widget _buildCropPresetRow() {
     return SizedBox(
-      height: 44,
-      child: ListView.separated(
+      height: EditorChip.height,
+      child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: CropRatioPreset.values.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (_, i) {
-          final preset = CropRatioPreset.values[i];
-          final sel = _cropRatio == preset;
-          return GestureDetector(
-            onTap: () {
-              hapticLight();
-              _setCropRatioPreset(preset);
-            },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              decoration: BoxDecoration(
-                color: sel ? const Color(0xFFFFC400) : Colors.white,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: sel
-                      ? const Color(0xFFFFC400)
-                      : AppColors.textSecondary.withValues(alpha: 0.15),
-                ),
-              ),
-              child: Text(
-                S.get(preset.l10nKey),
-                style: TextStyle(
-                  fontFamily: 'NotoSerif',
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: sel ? Colors.black : AppColors.textSecondary,
-                ),
-              ),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        children: [
+          for (final preset in CropRatioPreset.values)
+            EditorChip(
+              label: S.get(preset.l10nKey),
+              selected: _cropRatio == preset,
+              onTap: () => _setCropRatioPreset(preset),
             ),
-          );
-        },
+        ],
       ),
     );
   }
 
   void _setCropRatioPreset(CropRatioPreset preset) {
-    final ratio = preset == CropRatioPreset.original
-        ? _resolvedCropAspectRatio(imageSize: _decodedCache)
-        : preset.ratio;
+    final imageRatio = _uncroppedAspect;
+    final ratio =
+        preset == CropRatioPreset.original ? imageRatio : preset.ratio;
     _mutate(() {
       _cropRatio = preset;
       _cropCenterX = 0.5;
@@ -382,8 +198,6 @@ extension _EditorToolControls on _EditorPageState {
         return;
       }
 
-      final imageSize = _currentImageSize;
-      final imageRatio = imageSize.width / imageSize.height;
       final width = imageRatio > ratio ? ratio / imageRatio : 1.0;
       final height = imageRatio > ratio ? 1.0 : imageRatio / ratio;
       _cropLeft = (1 - width) / 2;
@@ -396,48 +210,36 @@ extension _EditorToolControls on _EditorPageState {
   Widget _buildActiveToolControls() {
     switch (_activeToolId) {
       case 'tune':
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _BnwToggle(
-                      enabled: _params.bnwEnabled,
-                      onToggle: (v) {
-                        _mutate(
-                            () => _params = _params.copyWith(bnwEnabled: v));
-                        _renderPreview();
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  IconButton(
-                    icon: const Icon(Icons.bookmark_add_rounded,
-                        color: Colors.black87),
-                    tooltip: S.get('editor.adjustment_save'),
-                    onPressed: _showSaveAdjustmentDialog,
-                  ),
-                  if (_customAdjustments.isNotEmpty) ...[
-                    const SizedBox(width: 8),
-                    IconButton(
-                      icon: const Icon(Icons.bookmarks_rounded,
-                          color: Colors.black87),
-                      tooltip: S.get('editor.adjustment_load'),
-                      onPressed: _showLoadAdjustmentSheet,
-                    ),
-                  ],
-                ],
+        return AdjustParamsPanel(
+          items: _sliderItems,
+          selectedIndex: _adjustIndex,
+          onSelectIndex: (i) => _mutate(() => _adjustIndex = i),
+          toggles: [
+            EditorChip(
+              label: S.get('editor.bnw'),
+              icon: Icons.filter_b_and_w_rounded,
+              selected: _params.bnwEnabled,
+              onTap: () {
+                _mutate(
+                  () => _params =
+                      _params.copyWith(bnwEnabled: !_params.bnwEnabled),
+                );
+                _renderPreview();
+              },
+            ),
+          ],
+          trailing: [
+            _panelIcon(
+              Icons.bookmark_add_outlined,
+              S.get('editor.adjustment_save'),
+              _showSaveAdjustmentDialog,
+            ),
+            if (_customAdjustments.isNotEmpty)
+              _panelIcon(
+                Icons.bookmarks_outlined,
+                S.get('editor.adjustment_load'),
+                _showLoadAdjustmentSheet,
               ),
-            ),
-            const SizedBox(height: 8),
-            AdjustParamsPanel(
-              items: _sliderItems,
-              selectedIndex: _adjustIndex,
-              onSelectIndex: (i) => _mutate(() => _adjustIndex = i),
-            ),
           ],
         );
       case 'details':
@@ -450,7 +252,7 @@ extension _EditorToolControls on _EditorPageState {
         );
       case 'curves':
         return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           child: CurveEditorPanel(
             curves: _curves,
             onChanged: (channel, data) {
@@ -470,150 +272,138 @@ extension _EditorToolControls on _EditorPageState {
         );
       case 'white_balance':
         return Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: _WbPresetRow(
-                onSelect: (preset) {
-                  _mutate(() => _params = preset.applyTo(_params));
-                  _renderPreview();
-                },
-              ),
+            _WbPresetRow(
+              onSelect: (preset) {
+                _mutate(() => _params = preset.applyTo(_params));
+                _renderPreview();
+              },
             ),
-            const SizedBox(height: 8),
-            _sliderRow(
-                S.get('editor.temperature'), _params.temperature, -100, 100,
-                (v) {
-              _mutate(() => _params = _params.copyWith(temperature: v));
-              _debouncedPreview();
-            }),
-            _sliderRow(S.get('editor.tint'), _params.tint, -100, 100, (v) {
-              _mutate(() => _params = _params.copyWith(tint: v));
-              _debouncedPreview();
-            }),
+            _slider(_liveItem(S.get('editor.temperature'), _params.temperature,
+                -100, 100, (v) => _params.copyWith(temperature: v))),
+            _slider(_liveItem(S.get('editor.tint'), _params.tint, -100, 100,
+                (v) => _params.copyWith(tint: v))),
           ],
         );
       case 'crop':
         return _buildCropPresetRow();
       case 'filter':
+        return _buildFilterStrip(_selectPreset);
+      case 'rotate':
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            FilterStrip(
-              presets: _allPresets,
-              selectedId: _selectedPreset?.id,
-              favoriteIds: _favoriteFilterIds,
-              onSelect: _selectPreset,
-              onFavoriteToggle: _toggleFavorite,
+            Row(
+              children: [
+                Expanded(
+                  child: _ActionIconButton(
+                    icon: const Icon(Icons.rotate_90_degrees_ccw_rounded),
+                    label: S.get('editor.rotate_left'),
+                    onTap: () => _mutate(
+                      () => _editState.turnQuarter(clockwise: false),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: _ActionIconButton(
+                    icon: const Icon(Icons.rotate_90_degrees_cw_rounded),
+                    label: S.get('editor.rotate_right'),
+                    onTap: () => _mutate(
+                      () => _editState.turnQuarter(clockwise: true),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: _ActionIconButton(
+                    icon: const Icon(Icons.flip_rounded),
+                    label: S.get('editor.flip_horizontal'),
+                    active: _flipH,
+                    onTap: () =>
+                        _mutate(() => _editState.mirror(horizontal: true)),
+                  ),
+                ),
+                Expanded(
+                  child: _ActionIconButton(
+                    icon: const RotatedBox(
+                      quarterTurns: 1,
+                      child: Icon(Icons.flip_rounded),
+                    ),
+                    label: S.get('editor.flip_vertical'),
+                    active: _flipV,
+                    onTap: () =>
+                        _mutate(() => _editState.mirror(horizontal: false)),
+                  ),
+                ),
+              ],
             ),
-            if (_selectedPreset != null)
-              IntensitySlider(
-                value: _intensity,
-                onChanged: (v) {
-                  _mutate(() => _intensity = v);
-                  _debouncedPreview();
-                },
-                onChangeEnd: (_) => _renderPreview(),
-              ),
-          ],
-        );
-      case 'rotate':
-        return Column(
-          children: [
-            _sliderRow(S.get('editor.rotation'), _rotation, -45, 45, (v) {
-              _mutate(() => _rotation = v);
-            }, onChangeEnd: (_) => _renderPreview()),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _actionChip(S.get('editor.flip_horizontal'),
-                      Icons.flip_rounded, _flipH, () {
-                    _mutate(() => _flipH = !_flipH);
-                  }),
-                  _actionChip(
-                      S.get('editor.flip_vertical'), Icons.flip_rounded, _flipV,
-                      () {
-                    _mutate(() => _flipV = !_flipV);
-                  }, rotate: true),
-                ],
+            _slider(
+              AdjustSliderItem(
+                label: S.get('editor.straighten'),
+                value: EditorGeometry.straighten(_rotation),
+                min: -45,
+                max: 45,
+                format: EditorSlider.degrees,
+                onChanged: (v) => _mutate(() => _editState.straighten(v)),
               ),
             ),
           ],
         );
       case 'perspective':
         return Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            _sliderRow(S.get('editor.perspective_horizontal'), _perspH, -20, 20,
-                (v) {
-              _mutate(() => _perspH = v);
-              _debouncedPreview();
-            }),
-            _sliderRow(S.get('editor.perspective_vertical'), _perspV, -20, 20,
-                (v) {
-              _mutate(() => _perspV = v);
-              _debouncedPreview();
-            }),
-            TextButton.icon(
-              icon: const Icon(Icons.refresh_rounded, size: 16),
-              label: Text(S.get('editor.reset_tilt')),
-              onPressed: () {
-                _mutate(() {
-                  _perspH = 0.0;
-                  _perspV = 0.0;
-                });
-                _renderPreview();
-              },
+            _slider(
+              AdjustSliderItem(
+                label: S.get('editor.perspective_horizontal'),
+                icon: Icons.panorama_horizontal_outlined,
+                value: _perspH,
+                min: -20,
+                max: 20,
+                format: EditorSlider.degrees,
+                onChanged: (v) => _mutate(() => _perspH = v),
+              ),
+            ),
+            _slider(
+              AdjustSliderItem(
+                label: S.get('editor.perspective_vertical'),
+                icon: Icons.panorama_vertical_outlined,
+                value: _perspV,
+                min: -20,
+                max: 20,
+                format: EditorSlider.degrees,
+                onChanged: (v) => _mutate(() => _perspV = v),
+              ),
             ),
           ],
         );
       case 'expand':
-        return Column(
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: ['black', 'white'].map((m) {
-                final sel = _expandMode == m;
-                final label =
-                    S.get(m == 'black' ? 'editor.black' : 'editor.white');
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: ChoiceChip(
-                    label: Text(label),
-                    selected: sel,
-                    onSelected: (_) {
-                      _mutate(() => _expandMode = m);
-                      _renderPreview();
-                    },
-                    selectedColor: const Color(0xFFFFC400),
-                    backgroundColor: Colors.white,
-                    labelStyle: TextStyle(
-                      color: sel ? Colors.black : AppColors.textSecondary,
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 8),
-            _sliderRow(S.get('editor.expand_top'), _expandTop, 0.0, 0.5, (v) {
-              _mutate(() => _expandTop = v);
-              _debouncedPreview();
-            }),
-            _sliderRow(S.get('editor.expand_bottom'), _expandBottom, 0.0, 0.5,
-                (v) {
-              _mutate(() => _expandBottom = v);
-              _debouncedPreview();
-            }),
-            _sliderRow(S.get('editor.expand_left'), _expandLeft, 0.0, 0.5, (v) {
-              _mutate(() => _expandLeft = v);
-              _debouncedPreview();
-            }),
-            _sliderRow(S.get('editor.expand_right'), _expandRight, 0.0, 0.5,
-                (v) {
-              _mutate(() => _expandRight = v);
-              _debouncedPreview();
-            }),
+        return _itemPicker(
+          [
+            _item(S.get('editor.expand_top'), _expandTop, 0, 0.5,
+                (v) => _expandTop = v,
+                format: EditorSlider.percent),
+            _item(S.get('editor.expand_bottom'), _expandBottom, 0, 0.5,
+                (v) => _expandBottom = v,
+                format: EditorSlider.percent),
+            _item(S.get('editor.expand_left'), _expandLeft, 0, 0.5,
+                (v) => _expandLeft = v,
+                format: EditorSlider.percent),
+            _item(S.get('editor.expand_right'), _expandRight, 0, 0.5,
+                (v) => _expandRight = v,
+                format: EditorSlider.percent),
+          ],
+          trailing: [
+            for (final mode in const ['black', 'white'])
+              _ColorDot(
+                color: mode == 'black' ? Colors.black : Colors.white,
+                label: S.get(mode == 'black' ? 'editor.black' : 'editor.white'),
+                selected: _expandMode == mode,
+                onTap: () {
+                  _mutate(() => _expandMode = mode);
+                  _renderPreview();
+                },
+              ),
           ],
         );
       case 'hsl':
@@ -626,270 +416,227 @@ extension _EditorToolControls on _EditorPageState {
         );
       case 'selective':
         return Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-              child: Text(
-                _selActive
-                    ? '빈 곳을 누르면 지점이 추가됩니다(최대 8개). 번호 핀을 누르면 그 지점을 편집하고, 노란 핀은 드래그로 옮깁니다.'
-                    : '사진을 터치하거나 드래그해 먼저 보정할 위치를 지정하세요.',
-                style: const TextStyle(
-                    fontSize: 12, color: AppColors.textSecondary),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+              padding: const EdgeInsets.only(left: 16, right: 8),
               child: Row(
                 children: [
                   Text(
-                    '지점 $_selectivePointCount/$_maxSelectivePoints',
+                    '${S.get('editor.point')} $_selectivePointCount/$_maxSelectivePoints',
                     style: const TextStyle(
-                        fontSize: 12, color: AppColors.textSecondary),
-                  ),
-                  const Spacer(),
-                  if (_selActive)
-                    TextButton.icon(
-                      onPressed: _removeCurrentSelectivePoint,
-                      icon: const Icon(Icons.delete_outline_rounded, size: 16),
-                      label:
-                          const Text('이 지점 삭제', style: TextStyle(fontSize: 12)),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
                     ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      S.get(
+                        _selActive
+                            ? 'editor.selective_active_hint'
+                            : 'editor.selective_inactive_hint',
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                  if (_selActive)
+                    _panelIcon(
+                      Icons.delete_outline_rounded,
+                      S.get('editor.point_delete'),
+                      _removeCurrentSelectivePoint,
+                    )
+                  else
+                    const SizedBox(height: 44),
                 ],
               ),
             ),
-            if (_selActive) ...[
-              _sliderRow(S.get('editor.brightness'), _selBright, -100, 100,
-                  (v) {
-                _mutate(() => _selBright = v);
-                _debouncedPreview();
-              }),
-              _sliderRow(S.get('editor.contrast'), _selContrast, -100, 100,
-                  (v) {
-                _mutate(() => _selContrast = v);
-                _debouncedPreview();
-              }),
-              _sliderRow(S.get('editor.saturation'), _selSat, -100, 100, (v) {
-                _mutate(() => _selSat = v);
-                _debouncedPreview();
-              }),
-              _sliderRow(S.get('editor.radius'), _selRadius, 0.1, 0.8, (v) {
-                _mutate(() => _selRadius = v);
-                _debouncedPreview();
-              }),
-            ] else
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 24),
-                child: Text(S.get('editor.selective_add_hint'),
-                    style: const TextStyle(
-                        fontSize: 12, color: AppColors.textSecondary)),
+            // 지점을 찍기 전에도 자리를 잡아 두어, 찍는 순간 사진이 밀리지 않는다.
+            IgnorePointer(
+              ignoring: !_selActive,
+              child: Opacity(
+                opacity: _selActive ? 1 : 0.35,
+                child: _itemPicker([
+                  _item(S.get('editor.brightness'), _selBright, -100, 100,
+                      (v) => _selBright = v),
+                  _item(S.get('editor.contrast'), _selContrast, -100, 100,
+                      (v) => _selContrast = v),
+                  _item(S.get('editor.saturation'), _selSat, -100, 100,
+                      (v) => _selSat = v),
+                  _item(S.get('editor.radius'), _selRadius, 0.1, 0.8,
+                      (v) => _selRadius = v,
+                      neutral: 0.3, format: EditorSlider.percent),
+                ]),
               ),
+            ),
           ],
         );
       case 'sky':
         return Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
             _buildSkyModelCard(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-              child: Text(
-                _skyNeutral
-                    ? (_skyModelReady && !_skyModelFailed
-                        ? '붉게 표시된 부분이 하늘로 인식한 영역이에요. 아래 값을 움직이면 그 영역만 보정합니다.'
-                        : '붉게 표시된 부분이 하늘로 인식한 영역이에요. 아래 값을 움직이면 그 영역만 보정합니다. 푸른 하늘과 구름만 인식하고, 일몰이나 흐린 하늘은 놓칠 수 있어요.')
-                    : '하늘로 인식한 영역에만 적용됩니다. 값을 모두 0으로 돌리면 인식한 영역을 다시 볼 수 있어요.',
-                style: const TextStyle(
-                    fontSize: 12, color: AppColors.textSecondary),
-              ),
+            _hint(
+              [
+                S.get(_skyNeutral ? 'editor.sky_found' : 'editor.sky_applied'),
+                if (_skyNeutral && !(_skyModelReady && !_skyModelFailed))
+                  S.get('editor.sky_found_by_color'),
+              ].join(' '),
             ),
-            _sliderRow('밝기', _editState.skyBrightness, -100, 100, (v) {
-              _mutate(() => _editState.skyBrightness = v);
-              _debouncedPreview();
-            }),
-            _sliderRow('채도', _editState.skySaturation, -100, 100, (v) {
-              _mutate(() => _editState.skySaturation = v);
-              _debouncedPreview();
-            }),
-            _sliderRow('색감(푸름↔따뜻함)', _editState.skyWarmth, -100, 100, (v) {
-              _mutate(() => _editState.skyWarmth = v);
-              _debouncedPreview();
-            }),
+            _itemPicker([
+              _item(S.get('editor.brightness'), _editState.skyBrightness, -100,
+                  100, (v) => _editState.skyBrightness = v),
+              _item(S.get('editor.saturation'), _editState.skySaturation, -100,
+                  100, (v) => _editState.skySaturation = v),
+              _item(S.get('editor.sky_warmth'), _editState.skyWarmth, -100, 100,
+                  (v) => _editState.skyWarmth = v),
+            ]),
           ],
         );
       case 'heal':
         return Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-              child: Text(
-                _healSpots.isEmpty
-                    ? '지울 잡티나 작은 물체를 터치하세요. 주변에서 가장 잘 이어지는 부분으로 덮습니다.'
-                    : '지운 곳 ${_healSpots.length}개. 큰 물체나 복잡한 무늬 위는 티가 날 수 있어요.',
-                style: const TextStyle(
-                    fontSize: 12, color: AppColors.textSecondary),
+              padding: const EdgeInsets.only(left: 16, right: 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _healSpots.isEmpty
+                          ? S.get('editor.heal_hint')
+                          : S
+                              .get('editor.heal_count')
+                              .replaceAll('{n}', '${_healSpots.length}'),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        height: 1.35,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                  _panelIcon(
+                    Icons.undo_rounded,
+                    S.get('editor.heal_undo'),
+                    _healSpots.isEmpty
+                        ? null
+                        : () {
+                            _mutate(() => _healSpots.removeLast());
+                            _renderPreview();
+                          },
+                  ),
+                ],
               ),
             ),
-            _sliderRow('크기', _healRadius, 0.01, 0.1, (v) {
-              _mutate(() => _healRadius = v);
-            }),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: _healSpots.isEmpty
-                      ? null
-                      : () {
-                          _mutate(() => _healSpots.removeLast());
-                          _renderPreview();
-                        },
-                  icon: const Icon(Icons.undo_rounded, size: 16),
-                  label:
-                      const Text('마지막 지우기 취소', style: TextStyle(fontSize: 12)),
-                ),
-              ),
-            ),
+            _sizeSlider(_healRadius, 0.01, 0.1, (v) => _healRadius = v,
+                neutral: 0.03),
           ],
         );
       case 'brush':
         return Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                ChoiceChip(
-                  label: Text(S.get('editor.brush_brighten')),
-                  selected: _brushMode == 'dodge',
-                  onSelected: (selected) {
-                    if (selected) _mutate(() => _brushMode = 'dodge');
-                  },
-                  selectedColor: const Color(0xFFFFC400),
-                  backgroundColor: Colors.white,
-                  labelStyle: TextStyle(
-                    color: _brushMode == 'dodge'
-                        ? Colors.black
-                        : AppColors.textSecondary,
-                  ),
+            Padding(
+              padding: const EdgeInsets.only(left: 12, right: 8),
+              child: SizedBox(
+                height: EditorChip.height,
+                child: Row(
+                  children: [
+                    EditorChip(
+                      icon: Icons.light_mode_outlined,
+                      label: S.get('editor.brush_brighten'),
+                      selected: _brushMode == 'dodge',
+                      onTap: () => _mutate(() => _brushMode = 'dodge'),
+                    ),
+                    EditorChip(
+                      icon: Icons.dark_mode_outlined,
+                      label: S.get('editor.brush_darken'),
+                      selected: _brushMode == 'burn',
+                      onTap: () => _mutate(() => _brushMode = 'burn'),
+                    ),
+                    const Spacer(),
+                    _panelIcon(
+                      Icons.delete_sweep_outlined,
+                      S.get('editor.clear_brush'),
+                      _brushStrokes.isEmpty
+                          ? null
+                          : () {
+                              _mutate(_brushStrokes.clear);
+                              _renderPreview();
+                            },
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 12),
-                ChoiceChip(
-                  label: Text(S.get('editor.brush_darken')),
-                  selected: _brushMode == 'burn',
-                  onSelected: (selected) {
-                    if (selected) _mutate(() => _brushMode = 'burn');
-                  },
-                  selectedColor: const Color(0xFFFFC400),
-                  backgroundColor: Colors.white,
-                  labelStyle: TextStyle(
-                    color: _brushMode == 'burn'
-                        ? Colors.black
-                        : AppColors.textSecondary,
-                  ),
-                ),
-              ],
+              ),
             ),
-            const SizedBox(height: 8),
-            _sliderRow(
-                S.get('editor.radius'),
-                _brushMode == 'dodge' ? _dodgeRadius : _burnRadius,
-                0.05,
-                0.5, (v) {
-              _mutate(() {
+            _sizeSlider(
+              _brushRadius,
+              0.05,
+              0.5,
+              (v) {
                 if (_brushMode == 'dodge') {
                   _dodgeRadius = v;
                 } else {
                   _burnRadius = v;
                 }
-              });
-            }),
-            _sliderRow(
-                S.get('editor.effect_strength'),
-                _brushMode == 'dodge' ? _dodgeStrength : _burnStrength,
-                0.0,
-                1.0, (v) {
-              _mutate(() {
-                if (_brushMode == 'dodge') {
-                  _dodgeStrength = v;
-                } else {
-                  _burnStrength = v;
-                }
-              });
-            }),
-            TextButton.icon(
-              icon: const Icon(Icons.delete_sweep_rounded),
-              label: Text(S.get('editor.clear_brush')),
-              onPressed: () {
-                _mutate(() {
-                  _brushStrokes.clear();
-                });
-                _renderPreview();
               },
+              neutral: 0.25,
+            ),
+            _slider(
+              AdjustSliderItem(
+                label: S.get('editor.effect_strength'),
+                value: _brushMode == 'dodge' ? _dodgeStrength : _burnStrength,
+                min: 0,
+                max: 1,
+                neutral: 0.3,
+                format: EditorSlider.percent,
+                onChanged: (v) => _mutate(() {
+                  if (_brushMode == 'dodge') {
+                    _dodgeStrength = v;
+                  } else {
+                    _burnStrength = v;
+                  }
+                }),
+              ),
             ),
           ],
         );
       case 'tilt_shift':
-        return Column(
-          children: [
-            _sliderRow(
-                S.get('editor.focus_position'), _tiltFocusCenter, 0.0, 1.0,
-                (v) {
-              _mutate(() {
-                _tiltActive = true;
-                _tiltFocusCenter = v;
-              });
-              _debouncedPreview();
-            }),
-            _sliderRow(S.get('editor.band_width'), _tiltBandWidth, 0.1, 0.6,
-                (v) {
-              _mutate(() {
-                _tiltActive = true;
-                _tiltBandWidth = v;
-              });
-              _debouncedPreview();
-            }),
-            _sliderRow(S.get('editor.max_blur'), _tiltMaxBlur, 0.0, 20.0, (v) {
-              _mutate(() {
-                _tiltActive = v > 0;
-                _tiltMaxBlur = v;
-              });
-              _debouncedPreview();
-            }),
-          ],
-        );
+        return _itemPicker([
+          _item(S.get('editor.max_blur'), _tiltMaxBlur, 0, 20, (v) {
+            _tiltActive = v > 0;
+            _tiltMaxBlur = v;
+          }, neutral: 8),
+          _item(S.get('editor.focus_position'), _tiltFocusCenter, 0, 1, (v) {
+            _tiltActive = true;
+            _tiltFocusCenter = v;
+          }, neutral: 0.5, format: EditorSlider.percent),
+          _item(S.get('editor.band_width'), _tiltBandWidth, 0.1, 0.6, (v) {
+            _tiltActive = true;
+            _tiltBandWidth = v;
+          }, neutral: 0.3, format: EditorSlider.percent),
+        ]);
       case 'lens_blur':
         return Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(
-                color: const Color(0xFFEAF2ED),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Text(
-                '사진 중심에서의 거리를 기준으로 초점 영역을 만듭니다.',
-                style: TextStyle(
-                  fontSize: 12,
-                  height: 1.35,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ),
-            _sliderRow(S.get('editor.focus_depth'), _lensFocusDepth, 0.0, 1.0,
-                (v) {
-              _mutate(() {
-                _lensActive = _lensMaxRadius > 0;
-                _lensFocusDepth = v;
-              });
-              _debouncedPreview();
-            }),
-            _sliderRow(S.get('editor.blur_radius'), _lensMaxRadius, 0.0, 20.0,
-                (v) {
-              _mutate(() {
-                _lensActive = v > 0;
-                _lensMaxRadius = v;
-              });
-              _debouncedPreview();
-            }),
+            _hint(S.get('editor.lens_blur_hint')),
+            _slider(
+                _item(S.get('editor.focus_depth'), _lensFocusDepth, 0, 1, (v) {
+              _lensActive = _lensMaxRadius > 0;
+              _lensFocusDepth = v;
+            }, format: EditorSlider.percent)),
+            _slider(
+                _item(S.get('editor.blur_radius'), _lensMaxRadius, 0, 20, (v) {
+              _lensActive = v > 0;
+              _lensMaxRadius = v;
+            }, neutral: 8)),
           ],
         );
       case 'vignette':

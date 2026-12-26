@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../../core/l10n/strings.dart';
-import '../../../domain/models/adjust_params.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/platform_utils.dart';
+import '../../../domain/models/adjust_params.dart';
+import 'editor_slider.dart';
 
 class SplitToningPanel extends StatelessWidget {
   final AdjustParams params;
@@ -23,33 +25,29 @@ class SplitToningPanel extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _SectionHeader(label: S.get('split.shadows')),
-          _HueWheel(
+          _ToneRow(
+            label: S.get('split.shadows'),
             hue: params.splitShadowHue,
-            sat: params.splitShadowSat,
-            onHueChanged: (v) => onChanged(params.copyWith(splitShadowHue: v)),
-            onSatChanged: (v) => onChanged(params.copyWith(splitShadowSat: v)),
-            onHueChangeEnd: (v) =>
+            saturation: params.splitShadowSat,
+            onHue: (v) => onChanged(params.copyWith(splitShadowHue: v)),
+            onHueEnd: (v) =>
                 onChangeEnd?.call(params.copyWith(splitShadowHue: v)),
-            onSatChangeEnd: (v) =>
+            onSaturation: (v) => onChanged(params.copyWith(splitShadowSat: v)),
+            onSaturationEnd: (v) =>
                 onChangeEnd?.call(params.copyWith(splitShadowSat: v)),
-            accentColor: const Color(0xFF6E8EBF),
           ),
-          const SizedBox(height: 10),
-          _SectionHeader(label: S.get('split.highlights')),
-          _HueWheel(
+          _ToneRow(
+            label: S.get('split.highlights'),
             hue: params.splitHighHue,
-            sat: params.splitHighSat,
-            onHueChanged: (v) => onChanged(params.copyWith(splitHighHue: v)),
-            onSatChanged: (v) => onChanged(params.copyWith(splitHighSat: v)),
-            onHueChangeEnd: (v) =>
+            saturation: params.splitHighSat,
+            onHue: (v) => onChanged(params.copyWith(splitHighHue: v)),
+            onHueEnd: (v) =>
                 onChangeEnd?.call(params.copyWith(splitHighHue: v)),
-            onSatChangeEnd: (v) =>
+            onSaturation: (v) => onChanged(params.copyWith(splitHighSat: v)),
+            onSaturationEnd: (v) =>
                 onChangeEnd?.call(params.copyWith(splitHighSat: v)),
-            accentColor: const Color(0xFFD4A96A),
           ),
-          const SizedBox(height: 10),
-          _SplitSlider(
+          EditorSlider(
             label: S.get('split.balance'),
             value: params.splitBalance,
             min: -100,
@@ -64,93 +62,54 @@ class SplitToningPanel extends StatelessWidget {
   }
 }
 
-// ?? Section header ?????????????????????????????????????????
-
-class _SectionHeader extends StatelessWidget {
+/// 색상환에서 색을, 슬라이더에서 진하기를 고른다.
+class _ToneRow extends StatelessWidget {
   final String label;
-  const _SectionHeader({required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Text(
-          label,
-          style: const TextStyle(
-            fontFamily: 'NotoSerif',
-            fontSize: 14,
-            fontWeight: FontWeight.bold,
-            color: Colors.black87,
-            letterSpacing: 0.5,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ?? Hue wheel + saturation slider ?????????????????????????
-
-class _HueWheel extends StatelessWidget {
   final double hue;
-  final double sat;
-  final ValueChanged<double> onHueChanged;
-  final ValueChanged<double> onSatChanged;
-  final ValueChanged<double>? onHueChangeEnd;
-  final ValueChanged<double>? onSatChangeEnd;
-  final Color accentColor;
+  final double saturation;
+  final ValueChanged<double> onHue;
+  final ValueChanged<double> onHueEnd;
+  final ValueChanged<double> onSaturation;
+  final ValueChanged<double> onSaturationEnd;
 
-  const _HueWheel({
+  const _ToneRow({
+    required this.label,
     required this.hue,
-    required this.sat,
-    required this.onHueChanged,
-    required this.onSatChanged,
-    this.onHueChangeEnd,
-    this.onSatChangeEnd,
-    required this.accentColor,
+    required this.saturation,
+    required this.onHue,
+    required this.onHueEnd,
+    required this.onSaturation,
+    required this.onSaturationEnd,
   });
 
   @override
   Widget build(BuildContext context) {
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        // Compact hue ring picker (80횞80 touch target)
-        GestureDetector(
-          onPanUpdate: (d) {
-            final box = context.findRenderObject() as RenderBox?;
-            if (box == null) return;
-            const center = Offset(40, 40);
-            final local = box.globalToLocal(d.globalPosition);
-            final angle =
-                (math.atan2(local.dy - center.dy, local.dx - center.dx) *
-                            180.0 /
-                            math.pi +
-                        360) %
-                    360;
-            onHueChanged(angle);
-          },
-          onPanEnd: (_) => onHueChangeEnd?.call(hue),
-          child: SizedBox(
-            width: 80,
-            height: 80,
-            child: CustomPaint(
-              painter: _HueRingPainter(hue: hue),
-            ),
-          ),
-        ),
-        const SizedBox(width: 14),
+        _HueWheel(hue: hue, onChanged: onHue, onChangeEnd: onHueEnd),
+        const SizedBox(width: 12),
         Expanded(
-          child: _SplitSlider(
-            label: S.get('split.saturation'),
-            value: sat,
-            min: 0,
-            max: 100,
-            onChanged: onSatChanged,
-            onChangeEnd: onSatChangeEnd,
-            accentColor: accentColor,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(
+                  fontFamily: 'NotoSerif',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              EditorSlider(
+                label: S.get('split.saturation'),
+                value: saturation,
+                min: 0,
+                max: 100,
+                onChanged: onSaturation,
+                onChangeEnd: onSaturationEnd,
+              ),
+            ],
           ),
         ),
       ],
@@ -158,7 +117,48 @@ class _HueWheel extends StatelessWidget {
   }
 }
 
-// ?? Hue ring painter ???????????????????????????????????????
+class _HueWheel extends StatelessWidget {
+  static const double _size = 76;
+
+  final double hue;
+  final ValueChanged<double> onChanged;
+  final ValueChanged<double> onChangeEnd;
+
+  const _HueWheel({
+    required this.hue,
+    required this.onChanged,
+    required this.onChangeEnd,
+  });
+
+  /// 색상환은 빨강(0도)이 맨 위에서 시작한다. 손가락이 닿은 색이 그대로
+  /// 골라지도록 같은 기준으로 각도를 잰다.
+  double _hueAt(Offset position) {
+    final angle = math.atan2(
+          position.dy - _size / 2,
+          position.dx - _size / 2,
+        ) *
+        180 /
+        math.pi;
+    return (angle + 90 + 360) % 360;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onPanDown: (details) {
+        hapticLight();
+        onChanged(_hueAt(details.localPosition));
+      },
+      onPanUpdate: (details) => onChanged(_hueAt(details.localPosition)),
+      onPanEnd: (_) => onChangeEnd(hue),
+      child: SizedBox.square(
+        dimension: _size,
+        child: CustomPaint(painter: _HueRingPainter(hue: hue)),
+      ),
+    );
+  }
+}
 
 class _HueRingPainter extends CustomPainter {
   final double hue;
@@ -168,8 +168,8 @@ class _HueRingPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final cx = size.width / 2;
     final cy = size.height / 2;
-    final r = math.min(cx, cy) - 4;
-    const strokeW = 12.0;
+    final r = math.min(cx, cy) - 8;
+    const strokeW = 11.0;
 
     // Spectrum ring
     const steps = 360;
@@ -211,82 +211,4 @@ class _HueRingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_HueRingPainter old) => old.hue != hue;
-}
-
-// ?? Shared slider for split toning params ?????????????????
-
-class _SplitSlider extends StatelessWidget {
-  final String label;
-  final double value;
-  final double min;
-  final double max;
-  final ValueChanged<double> onChanged;
-  final ValueChanged<double>? onChangeEnd;
-  final Color? accentColor;
-
-  const _SplitSlider({
-    required this.label,
-    required this.value,
-    required this.min,
-    required this.max,
-    required this.onChanged,
-    this.onChangeEnd,
-    this.accentColor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final color = accentColor ?? const Color(0xFF8EB4E3);
-    final isNeutral = value.abs() < 0.5;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              label,
-              style: const TextStyle(
-                fontFamily: 'NotoSerif',
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-                color: Colors.black87,
-              ),
-            ),
-            AnimatedOpacity(
-              opacity: isNeutral ? 0.0 : 1.0,
-              duration: const Duration(milliseconds: 150),
-              child: Text(
-                value.round().toString(),
-                style: TextStyle(
-                  fontFamily: 'NotoSerif',
-                  fontSize: 14,
-                  color: color,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
-        ),
-        SliderTheme(
-          data: SliderTheme.of(context).copyWith(
-            activeTrackColor: color,
-            inactiveTrackColor: AppColors.textTertiary.withValues(alpha: 0.15),
-            thumbColor: color,
-            overlayColor: color.withValues(alpha: 0.15),
-            trackHeight: 2.5,
-            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
-          ),
-          child: Slider(
-            value: value.clamp(min, max),
-            min: min,
-            max: max,
-            onChanged: onChanged,
-            onChangeEnd: onChangeEnd,
-          ),
-        ),
-      ],
-    );
-  }
 }

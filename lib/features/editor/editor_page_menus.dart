@@ -1,40 +1,68 @@
 part of 'editor_page.dart';
 
 extension _EditorPageMenus on _EditorPageState {
+  /// 도구를 연 동안의 아래 줄: 취소, 초기화, 도구 이름, 원본 보기, 적용.
+  /// 엄지가 닿는 곳에 모두 모아 위쪽은 사진만 남긴다.
   Widget _buildActiveToolBottomBar() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border(
-          top: BorderSide(
-            color: Colors.black.withValues(alpha: 0.05),
-            width: 1.0,
-          ),
-        ),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          const SizedBox(width: 48),
+          IconButton(
+            tooltip: S.get('common.cancel'),
+            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+            icon: const Icon(Icons.close_rounded,
+                size: 26, color: AppColors.textPrimary),
+            onPressed: () {
+              hapticLight();
+              _cancelActiveTool();
+            },
+          ),
+          IconButton(
+            tooltip: S.get('editor.reset'),
+            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+            icon: const Icon(Icons.refresh_rounded,
+                size: 24, color: AppColors.textSecondary),
+            onPressed: () {
+              hapticLight();
+              _resetActiveTool();
+            },
+          ),
           Expanded(
             child: Text(
               _activeToolName ?? '',
               textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontFamily: 'NotoSerif',
-                fontSize: 15,
+                fontSize: 14,
                 fontWeight: FontWeight.w700,
-                color: Colors.black87,
+                color: AppColors.textPrimary,
               ),
             ),
           ),
+          if (_canCompare)
+            _buildCompareButton(color: AppColors.textSecondary)
+          else
+            const SizedBox(width: 48),
           IconButton(
-            tooltip: S.get('editor.reset'),
-            icon: const Icon(Icons.refresh_rounded, color: Colors.black87),
+            tooltip: S.get('editor.apply'),
+            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+            icon: Container(
+              width: 36,
+              height: 36,
+              decoration: const BoxDecoration(
+                color: AppColors.oceanFoam,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.check_rounded,
+                  size: 24, color: Colors.white),
+            ),
+            padding: EdgeInsets.zero,
             onPressed: () {
               hapticLight();
-              _resetActiveTool();
+              _applyActiveTool();
             },
           ),
         ],
@@ -42,72 +70,54 @@ extension _EditorPageMenus on _EditorPageState {
     );
   }
 
-  Widget _buildCompareHoldIcon() {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) {
-        hapticLight();
-        _comparePressedAt = DateTime.now();
-        _setComparePreviewVisible(true);
-      },
-      onTapUp: (_) {
-        final pressedAt = _comparePressedAt;
-        final quick = pressedAt != null &&
-            DateTime.now().difference(pressedAt) <
-                const Duration(milliseconds: 250);
-        if (_compareLocked) {
-          _compareLocked = false;
-          _setComparePreviewVisible(false);
-        } else if (quick) {
-          _compareLocked = true;
-        } else {
-          _setComparePreviewVisible(false);
-        }
-      },
-      onTapCancel: () {
-        if (!_compareLocked) _setComparePreviewVisible(false);
-      },
+  /// 누르고 있는 동안 원본을 보여 주고, 짧게 누르면 고정한다.
+  Widget _buildCompareButton({required Color color}) {
+    return Tooltip(
+      message: S.get('editor.compare'),
+      // 길게 누르기는 원본 보기에 쓰므로 말풍선이 끼어들지 않게 한다.
+      triggerMode: TooltipTriggerMode.manual,
+      excludeFromSemantics: true,
       child: Semantics(
         button: true,
-        label: '적용 전 보기. 길게 누르면 누르는 동안, 짧게 누르면 고정해서 봅니다',
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: _showComparePreview
-                ? AppColors.oceanFoam
-                : Colors.black.withValues(alpha: 0.36),
-            borderRadius: BorderRadius.circular(15),
-            border: Border.all(
-              color: _showComparePreview
-                  ? Colors.white.withValues(alpha: 0.92)
-                  : Colors.white.withValues(alpha: 0.76),
-              width: 1.5,
+        toggled: _compareLocked,
+        label: S.get('editor.compare_a11y'),
+        onTap: () {
+          _compareLocked = !_compareLocked;
+          _setComparePreviewVisible(_compareLocked);
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTapDown: (_) {
+            hapticLight();
+            _comparePressedAt = DateTime.now();
+            _setComparePreviewVisible(true);
+          },
+          onTapUp: (_) {
+            final pressedAt = _comparePressedAt;
+            final quick = pressedAt != null &&
+                DateTime.now().difference(pressedAt) <
+                    const Duration(milliseconds: 250);
+            if (_compareLocked) {
+              _compareLocked = false;
+              _setComparePreviewVisible(false);
+            } else if (quick) {
+              _mutate(() => _compareLocked = true);
+            } else {
+              _setComparePreviewVisible(false);
+            }
+          },
+          onTapCancel: () {
+            if (!_compareLocked) _setComparePreviewVisible(false);
+          },
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Icon(
+              Icons.compare_rounded,
+              size: 24,
+              color: _showComparePreview ? const Color(0xFFFFC400) : color,
             ),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x52000000),
-                blurRadius: 12,
-                offset: Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.visibility_outlined,
-                  color: Colors.white, size: 19),
-              const SizedBox(width: 6),
-              Text(
-                S.get('editor.before'),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ],
           ),
         ),
       ),
@@ -117,134 +127,27 @@ extension _EditorPageMenus on _EditorPageState {
   Widget _buildFavoriteToolsDock() {
     final favTools =
         _tools.where((t) => _favoriteToolIds.contains(t.id)).toList();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                S.get('editor.favorite_tools'),
-                style: const TextStyle(
-                  fontFamily: 'NotoSerif',
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black87,
-                ),
-              ),
-              GestureDetector(
-                onTap: _showCustomizeFavoritesSheet,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF0F0EE),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.settings_outlined,
-                          size: 12, color: Colors.black54),
-                      const SizedBox(width: 4),
-                      Text(
-                        S.get('editor.customize'),
-                        style: TextStyle(
-                          fontFamily: 'NotoSerif',
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.black.withValues(alpha: 0.7),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+    return SizedBox(
+      height: 84,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        children: [
+          for (final tool in favTools)
+            _DockButton(
+              icon: tool.icon,
+              label: tool.label,
+              changed: _isToolModified(tool.id),
+              onTap: () => _activateTool(tool.id, tool.label),
+            ),
+          _DockButton(
+            icon: Icons.add_rounded,
+            label: S.get('editor.customize'),
+            subtle: true,
+            onTap: _showCustomizeFavoritesSheet,
           ),
-        ),
-        SizedBox(
-          height: 92,
-          child: favTools.isEmpty
-              ? Center(
-                  child: Text(
-                    S.get('editor.favorite_tools_empty'),
-                    style: const TextStyle(
-                        fontFamily: 'NotoSerif',
-                        fontSize: 12,
-                        color: Colors.black54),
-                  ),
-                )
-              : ListView.builder(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  itemCount: favTools.length,
-                  itemBuilder: (context, index) {
-                    final tool = favTools[index];
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 12),
-                      child: GestureDetector(
-                        onTap: () {
-                          hapticLight();
-                          _activateTool(tool.id, tool.label);
-                        },
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 56,
-                              height: 56,
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(16),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.04),
-                                    blurRadius: 6,
-                                    offset: const Offset(0, 3),
-                                  ),
-                                ],
-                                border: Border.all(
-                                  color: Colors.black.withValues(alpha: 0.04),
-                                ),
-                              ),
-                              child: Stack(
-                                alignment: Alignment.center,
-                                children: [
-                                  Icon(
-                                    tool.icon,
-                                    size: 24,
-                                    color: Colors.black87,
-                                  ),
-                                  if (_isToolModified(tool.id))
-                                    Positioned(
-                                      top: 6,
-                                      right: 6,
-                                      child: _modifiedDot(),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 5),
-                            Text(
-                              tool.label,
-                              style: const TextStyle(
-                                fontFamily: 'NotoSerif',
-                                fontSize: 12,
-                                color: Colors.black87,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -437,18 +340,18 @@ extension _EditorPageMenus on _EditorPageState {
 
   Widget _buildToolsGridView() {
     final byId = {for (final tool in _tools) tool.id: tool};
-    return Container(
-      height: 255,
-      padding: const EdgeInsets.only(left: 12, right: 12, top: 2, bottom: 8),
+    final columns = MediaQuery.sizeOf(context).width < 360 ? 4 : 5;
+    return SizedBox(
+      height: 236,
       child: CustomScrollView(
         key: const ValueKey('editor-tools-grid'),
         slivers: [
           for (final group in _toolGroups) ...[
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
                 child: Text(
-                  group.label,
+                  S.get(group.l10nKey),
                   style: const TextStyle(
                     fontFamily: 'NotoSerif',
                     fontSize: 12,
@@ -458,19 +361,20 @@ extension _EditorPageMenus on _EditorPageState {
                 ),
               ),
             ),
-            SliverGrid(
-              // 폭 비율이 아니라 아이콘 + 라벨 두 줄 높이로 정한다. 좁은 화면
-              // (타일 폭 약 64dp)에서 비율로 정하면 두 줄 라벨이 넘쳤다.
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 4,
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 10,
-                mainAxisExtent: _toolTileExtent(context, iconSize: 22),
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              sliver: SliverGrid(
+                // 폭 비율이 아니라 아이콘 + 라벨 두 줄 높이로 정한다. 좁은 화면
+                // (타일 폭 약 64dp)에서 비율로 정하면 두 줄 라벨이 넘쳤다.
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  mainAxisExtent: _toolTileExtent(context, iconSize: 24),
+                ),
+                delegate: SliverChildListDelegate([
+                  for (final id in group.toolIds)
+                    if (byId[id] != null) _buildToolTile(byId[id]!),
+                ]),
               ),
-              delegate: SliverChildListDelegate([
-                for (final id in group.toolIds)
-                  if (byId[id] != null) _buildToolTile(byId[id]!),
-              ]),
             ),
           ],
         ],
@@ -479,28 +383,18 @@ extension _EditorPageMenus on _EditorPageState {
   }
 
   Widget _buildMainBottomNavigation() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border(
-          top: BorderSide(
-            color: Colors.black.withValues(alpha: 0.05),
-            width: 1.0,
-          ),
-        ),
-      ),
-      padding: const EdgeInsets.symmetric(vertical: 8),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
           // 좁은 화면·큰 글자에서 넘치지 않도록 각 탭이 남는 폭 안에서 줄어든다.
-          Flexible(
+          Expanded(
               child: _buildNavTabItem(_MainNavTab.style, S.get('editor.style'),
                   Icons.style_outlined)),
-          Flexible(
+          Expanded(
               child: _buildNavTabItem(_MainNavTab.tools, S.get('editor.tools'),
                   Icons.grid_view_rounded)),
-          Flexible(
+          Expanded(
               child: _buildNavTabItem(_MainNavTab.export,
                   S.get('editor.export'), Icons.ios_share_rounded)),
         ],
@@ -525,8 +419,6 @@ extension _EditorPageMenus on _EditorPageState {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Column(
         children: [
-          _buildCompareHoldTile(),
-          const SizedBox(height: 12),
           _buildExportTile(
             title: S.get('editor.save_to_photos'),
             subtitle: S.get('editor.save_to_photos_sub'),
@@ -548,58 +440,6 @@ extension _EditorPageMenus on _EditorPageState {
             },
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildCompareHoldTile() {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) {
-        hapticLight();
-        _setComparePreviewVisible(true);
-      },
-      onTapUp: (_) => _setComparePreviewVisible(false),
-      onTapCancel: () => _setComparePreviewVisible(false),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: const Color(0xFF111111),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.black.withValues(alpha: 0.08)),
-        ),
-        child: Row(
-          children: [
-            const Icon(Icons.visibility_outlined,
-                color: Colors.white, size: 20),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    S.get('editor.compare'),
-                    style: const TextStyle(
-                      fontFamily: 'NotoSerif',
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    S.get('editor.compare_sub'),
-                    style: const TextStyle(
-                      fontFamily: 'NotoSerif',
-                      fontSize: 12,
-                      color: Colors.white70,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -683,120 +523,104 @@ extension _EditorPageMenus on _EditorPageState {
   }
 
   Widget _buildBottomPanelContent() {
-    return Container(
-      decoration: const BoxDecoration(
-        color: Color(0xFFF7F7F5),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(height: 12),
-          if (_isToolActive) ...[
-            _buildActiveToolControls(),
-            const SizedBox(height: 12),
-            _buildActiveToolBottomBar(),
-          ] else ...[
-            if (_mainNavTab == null) ...[
-              _buildFavoriteToolsDock(),
-            ] else if (_mainNavTab == _MainNavTab.style) ...[
-              FilterStrip(
-                presets: _allPresets,
-                selectedId: _selectedPreset?.id,
-                favoriteIds: _favoriteFilterIds,
-                onSelect: _selectPresetForPreview,
-                onFavoriteToggle: _toggleFavorite,
-              ),
-              const SizedBox(height: 2),
-              if (_selectedPreset != null)
-                IntensitySlider(
-                  value: _intensity,
-                  onChangeStart: (_) {
-                    _captureComparePreview();
-                    unawaited(_startLiveSliding());
-                  },
-                  onChanged: (v) {
-                    _mutate(() => _intensity = v);
-                    _liveIntensityNotifier.value = v;
-                    if (!_isSliding) _debouncedPreview();
-                  },
-                  onChangeEnd: (_) =>
-                      _isSliding ? _endLiveSliding() : _renderPreview(),
-                ),
-              if (_showFavoriteTip)
-                Container(
-                  margin:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFFBE6),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFFFE58F)),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.lightbulb_outline_rounded,
-                          color: Color(0xFFFAAD14), size: 16),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          S.get('editor.favorite_tip'),
-                          style: const TextStyle(
-                            fontFamily: 'NotoSerif',
-                            fontSize: 12,
-                            color: Colors.black87,
-                          ),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () {
-                          _mutate(() => _showFavoriteTip = false);
-                          _saveFavoriteTipDismissed();
-                        },
-                        style: TextButton.styleFrom(
-                          minimumSize: Size.zero,
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        child: Text(
-                          S.get('editor.got_it'),
-                          style: const TextStyle(
-                            fontFamily: 'NotoSerif',
-                            fontSize: 12,
-                            color: AppColors.oceanFoam,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ] else if (_mainNavTab == _MainNavTab.tools) ...[
-              Padding(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const SizedBox(height: 6),
+        if (_isToolActive) ...[
+          _buildActiveToolControls(),
+          _buildActiveToolBottomBar(),
+        ] else ...[
+          if (_mainNavTab == null) ...[
+            _buildFavoriteToolsDock(),
+          ] else if (_mainNavTab == _MainNavTab.style) ...[
+            _buildFilterStrip(_selectPresetForPreview),
+            if (_showFavoriteTip)
+              Container(
+                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    S.get('editor.all_tools'),
-                    style: const TextStyle(
-                      fontFamily: 'NotoSerif',
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black87,
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFFBE6),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFFFE58F)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.lightbulb_outline_rounded,
+                        color: Color(0xFFFAAD14), size: 16),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        S.get('editor.favorite_tip'),
+                        style: const TextStyle(
+                          fontFamily: 'NotoSerif',
+                          fontSize: 12,
+                          color: Colors.black87,
+                        ),
+                      ),
                     ),
-                  ),
+                    TextButton(
+                      onPressed: () {
+                        _mutate(() => _showFavoriteTip = false);
+                        _saveFavoriteTipDismissed();
+                      },
+                      style: TextButton.styleFrom(
+                        minimumSize: Size.zero,
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: Text(
+                        S.get('editor.got_it'),
+                        style: const TextStyle(
+                          fontFamily: 'NotoSerif',
+                          fontSize: 12,
+                          color: AppColors.oceanFoam,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              _buildToolsGridView(),
-            ] else if (_mainNavTab == _MainNavTab.export) ...[
-              _buildExportMenu(),
-            ],
-            const SizedBox(height: 8),
-            _buildMainBottomNavigation(),
+          ] else if (_mainNavTab == _MainNavTab.tools) ...[
+            _buildToolsGridView(),
+          ] else if (_mainNavTab == _MainNavTab.export) ...[
+            _buildExportMenu(),
           ],
+          _buildMainBottomNavigation(),
         ],
-      ),
+      ],
+    );
+  }
+
+  /// 필터 고르기와 강도. 스타일 탭과 필터 도구가 같은 모양을 쓴다.
+  Widget _buildFilterStrip(ValueChanged<FilterPreset?> onSelect) {
+    final preset = _selectedPreset;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        FilterStrip(
+          presets: _allPresets,
+          selectedId: preset?.id,
+          favoriteIds: _favoriteFilterIds,
+          thumbnails: _filterThumbnails,
+          onThumbnailNeeded: _requestFilterThumbnail,
+          onSelect: onSelect,
+          onFavoriteToggle: _toggleFavorite,
+        ),
+        if (preset != null && preset.lutPath.isNotEmpty)
+          IntensitySlider(
+            value: _intensity,
+            onChangeStart: (_) => unawaited(_startLiveSliding()),
+            onChanged: (v) {
+              _mutate(() => _intensity = v);
+              _liveIntensityNotifier.value = v;
+              if (!_isSliding) _debouncedPreview();
+            },
+            onChangeEnd: (_) =>
+                _isSliding ? _endLiveSliding() : _renderPreview(),
+          ),
+      ],
     );
   }
 
