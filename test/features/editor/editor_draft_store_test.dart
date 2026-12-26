@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:memoria/features/editor/editor_draft_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -96,5 +98,41 @@ void main() {
       hasLength(EditorDraftStore.maxDrafts),
     );
     expect(prefs.getString('unrelated'), 'kept');
+  });
+
+  test('offers the latest edit that was left without saving', () async {
+    final store = EditorDraftStore();
+    final folder = await Directory.systemTemp.createTemp('memoria-drafts-');
+    addTearDown(() => folder.delete(recursive: true));
+    Future<String> leave(
+      String name, {
+      required int cursor,
+      int? savedCursor,
+      bool keepFile = true,
+    }) async {
+      final file = File('${folder.path}/$name.jpg');
+      if (keepFile) await file.writeAsString('photo');
+      await store.save(
+        imagePath: file.path,
+        draft: {
+          'imagePath': file.path,
+          'initialPresetId': null,
+          'editSession': {'ops': <Object>[], 'undoCursor': cursor},
+          if (savedCursor != null) 'savedCursor': savedCursor,
+        },
+      );
+      return file.path;
+    }
+
+    expect(await store.latestUnfinished(), isNull);
+    final first = await leave('first', cursor: 2);
+    final second = await leave('second', cursor: 3, savedCursor: 2);
+    await leave('saved', cursor: 1, savedCursor: 1);
+    await leave('untouched', cursor: 0);
+    await leave('gone', cursor: 4, keepFile: false);
+
+    expect((await store.latestUnfinished())!.imagePath, second);
+    await store.remove(second);
+    expect((await store.latestUnfinished())!.imagePath, first);
   });
 }

@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -9,6 +12,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../monetization/banner_ad_widget.dart';
 import '../../monetization/feature_flags_service.dart';
+import '../editor/editor_draft_store.dart';
 import '../editor/utils/raw_pick.dart';
 import '../create_filter/create_filter_page.dart'
     show kPhotoFilterGenerationEnabled, kPhotoFilterGenerationIsBeta;
@@ -22,11 +26,51 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   FeatureFlagsService? _flags;
+  final _drafts = EditorDraftStore();
+  EditorDraftSummary? _resumable;
 
   @override
   void initState() {
     super.initState();
     _loadFlags();
+    _loadResumable();
+    EditorDraftStore.closed.addListener(_loadResumable);
+  }
+
+  @override
+  void dispose() {
+    EditorDraftStore.closed.removeListener(_loadResumable);
+    super.dispose();
+  }
+
+  Future<void> _loadResumable() async {
+    try {
+      final summary = await _drafts.latestUnfinished();
+      if (mounted) setState(() => _resumable = summary);
+    } on EditorDraftStorageException catch (error, stackTrace) {
+      ErrorLogger.log('Unfinished edit unavailable', error, stackTrace);
+    }
+  }
+
+  void _resumeEditing(EditorDraftSummary summary) {
+    hapticMedium();
+    context.pushNamed(
+      'editor',
+      extra: <String, String?>{
+        'imagePath': summary.imagePath,
+        'presetId': summary.initialPresetId,
+      },
+    );
+  }
+
+  Future<void> _dismissResumable(EditorDraftSummary summary) async {
+    setState(() => _resumable = null);
+    try {
+      await _drafts.remove(summary.imagePath);
+    } on EditorDraftStorageException catch (error, stackTrace) {
+      ErrorLogger.log(
+          'Unfinished edit could not be removed', error, stackTrace);
+    }
   }
 
   Future<void> _loadFlags() async {
@@ -124,6 +168,7 @@ class _HomePageState extends State<HomePage> {
               backgroundColor: AppColors.cloudVeil,
               foregroundColor: AppColors.oceanFoam,
             ),
+            tooltip: S.get('home.settings'),
             icon: const Icon(Icons.settings_outlined),
             onPressed: () => context.pushNamed('settings'),
           ),
@@ -190,6 +235,14 @@ class _HomePageState extends State<HomePage> {
             icon: const Icon(Icons.add_a_photo_outlined),
             label: Text(S.get('home.cta')),
           ),
+          if (_resumable case final summary?) ...[
+            const SizedBox(height: 12),
+            _ResumeCard(
+              summary: summary,
+              onTap: () => _resumeEditing(summary),
+              onDismiss: () => unawaited(_dismissResumable(summary)),
+            ),
+          ],
           if (!RemoteConfigService.instance.current.batchDisabled) ...[
             const SizedBox(height: 8),
             TextButton.icon(
@@ -312,6 +365,86 @@ class _HomePageState extends State<HomePage> {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// 저장하지 않고 나온 편집으로 바로 돌아가는 줄.
+class _ResumeCard extends StatelessWidget {
+  final EditorDraftSummary summary;
+  final VoidCallback onTap;
+  final VoidCallback onDismiss;
+
+  const _ResumeCard({
+    required this.summary,
+    required this.onTap,
+    required this.onDismiss,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.cloudWhite,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: AppColors.cloudVeil),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 10, 4, 10),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.file(
+                  File(summary.imagePath),
+                  width: 52,
+                  height: 52,
+                  cacheWidth: 160,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const SizedBox(
+                    width: 52,
+                    height: 52,
+                    child: ColoredBox(color: AppColors.cloudVeil),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      S.get('home.resume'),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      S.get('home.resume_body'),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: S.get('home.resume_dismiss'),
+                icon: const Icon(Icons.close_rounded, size: 20),
+                color: AppColors.textTertiary,
+                onPressed: onDismiss,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
