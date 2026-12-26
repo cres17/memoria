@@ -77,6 +77,7 @@ import 'widgets/glow_panel.dart';
 import 'widgets/grain_panel.dart';
 import 'widgets/m6_effects_panel.dart';
 import 'widgets/hsl_panel.dart';
+import 'widgets/tool_label.dart';
 import 'widgets/crop_overlay_widget.dart';
 import 'widgets/brush_overlay_widget.dart';
 import 'widgets/focus_overlay_widget.dart';

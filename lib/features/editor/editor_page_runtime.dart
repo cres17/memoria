@@ -2086,10 +2086,12 @@ extension _EditorRuntimeActions on _EditorPageState {
           key: ValueKey('editor-tool-${tool.id}'),
           child: Stack(
             children: [
-              Center(
+              // 이름이 한 줄이든 두 줄이든 아이콘은 같은 높이에 둔다.
+              Align(
+                alignment: Alignment.topCenter,
                 child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
+                    const SizedBox(height: 4),
                     Icon(
                       tool.icon,
                       size: 24,
@@ -2098,24 +2100,13 @@ extension _EditorRuntimeActions on _EditorPageState {
                     const SizedBox(height: 6),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: Text(
-                        tool.label,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontFamily: 'NotoSerif',
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
+                      child: ToolLabel(tool.label),
                     ),
                   ],
                 ),
               ),
               if (modified)
-                Positioned(top: 6, right: 14, child: _modifiedDot()),
+                Positioned(top: 0, right: 14, child: _modifiedDot()),
             ],
           ),
         ),
