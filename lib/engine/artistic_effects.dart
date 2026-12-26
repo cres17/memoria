@@ -1,6 +1,7 @@
 import 'gpu_ops.dart';
-import 'image_operation.dart';
+import 'reference_blur.dart';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 
@@ -308,6 +309,7 @@ Future<img.Image> _applyDrama(
   if (s <= 0) return image;
   final blurred =
       clarity == 0 ? null : await _rgbGaussianBlur(image, 7, gpu: gpu);
+  final localRanges = blurred == null ? null : _LocalRanges(image);
   final result =
       img.Image(width: image.width, height: image.height, numChannels: 4);
   final contrastAmount = (contrast * s / 100.0).clamp(-0.95, 0.95);
@@ -355,7 +357,7 @@ Future<img.Image> _applyDrama(
             0.7152 * source.gNormalized +
             0.0722 * source.bNormalized;
         final detail = sourceLum - lowLum;
-        final localRange = _localLuminanceRange(image, x, y, 2);
+        final localRange = localRanges!.at(x, y);
         // Ignore flat sensor noise and hard step edges. Clarity should reveal
         // texture, not create dark/bright outlines around silhouettes.
         final detailGate = _smoothStep(0.008, 0.03, detail.abs()) *
@@ -389,6 +391,53 @@ Future<img.Image> _applyDrama(
     }
   }
   return result;
+}
+
+/// 각 자리 둘레(반지름 2픽셀)의 밝기 차이. 선명도가 윤곽선을 건너뛰는 데 쓴다.
+///
+/// 큰 사진은 편집 화면 크기로 줄여 잰다. 원본 크기에서 재면 윤곽선이 여러 픽셀에
+/// 걸쳐 완만해져, 화면에서는 건너뛴 곳을 저장할 때 또렷하게 만든다.
+class _LocalRanges {
+  static const _radius = 2;
+
+  final img.Image _image;
+  LinearSteps? _columns;
+  LinearSteps? _rows;
+  Float64List? _values;
+  int _width = 0;
+
+  _LocalRanges(this._image) {
+    final scale = blurScaleFor(_image.width, _image.height);
+    if (scale < 1.5 || !hasPlainBytes(_image)) return;
+    final small = reduceByArea(_image, scale);
+    _width = small.width;
+    final values = Float64List(small.width * small.height);
+    for (var y = 0, i = 0; y < small.height; y++) {
+      for (var x = 0; x < small.width; x++) {
+        values[i++] = _localLuminanceRange(small, x, y, _radius);
+      }
+    }
+    _values = values;
+    _columns = LinearSteps(small.width, _image.width);
+    _rows = LinearSteps(small.height, _image.height);
+  }
+
+  double at(int x, int y) {
+    final values = _values;
+    if (values == null) return _localLuminanceRange(_image, x, y, _radius);
+    final columns = _columns!;
+    final rows = _rows!;
+    final top = rows.low[y] * _width;
+    final bottom = rows.high[y] * _width;
+    final left = columns.low[x];
+    final right = columns.high[x];
+    final fx = columns.mix[x];
+    final upper =
+        values[top + left] + (values[top + right] - values[top + left]) * fx;
+    final lower = values[bottom + left] +
+        (values[bottom + right] - values[bottom + left]) * fx;
+    return upper + (lower - upper) * rows.mix[y];
+  }
 }
 
 double _localLuminanceRange(
@@ -509,19 +558,20 @@ Future<img.Image> _rgbGaussianBlur(img.Image image, int preferredRadius,
   }
   final radius = math.min(
     preferredRadius,
-    math.max(1, math.min(image.width, image.height) ~/ 8),
+    maxReferenceRadius(image.width, image.height),
   );
-  final op = ImageOperation.blur(blurInput, radius);
-  await gpu.resolve(op);
-  return op.result!;
+  final blur = ReferenceBlur(blurInput, radius);
+  await gpu.resolve(blur.operation);
+  return blur.result;
 }
 
 // ── Glamour Glow: Gaussian + Screen ──────────────────────
 Future<img.Image> _applyGlamourGlow(img.Image image, double strength,
     {GpuOps gpu = const GpuOps()}) async {
-  final op = ImageOperation.blur(image, 10);
-  await gpu.resolve(op);
-  final blurred = op.result!;
+  // 흐림은 입력을 제자리에서 바꾼다. 복사본을 흐려 원본의 또렷함 위에 빛만 얹는다.
+  final blur = ReferenceBlur(img.Image.from(image), 10);
+  await gpu.resolve(blur.operation);
+  final blurred = blur.result;
   final result = img.Image(width: image.width, height: image.height);
   final glowStr = strength * 0.5;
 

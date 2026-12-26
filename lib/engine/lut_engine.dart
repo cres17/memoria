@@ -8,6 +8,7 @@ import 'package:image/image.dart' as img;
 import '../domain/models/adjust_params.dart';
 import 'color_utils.dart';
 import 'custom_lut_core.dart';
+import 'reference_blur.dart';
 
 // ── HSL helpers ───────────────────────────────────────────
 
@@ -490,9 +491,9 @@ img.Image? _detailBlendFast(
 Iterable<ImageOperation> _applySharpenImageSteps(
     img.Image image, double sharpenValue, ImagePipelineResult state) sync* {
   final strength = sharpenValue / 100.0 * 1.5;
-  final blurOp = ImageOperation.blur(img.Image.from(image), 2);
-  yield blurOp;
-  final blurred = blurOp.result!;
+  final blur = ReferenceBlur(img.Image.from(image), 2);
+  yield blur.operation;
+  final blurred = blur.result;
   final fast = _detailBlendFast(image, blurred, strength, midtoneMask: false);
   if (fast != null) {
     state.image = fast;
@@ -524,9 +525,9 @@ Iterable<ImageOperation> _applySharpenImageSteps(
 Iterable<ImageOperation> _applyStructureImageSteps(
     img.Image image, double structureValue, ImagePipelineResult state) sync* {
   final strength = structureValue / 100.0 * 0.5;
-  final blurOp = ImageOperation.blur(img.Image.from(image), 1);
-  yield blurOp;
-  final blurred = blurOp.result!;
+  final blur = ReferenceBlur(img.Image.from(image), 1);
+  yield blur.operation;
+  final blurred = blur.result;
   final fast = _detailBlendFast(image, blurred, strength, midtoneMask: false);
   if (fast != null) {
     state.image = fast;
@@ -558,9 +559,9 @@ Iterable<ImageOperation> _applyStructureImageSteps(
 Iterable<ImageOperation> _applyClarityImageSteps(
     img.Image image, double clarityValue, ImagePipelineResult state) sync* {
   final strength = clarityValue / 100.0 * 0.7;
-  final blurOp = ImageOperation.blur(img.Image.from(image), 7);
-  yield blurOp;
-  final blurred = blurOp.result!;
+  final blur = ReferenceBlur(img.Image.from(image), 7);
+  yield blur.operation;
+  final blurred = blur.result;
   final fast = _detailBlendFast(image, blurred, strength, midtoneMask: true);
   if (fast != null) {
     state.image = fast;
@@ -813,9 +814,9 @@ Iterable<ImageOperation> _applyGlowImageSteps(img.Image image, double strength,
     }
   }
 
-  final blurOp = ImageOperation.blur(glowLayer, 8);
-  yield blurOp;
-  final blurredGlow = blurOp.result!;
+  final blur = ReferenceBlur(glowLayer, 8);
+  yield blur.operation;
+  final blurredGlow = blur.result;
   final result = img.Image(width: W, height: H);
   final str = strength / 100.0;
 
@@ -862,9 +863,9 @@ Iterable<ImageOperation> _applyHdrImageSteps(img.Image image, double strength,
   final W = image.width;
   final H = image.height;
 
-  final blurOp = ImageOperation.blur(img.Image.from(image), 10);
-  yield blurOp;
-  final blurred = blurOp.result!;
+  final blur = ReferenceBlur(img.Image.from(image), 10);
+  yield blur.operation;
+  final blurred = blur.result;
   final result = img.Image(width: W, height: H);
   final str = strength / 100.0 * 0.8;
   const epsilon = 0.01;
@@ -1007,9 +1008,9 @@ Iterable<ImageOperation> _applyHalationImageSteps(
     }
   }
 
-  final blurOp = ImageOperation.blur(hlLayer, 5);
-  yield blurOp;
-  final blurredHl = blurOp.result!;
+  final blur = ReferenceBlur(hlLayer, 5);
+  yield blur.operation;
+  final blurredHl = blur.result;
   final result = img.Image(width: W, height: H);
   final str = strength / 100.0 * 0.6;
 
@@ -1041,6 +1042,48 @@ Iterable<ImageOperation> _applyHalationImageSteps(
 }
 
 // ── Film Grain ───────────────────────────────────────────
+
+/// 사진의 각 자리에 놓을 알갱이 두 개와 섞는 비율.
+///
+/// 화면 크기에서는 알갱이 하나를 그대로 쓴다. 두 배보다 큰 사진에서는 이웃한 알갱이를
+/// 부드럽게 이어, 크게 봐도 네모난 칸으로 보이지 않게 한다.
+class _GrainCells {
+  final Int32List low;
+  final Int32List high;
+  final Float64List mix;
+
+  _GrainCells(int reference, int length, double size, int count,
+      {required bool smooth})
+      : low = Int32List(length),
+        high = Int32List(length),
+        mix = Float64List(length) {
+    int cell(int at) => (at / size).floor().clamp(0, count - 1);
+    if (!smooth) {
+      for (var i = 0; i < length; i++) {
+        low[i] = high[i] = cell(((i + 0.5) * reference / length).floor());
+      }
+      return;
+    }
+    final steps = LinearSteps(reference, length);
+    for (var i = 0; i < length; i++) {
+      final t = steps.mix[i];
+      low[i] = cell(steps.low[i]);
+      high[i] = cell(steps.high[i]);
+      mix[i] = t * t * (3 - 2 * t);
+    }
+  }
+
+  /// 이웃과 섞으면 알갱이가 옅어진다. 화면에서 본 세기로 되돌리는 배율.
+  static double strengthFor(double size) {
+    // 부드럽게 이으면 경계 한쪽마다 이 비율만큼 이웃에게 넘어간다.
+    const lost = 3 / 32;
+    final edges = math.min(1.0, 1 / size);
+    final variance =
+        1 - 4 * lost * edges + lost * lost * (4 * edges + 2 * edges * edges);
+    return 1 / variance;
+  }
+}
+
 img.Image _applyGrainImage(
     img.Image image, double strength, double size, int seed) {
   if (strength <= 0) return image;
@@ -1050,20 +1093,39 @@ img.Image _applyGrainImage(
   final H = image.height;
   final result = img.Image(width: W, height: H, numChannels: 4);
 
+  // 알갱이의 크기와 무늬를 편집 화면 크기에서 정하고 사진 크기에 맞춰 늘린다.
+  // 픽셀 수로 정하면 큰 사진에서는 알갱이가 너무 작아 보이지 않는다.
   final double s = size.clamp(0.5, 3.0);
-  final int gridW = (W / s).ceil();
-  final int gridH = (H / s).ceil();
+  final double scale = blurScaleFor(W, H);
+  final int refW = (W / scale).round();
+  final int refH = (H / scale).round();
+  final int gridW = (refW / s).ceil();
+  final int gridH = (refH / s).ceil();
 
   final grid = Float32List(gridW * gridH);
   for (int i = 0; i < grid.length; i++) {
     grid[i] = rand.nextDouble() * 2.0 - 1.0;
   }
 
+  final bool smooth = scale >= 2;
+  final columns = _GrainCells(refW, W, s, gridW, smooth: smooth);
+  final rows = _GrainCells(refH, H, s, gridH, smooth: smooth);
+  final double amount =
+      strength / 100.0 * (smooth ? _GrainCells.strengthFor(s) : 1.0);
+
   for (int y = 0; y < H; y++) {
-    final int gy = (y / s).floor().clamp(0, gridH - 1);
+    final int top = rows.low[y] * gridW;
+    final int bottom = rows.high[y] * gridW;
+    final double fy = rows.mix[y];
     for (int x = 0; x < W; x++) {
-      final int gx = (x / s).floor().clamp(0, gridW - 1);
-      final double noise = grid[gy * gridW + gx];
+      final int left = columns.low[x];
+      final int right = columns.high[x];
+      final double fx = columns.mix[x];
+      final double upper =
+          grid[top + left] + (grid[top + right] - grid[top + left]) * fx;
+      final double lower = grid[bottom + left] +
+          (grid[bottom + right] - grid[bottom + left]) * fx;
+      final double noise = upper + (lower - upper) * fy;
 
       final px = image.getPixel(x, y);
       final double rNorm = px.rNormalized.toDouble();
@@ -1072,7 +1134,7 @@ img.Image _applyGrainImage(
       final double lum = 0.2126 * rNorm + 0.7152 * gNorm + 0.0722 * bNorm;
 
       final double weight = 1.0 - (lum - 0.5) * (lum - 0.5) * 4.0;
-      final double delta = noise * (strength / 100.0) * weight * (25.0 / 255.0);
+      final double delta = noise * amount * weight * (25.0 / 255.0);
 
       final r = (rNorm + delta).clamp(0.0, 1.0);
       final g = (gNorm + delta).clamp(0.0, 1.0);

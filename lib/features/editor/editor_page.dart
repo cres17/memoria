@@ -31,6 +31,7 @@ import 'package:memoria/engine/blend_modes.dart' as bm;
 import 'package:memoria/ai/ai_manager.dart';
 import 'package:memoria/ai/models/segmenter.dart';
 import 'package:memoria/engine/portrait_engine.dart';
+import 'package:memoria/engine/reference_blur.dart';
 import 'package:memoria/domain/models/adjust_params.dart';
 import 'package:memoria/domain/models/curve_data.dart';
 import 'package:memoria/domain/models/filter_preset.dart';

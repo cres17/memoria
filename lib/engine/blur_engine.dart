@@ -1,5 +1,6 @@
 import 'gpu_ops.dart';
 import 'image_operation.dart';
+import 'reference_blur.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:image/image.dart' as img;
@@ -8,7 +9,7 @@ import 'package:image/image.dart' as img;
 //  기본 블러 함수들
 // ─────────────────────────────────────────────────────────
 
-/// 가우시안 블러 (image 패키지 래퍼)
+/// 가우시안 블러. [radius]는 긴 변 [kBlurReferenceEdge]인 사진에서의 픽셀 수다.
 img.Image gaussianBlur(img.Image image, int radius) {
   final state = ImagePipelineResult();
   for (final op in _gaussianBlurSteps(image, radius, state)) {
@@ -42,11 +43,11 @@ Iterable<ImageOperation> _gaussianBlurSteps(
   }
   final safeRadius = math.min(
     radius.clamp(1, 30),
-    math.max(1, math.min(image.width, image.height) ~/ 8),
+    maxReferenceRadius(image.width, image.height),
   );
-  final op = ImageOperation.blur(rgb, safeRadius);
-  yield op;
-  final blurred = op.result!;
+  final blur = ReferenceBlur(rgb, safeRadius);
+  yield blur.operation;
+  final blurred = blur.result;
   final result =
       img.Image(width: image.width, height: image.height, numChannels: 4);
   for (var y = 0; y < image.height; y++) {
@@ -102,7 +103,7 @@ img.Image applyBlurWithMask(
 /// Linear Tilt-Shift: 포커스 밴드 내부는 선명, 외부는 블러
 /// [focusCenter] 0.0~1.0 (상단~하단 비율)
 /// [focusBandWidth] 0.0~1.0 (포커스 밴드 폭)
-/// [maxBlur] 최대 블러 반경
+/// [maxBlur] 최대 블러 반경. 편집 화면 크기를 기준으로 하며 저장할 때도 같은 느낌이 난다.
 img.Image applyLinearTiltShift({
   required img.Image image,
   required double focusCenter,

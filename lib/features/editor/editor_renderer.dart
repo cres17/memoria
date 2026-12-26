@@ -11,6 +11,7 @@ import 'package:memoria/engine/local_adjust.dart';
 import 'package:memoria/engine/lut_engine.dart';
 import 'package:memoria/engine/photo_decode.dart';
 import 'package:memoria/engine/portrait_engine.dart';
+import 'package:memoria/engine/reference_blur.dart';
 import 'package:memoria/engine/sky_mask.dart';
 import 'package:memoria/features/editor/editor_render_recipe.dart';
 import 'package:memoria/features/editor/editor_spatial_renderer.dart';
@@ -114,7 +115,7 @@ class EditorRenderer {
   static img.Image preparePreviewSource(
     img.Image source,
     EditorRenderRecipe recipe, {
-    int maxLongEdge = 720,
+    int maxLongEdge = kBlurReferenceEdge,
     bool skipCrop = false,
     bool skipTransforms = false,
     bool skipExpand = false,
@@ -170,7 +171,7 @@ class EditorRenderer {
     required img.Image source,
     required EditorRenderRecipe recipe,
     EditorRenderResources resources = const EditorRenderResources(),
-    int maxLongEdge = 720,
+    int maxLongEdge = kBlurReferenceEdge,
     GpuOps gpu = const GpuOps(),
   }) async {
     final prepared = preparePreviewSource(

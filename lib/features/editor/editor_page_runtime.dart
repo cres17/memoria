@@ -737,7 +737,7 @@ extension _EditorRuntimeActions on _EditorPageState {
     return _sourceFor(decoded, original: true);
   }
 
-  static const _previewLongEdge = 720;
+  static const _previewLongEdge = kBlurReferenceEdge;
   static const _workingLongEdge = 1600;
 
   /// 지금 도구에 맞는 구도로 자르고 돌려 화면 크기로 줄인다.
@@ -885,21 +885,13 @@ extension _EditorRuntimeActions on _EditorPageState {
     });
   }
 
-  /// 흐림·선명도·입자처럼 픽셀 크기에 따라 세기가 달라지는 효과가 켜져 있으면
-  /// 확대했을 때 느낌이 바뀌므로 원래 크기 그대로 보여 준다.
+  /// 확대한 동안 더 큰 사진을 계산할 수 있는지. 노이즈 줄이기는 사진 크기에 따라
+  /// 세기가 달라지고, 나머지는 큰 사진에서 오래 걸려 원래 크기 그대로 보여 준다.
   bool get _canRenderDetail {
     final p = _params;
-    return p.sharpen == 0 &&
-        p.structure == 0 &&
-        p.clarity == 0 &&
-        p.luminanceNR == 0 &&
+    return p.luminanceNR == 0 &&
         p.colourNR == 0 &&
-        p.grainStrength == 0 &&
-        p.glowStrength == 0 &&
-        p.hdrStrength == 0 &&
-        p.halationStrength == 0 &&
         _effect == ArtisticEffect.none &&
-        !_tiltActive &&
         !_lensActive &&
         !_portraitActive &&
         _blendImagePath == null &&
