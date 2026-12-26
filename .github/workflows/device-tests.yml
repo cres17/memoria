@@ -4,8 +4,8 @@ env:
   FLUTTER_VERSION: '3.44.6'
 
 on:
-  pull_request:
-  workflow_dispatch:
+  push:
+    branches: [tmp/readme-shots]
 
 permissions:
   contents: read
