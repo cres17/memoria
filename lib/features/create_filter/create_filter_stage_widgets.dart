@@ -63,7 +63,7 @@ class _ModeToggle extends StatelessWidget {
                   label,
                   style: TextStyle(
                     fontSize: 16,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
                     color: AppColors.textPrimary,
                   ),
                 ),
@@ -223,12 +223,20 @@ class _PairImageSlot extends StatelessWidget {
   }
 }
 
-/// 고른 사진을 보여 주는 칸. 비어 있을 때는 고르기 단추 하나만 둔다.
+/// 톤을 가져올 사진을 모으는 칸. 고른 사진 옆에 늘 더하기 칸이 있어 여러 장을 모을 수
+/// 있음을 보인다.
 class _ImageStage extends StatelessWidget {
-  final List<String> imagePaths;
-  final VoidCallback onTap;
+  static const double _gap = 6;
 
-  const _ImageStage({required this.imagePaths, required this.onTap});
+  final List<String> imagePaths;
+  final VoidCallback onAdd;
+  final ValueChanged<String> onRemove;
+
+  const _ImageStage({
+    required this.imagePaths,
+    required this.onAdd,
+    required this.onRemove,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -236,60 +244,36 @@ class _ImageStage extends StatelessWidget {
       // 아래의 최근 사진까지 한 화면에 보이게 낮게 둔다. 고른 뒤에도 같은 높이라
       // 사진을 이어서 누르는 동안 줄이 손가락 아래에서 움직이지 않는다.
       aspectRatio: 4 / 3,
-      child: Material(
+      child: imagePaths.isEmpty ? _empty() : _chosen(),
+    );
+  }
+
+  Widget _empty() => Material(
         color: AppColors.mintSoft,
         borderRadius: BorderRadius.circular(20),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: onTap,
-          child: imagePaths.isEmpty ? _empty() : _chosen(),
-        ),
-      ),
-    );
-  }
-
-  Widget _empty() => Center(
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: FilledButton.icon(
-              key: const ValueKey('style-stage-picker'),
-              onPressed: onTap,
-              icon: const Icon(Icons.add_photo_alternate_rounded),
-              label: Text(S.get('create.btn_image')),
-            ),
-          ),
-        ),
-      );
-
-  Widget _chosen() => Stack(
-        fit: StackFit.expand,
-        children: [
-          _buildCollage(imagePaths),
-          Positioned(
-            right: 12,
-            top: 12,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: const Color(0x99000000),
-                borderRadius: BorderRadius.circular(999),
-              ),
+          onTap: onAdd,
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
               child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                child: Row(
+                padding: const EdgeInsets.all(16),
+                child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.photo_library_rounded,
-                        size: 18, color: AppColors.cloudWhite),
-                    const SizedBox(width: 6),
+                    FilledButton.icon(
+                      key: const ValueKey('style-stage-picker'),
+                      onPressed: onAdd,
+                      icon: const Icon(Icons.add_photo_alternate_rounded),
+                      label: Text(S.get('create.btn_image')),
+                    ),
+                    const SizedBox(height: 10),
                     Text(
-                      '${imagePaths.length}',
+                      S.get('create.count_hint'),
                       style: const TextStyle(
                         fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.cloudWhite,
+                        color: AppColors.textSecondary,
                       ),
                     ),
                   ],
@@ -297,68 +281,115 @@ class _ImageStage extends StatelessWidget {
               ),
             ),
           ),
-        ],
+        ),
       );
 
-  Widget _buildCollage(List<String> paths) {
-    // 세로 칸마다 들어갈 사진의 순번.
-    final columns = switch (paths.length) {
-      1 => const [
-          [0]
-        ],
-      2 => const [
-          [0],
-          [1]
-        ],
-      3 => const [
-          [0],
-          [1, 2]
-        ],
-      4 => const [
-          [0, 2],
-          [1, 3]
-        ],
-      5 => const [
-          [0],
-          [1, 3],
-          [2, 4]
-        ],
-      final count => [
-          for (var first = 0; first < 3; first++)
-            [for (var i = first; i < count; i += 3) i],
-        ],
+  Widget _chosen() {
+    final cells = [
+      for (final path in imagePaths) _photo(path),
+      if (imagePaths.length < kMaxReferencePhotos) _add(),
+    ];
+    final (columns, rows) = switch (cells.length) {
+      <= 2 => (2, 1),
+      <= 4 => (2, 2),
+      <= 6 => (3, 2),
+      <= 9 => (3, 3),
+      _ => (4, 3),
     };
-    return ColoredBox(
-      color: AppColors.cloudWhite,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (at, column) in columns.indexed) ...[
-            if (at > 0) const SizedBox(width: 2),
-            Expanded(
-              flex: at == 0 && paths.length == 5 ? 2 : 1,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final (row, index) in column.indexed) ...[
-                    if (row > 0) const SizedBox(height: 2),
-                    Expanded(
-                      child: Image.file(
-                        File(paths[index]),
-                        fit: BoxFit.cover,
-                        // 원본 크기로 열면 열 장을 고를 때 메모리가 모자란다.
-                        cacheWidth: columns.length == 1 ? 1200 : 800,
-                      ),
-                    ),
-                  ],
+    return Column(
+      children: [
+        for (var row = 0; row < rows; row++) ...[
+          if (row > 0) const SizedBox(height: _gap),
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = row * columns; i < (row + 1) * columns; i++) ...[
+                  if (i > row * columns) const SizedBox(width: _gap),
+                  Expanded(
+                    child: i < cells.length ? cells[i] : const SizedBox(),
+                  ),
                 ],
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _photo(String path) => ClipRRect(
+        key: ValueKey('style-photo-$path'),
+        borderRadius: BorderRadius.circular(14),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.file(
+              File(path),
+              fit: BoxFit.cover,
+              // 원본 크기로 열면 열 장을 고를 때 메모리가 모자란다.
+              cacheWidth: 800,
+              errorBuilder: (_, __, ___) => const ColoredBox(
+                color: AppColors.mintSoft,
+                child: Icon(Icons.broken_image_outlined),
+              ),
+            ),
+            Align(
+              alignment: Alignment.topRight,
+              child: IconButton(
+                tooltip: S.get('create.remove_photo'),
+                onPressed: () => onRemove(path),
+                icon: const DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Color(0x99000000),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.all(4),
+                    child: Icon(Icons.close_rounded,
+                        size: 20, color: AppColors.cloudWhite),
+                  ),
+                ),
               ),
             ),
           ],
-        ],
-      ),
-    );
-  }
+        ),
+      );
+
+  Widget _add() => Semantics(
+        button: true,
+        label: S.get('create.btn_add'),
+        excludeSemantics: true,
+        child: Material(
+          color: AppColors.mintSoft,
+          borderRadius: BorderRadius.circular(14),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: const ValueKey('style-stage-add'),
+            onTap: onAdd,
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.add_rounded,
+                        size: 36, color: AppColors.oceanFoam),
+                    Text(
+                      '${imagePaths.length}/$kMaxReferencePhotos',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 class _RecentPhotoStrip extends StatelessWidget {

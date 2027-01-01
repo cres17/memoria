@@ -110,12 +110,6 @@ class ToneMix {
         toneOnly: toneOnly,
       );
 
-  bool isLevel(double amount, {bool toneOnly = false}) =>
-      this.toneOnly == toneOnly &&
-      light == amount &&
-      color == amount &&
-      saturation == amount;
-
   bool get isAdjusted => brightness != 0 || contrast != 0 || warmth != 0;
 
   ToneMix copyWith({

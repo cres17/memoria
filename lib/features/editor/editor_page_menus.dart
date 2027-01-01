@@ -154,7 +154,7 @@ extension _EditorPageMenus on _EditorPageState {
                             S.get('editor.customize_favorites'),
                             style: const TextStyle(
                               fontSize: 17,
-                              fontWeight: FontWeight.bold,
+                              fontWeight: FontWeight.w800,
                               color: EditorColors.text,
                             ),
                           ),
@@ -168,7 +168,7 @@ extension _EditorPageMenus on _EditorPageState {
                               S.get('editor.done'),
                               style: const TextStyle(
                                 fontSize: 16,
-                                fontWeight: FontWeight.bold,
+                                fontWeight: FontWeight.w800,
                                 color: EditorColors.accent,
                               ),
                             ),
@@ -248,7 +248,7 @@ extension _EditorPageMenus on _EditorPageState {
                                           style: TextStyle(
                                             fontSize: 13,
                                             fontWeight: isFav
-                                                ? FontWeight.bold
+                                                ? FontWeight.w800
                                                 : FontWeight.normal,
                                             color: EditorColors.text,
                                           ),
@@ -446,7 +446,7 @@ extension _EditorPageMenus on _EditorPageState {
                   style: TextStyle(
                     fontSize: 13,
                     height: 1.3,
-                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                    fontWeight: active ? FontWeight.w800 : FontWeight.w500,
                     color: color,
                   ),
                 ),

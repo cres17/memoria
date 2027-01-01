@@ -42,7 +42,7 @@ class AfterSaveSheet extends StatelessWidget {
                     style: const TextStyle(
                       fontSize: 20,
                       height: 1.3,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w800,
                       color: EditorColors.text,
                     ),
                   ),

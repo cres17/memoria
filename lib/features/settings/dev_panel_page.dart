@@ -49,7 +49,7 @@ class _DevPanelPageState extends State<DevPanelPage> {
                 'DEV',
                 style: TextStyle(
                   fontSize: 13,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w800,
                   color: AppColors.accentMark,
                   letterSpacing: 1,
                 ),
@@ -60,7 +60,7 @@ class _DevPanelPageState extends State<DevPanelPage> {
               '개발자 패널',
               style: TextStyle(
                 fontSize: 20,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w800,
                 color: AppColors.textOnDark,
               ),
             ),
@@ -208,7 +208,7 @@ class _DevPanelPageState extends State<DevPanelPage> {
                           e.value ? 'ON' : 'OFF',
                           style: TextStyle(
                             fontSize: 13,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w800,
                             color: e.value
                                 ? AppColors.accentSuccess
                                 : AppColors.accentError,

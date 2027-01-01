@@ -174,7 +174,7 @@ class EditorSlider extends StatelessWidget {
                     textAlign: TextAlign.right,
                     style: TextStyle(
                       fontSize: 15,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w800,
                       fontFeatures: const [FontFeature.tabularFigures()],
                       color: changed ? EditorColors.text : EditorColors.textDim,
                     ),

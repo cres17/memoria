@@ -134,7 +134,7 @@ class _InfoPage extends StatelessWidget {
           title,
           style: const TextStyle(
             fontSize: 20,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w800,
             color: AppColors.textOnDark,
           ),
         ),
@@ -165,7 +165,7 @@ class _Lead extends StatelessWidget {
       style: const TextStyle(
         fontSize: 20,
         height: 1.55,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w800,
         color: AppColors.textOnDark,
       ),
     );
@@ -213,7 +213,7 @@ class _InfoSection extends StatelessWidget {
                   title,
                   style: const TextStyle(
                     color: AppColors.textOnDark,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w800,
                     fontSize: 16,
                   ),
                 ),

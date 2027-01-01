@@ -1,10 +1,9 @@
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
 import 'system_bars.dart';
 
-/// 글자는 기기의 기본 글꼴을 쓴다. 크기는 13, 15, 17, 22, 32 다섯 가지를 중심으로 하고
+/// 글자는 끝이 둥근 나눔스퀘어라운드를 쓴다. 크기는 13, 15, 17, 22, 32 다섯 가지를 중심으로 하고
 /// 13보다 작게 쓰지 않는다.
 class AppTheme {
   /// 홈, 필터, 설정처럼 고르고 정하는 화면.
@@ -47,12 +46,8 @@ class AppTheme {
     required Color textDim,
   }) {
     final dark = brightness == Brightness.dark;
-    // 여기서 정한 글자 모양은 기본값과 합쳐지지 않는다. 기기의 글꼴 이름을 함께 적는다.
-    final family = Typography.material2021(platform: defaultTargetPlatform)
-        .black
-        .bodyMedium!
-        .fontFamily;
-    final buttonText = TextStyle(
+    const family = 'NanumSquareRound';
+    const buttonText = TextStyle(
       fontFamily: family,
       fontSize: 17,
       fontWeight: FontWeight.w600,
@@ -82,6 +77,7 @@ class AppTheme {
 
     return ThemeData(
       useMaterial3: true,
+      fontFamily: family,
       colorScheme: scheme,
       scaffoldBackgroundColor: background,
       textTheme: const TextTheme(
@@ -89,7 +85,7 @@ class AppTheme {
         bodyMedium: TextStyle(fontSize: 16, height: 1.4),
         bodySmall: TextStyle(fontSize: 15, height: 1.4),
         titleMedium: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-        titleLarge: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+        titleLarge: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
         labelLarge: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
       ).apply(bodyColor: text, displayColor: text),
       iconTheme: IconThemeData(color: text, size: 26),

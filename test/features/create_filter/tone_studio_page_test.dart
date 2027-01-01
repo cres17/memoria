@@ -76,55 +76,58 @@ void main() {
   List<ReferenceToneSample> warm(int count) =>
       [for (var i = 1; i <= count; i++) toneSample(i, grade: warmGrade)];
 
-  testWidgets('빠른 선택은 세 항목을 함께, 슬라이더는 하나만 바꾼다', (tester) async {
+  testWidgets('톤 세기는 세 항목을 함께, 나머지 막대는 하나만 바꾼다', (tester) async {
     final result = await open(tester, warm(1));
 
-    await tester.tap(find.text('진하게'));
+    slider(tester, 'level').onChanged!(1.5);
     await tester.pump();
-    for (final id in ['light', 'color', 'saturation']) {
+    for (final id in ['level', 'light', 'color', 'saturation']) {
       expect(slider(tester, id).value, 1.5);
     }
 
-    slider(tester, 'color').onChanged!(0.25);
+    slider(tester, 'color').onChanged!(0.3);
     await tester.pump();
-    expect(find.text('25%'), findsOneWidget);
-    expect(find.text('150%'), findsNWidgets(2));
+    expect(slider(tester, 'light').value, 1.5);
+    expect(slider(tester, 'color').value, 0.3);
+    expect(slider(tester, 'level').value, closeTo(1.1, 1e-9));
 
     await tester.tap(find.text('필터 저장'));
     await tester.pumpAndSettle();
     expect(
-        result()!.mix, const ToneMix(light: 1.5, color: 0.25, saturation: 1.5));
+        result()!.mix, const ToneMix(light: 1.5, color: 0.3, saturation: 1.5));
     expect(result()!.roles, [ReferenceRole.even]);
     expect(result()!.previewPath, isNull);
   });
 
-  testWidgets('톤만 고르면 장면의 색을 뺀 톤으로 만든다', (tester) async {
-    final result = await open(tester, warm(1));
-    expect(find.text('톤에 사진의 분위기를 조금 더해 담아요.'), findsOneWidget);
+  testWidgets('막대는 잰 그대로인 100%에 붙는다', (tester) async {
+    await open(tester, warm(1));
+    slider(tester, 'level').onChanged!(1.03);
+    await tester.pump();
+    expect(slider(tester, 'level').value, 1);
+  });
 
-    await tester.tap(find.text('톤만'));
+  testWidgets('톤만 담기를 켜면 장면의 색을 뺀 톤으로 만든다', (tester) async {
+    final result = await open(tester, warm(1));
+    expect(find.text('장면의 색은 빼고 담아요.'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('tone-only')));
     await tester.pump();
-    expect(find.text('장면의 색은 빼고 톤만 담아요. 사진이 많을수록 정확해요.'), findsOneWidget);
-    slider(tester, 'light').onChanged!(1.4);
+    slider(tester, 'level').onChanged!(1.4);
     await tester.pump();
-    expect(find.text('항목마다 담는 정도를 따로 정했어요.'), findsOneWidget);
 
     await tester.tap(find.text('필터 저장'));
     await tester.pumpAndSettle();
-    expect(result()!.mix, const ToneMix(light: 1.4, toneOnly: true));
+    expect(result()!.mix,
+        const ToneMix(light: 1.4, color: 1.4, saturation: 1.4, toneOnly: true));
   });
 
   testWidgets('원본에 카메라 톤이 적혀 있으면 그 이름으로 설명한다', (tester) async {
     await open(tester, [recordedSample(CameraLook.velvia)]);
-    await tester.tap(find.text('톤만'));
-    await tester.pump();
     expect(find.text('원본에 적힌 Velvia 톤만 담아요.'), findsOneWidget);
   });
 
   testWidgets('표준 톤으로 찍은 사진은 톤만 담아도 색이 그대로라고 알려 준다', (tester) async {
     await open(tester, [recordedSample(CameraLook.standard)]);
-    await tester.tap(find.text('톤만'));
-    await tester.pump();
     expect(find.text('Provia는 표준 톤이라 색이 거의 그대로예요.'), findsOneWidget);
   });
 
@@ -247,7 +250,7 @@ void main() {
 
   testWidgets('미리보기는 톤을 입혀 보여 주고 누르는 동안 원본으로 돌아간다', (tester) async {
     await open(tester, warm(1));
-    await tester.tap(find.text('사진 그대로'));
+    slider(tester, 'level').onChanged!(2);
     final sample = find.byKey(const ValueKey('tone-photo-0'));
     await waitFor(tester, () => shownIn(tester, sample) != null);
     for (var i = 0; i < 20; i++) {

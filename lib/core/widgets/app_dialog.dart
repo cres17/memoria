@@ -55,7 +55,7 @@ class AppDialog extends StatelessWidget {
                 style: const TextStyle(
                   fontSize: 20,
                   height: 1.35,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w800,
                   color: AppColors.textPrimary,
                 ),
               ),

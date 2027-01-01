@@ -110,7 +110,7 @@ class RoundIconButton extends StatelessWidget {
                         fontSize: _captionSize,
                         height: 1.35,
                         fontWeight:
-                            selected ? FontWeight.w700 : FontWeight.w500,
+                            selected ? FontWeight.w800 : FontWeight.w500,
                         color:
                             selected ? EditorColors.accent : EditorColors.text,
                       ),

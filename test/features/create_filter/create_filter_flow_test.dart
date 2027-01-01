@@ -135,6 +135,39 @@ void main() {
     expect(find.text('톤 맞추기'), findsOneWidget);
   });
 
+  testWidgets('사진을 여러 번에 나누어 모으고 한 장씩 뺄 수 있다', (tester) async {
+    const picker = MethodChannel('plugins.flutter.io/image_picker');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+        picker, (call) async => [sourceImage.path, secondSourceImage.path]);
+    addTearDown(() => messenger.setMockMethodCallHandler(picker, null));
+    await pumpPage(
+      tester,
+      generator: _PendingGenerator(),
+      repository: _MemoryRepository(),
+      previewRenderer: const _NullPreviewRenderer(),
+    );
+    expect(find.text('1/10'), findsOneWidget);
+
+    // 이미 고른 사진은 그대로 있고, 겹치는 사진은 한 번만 들어간다.
+    await tester.tap(find.text('사진 추가'));
+    await tester.pumpAndSettle();
+    expect(find.text('2/10'), findsOneWidget);
+
+    final remove = find.descendant(
+      of: find.byKey(ValueKey('style-photo-${sourceImage.path}')),
+      matching: find.byTooltip('이 사진 빼기'),
+    );
+    await tester.ensureVisible(remove);
+    await tester.pumpAndSettle();
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    expect(find.text('1/10'), findsOneWidget);
+    expect(find.byKey(ValueKey('style-photo-${secondSourceImage.path}')),
+        findsOneWidget);
+  });
+
   testWidgets('톤 맞추기에서 정한 값으로 필터를 만든다', (tester) async {
     final generator = _PendingGenerator();
     await pumpPage(
@@ -151,7 +184,9 @@ void main() {
     await tester.pump();
 
     await openStudio(tester);
-    await tester.tap(find.text('사진 그대로'));
+    tester
+        .widget<Slider>(find.byKey(const ValueKey('tone-slider-level')))
+        .onChanged!(2);
     await tester.tap(find.text('사진 쓰임'));
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('tone-reference-1')));

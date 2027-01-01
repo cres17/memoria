@@ -223,7 +223,7 @@ class _FilterStripState extends State<FilterStrip> {
             style: TextStyle(
               fontSize: 13,
               height: 1.35,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
               color: selected ? EditorColors.accent : EditorColors.text,
             ),
             maxLines: 1,

@@ -83,7 +83,7 @@ extension _EditorPageShell on _EditorPageState {
 
   /// 위쪽 줄: 뒤로, 실행 취소, 다시 실행 … 원본 보기, 더보기, 저장.
   ///
-  /// 누구나 아는 동작은 그림만 두고, 마무리인 저장만 글자로 적는다.
+  /// 누구나 아는 동작이라 그림만 둔다. 마무리인 저장만 주황 바탕이다.
   Widget _buildTopBar() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(6, 4, 8, 4),
@@ -115,7 +115,10 @@ extension _EditorPageShell on _EditorPageState {
             onTap: _showLookMenu,
           ),
           const SizedBox(width: 2),
-          _SaveButton(
+          _EditorIconButton(
+            icon: Icons.save_alt_rounded,
+            tooltip: S.get('editor.save_to_photos'),
+            primary: true,
             onTap: () {
               hapticLight();
               _export();
@@ -156,7 +159,7 @@ extension _EditorPageShell on _EditorPageState {
               S.get('editor.no_image_selected'),
               style: const TextStyle(
                 fontSize: 20,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w800,
                 color: EditorColors.text,
               ),
             ),

@@ -137,14 +137,10 @@ class _EditorUiState {
 class EditorPage extends StatefulWidget {
   final String? imagePath;
   final String? initialPresetId;
-
-  /// 홈에서 도구를 먼저 고르고 들어오면 그 도구를 펼친 채로 시작한다.
-  final String? initialToolId;
   const EditorPage({
     super.key,
     this.imagePath,
     this.initialPresetId,
-    this.initialToolId,
   });
 
   @override

@@ -16,19 +16,11 @@ class BeforeAfterWipe extends StatefulWidget {
   /// 여러 장이 한꺼번에 움직이지 않게 처음에 기다리는 시간.
   final Duration delay;
 
-  /// 손가락으로 경계선을 끌 수 있는지. 옆으로 미는 목록 안에서는 끈다.
-  final bool draggable;
-
-  /// 경계선이 왼쪽으로 가는 끝. 왼쪽에 얹은 것이 있으면 가리지 않게 올린다.
-  final double left;
-
   const BeforeAfterWipe({
     super.key,
     required this.before,
     required this.after,
     this.delay = Duration.zero,
-    this.draggable = false,
-    this.left = 0.04,
   });
 
   @override
@@ -38,12 +30,11 @@ class BeforeAfterWipe extends StatefulWidget {
 class _BeforeAfterWipeState extends State<BeforeAfterWipe>
     with SingleTickerProviderStateMixin {
   static const _hold = Duration(milliseconds: 1500);
-  static const _afterDrag = Duration(seconds: 4);
 
   late final _split = AnimationController(
     vsync: this,
     value: 0.5,
-    lowerBound: widget.left,
+    lowerBound: 0.04,
     upperBound: 0.96,
   );
   Timer? _next;
@@ -86,14 +77,9 @@ class _BeforeAfterWipeState extends State<BeforeAfterWipe>
     });
   }
 
-  void _drag(DragUpdateDetails details) {
-    final width = context.size?.width ?? 0;
-    if (width > 0) _split.value += details.delta.dx / width;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final picture = ExcludeSemantics(
+    return ExcludeSemantics(
       child: RepaintBoundary(
         child: LayoutBuilder(
           builder: (context, constraints) => AnimatedBuilder(
@@ -115,33 +101,12 @@ class _BeforeAfterWipeState extends State<BeforeAfterWipe>
                     width: 2,
                     child: const ColoredBox(color: AppColors.cloudWhite),
                   ),
-                  if (widget.draggable)
-                    Positioned(
-                      left: x - 18,
-                      top: 0,
-                      bottom: 0,
-                      width: 36,
-                      child: const Center(child: _Handle()),
-                    ),
                 ],
               );
             },
           ),
         ),
       ),
-    );
-    if (!widget.draggable) return picture;
-    return GestureDetector(
-      excludeFromSemantics: true,
-      onHorizontalDragStart: (_) {
-        _next?.cancel();
-        _split.stop();
-      },
-      onHorizontalDragUpdate: _drag,
-      onHorizontalDragEnd: (_) {
-        if (_started) _schedule(_afterDrag);
-      },
-      child: picture,
     );
   }
 
@@ -151,25 +116,6 @@ class _BeforeAfterWipeState extends State<BeforeAfterWipe>
         gaplessPlayback: true,
         errorBuilder: (_, __, ___) =>
             const ColoredBox(color: AppColors.cloudVeil),
-      );
-}
-
-class _Handle extends StatelessWidget {
-  const _Handle();
-
-  @override
-  Widget build(BuildContext context) => Container(
-        width: 36,
-        height: 36,
-        decoration: const BoxDecoration(
-          color: AppColors.cloudWhite,
-          shape: BoxShape.circle,
-        ),
-        child: const RotatedBox(
-          quarterTurns: 1,
-          child:
-              Icon(Icons.unfold_more_rounded, size: 24, color: AppColors.ink),
-        ),
       );
 }
 

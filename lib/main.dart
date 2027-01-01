@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'app.dart';
@@ -16,6 +17,12 @@ import 'engine/gpu_image_view.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(
+      const ['NanumSquareRound'],
+      await rootBundle.loadString('assets/fonts/NanumSquareRound-OFL.txt'),
+    );
+  });
   final defaultFlutterErrorHandler = FlutterError.onError;
   FlutterError.onError = (details) {
     ErrorLogger.log(
@@ -56,7 +63,7 @@ void main() async {
                 const SizedBox(height: 12),
                 const Text(
                   '화면을 표시하지 못했습니다.',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 6),
                 Text(

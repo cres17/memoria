@@ -56,23 +56,35 @@ void main() {
     Future<Uint8List?> filter(String id) => loadLutBytes(
         BuiltinPresets.all.firstWhere((preset) => preset.id == id).lutPath);
 
-    // 톤을 가져올 사진: 공원 사진을 갈색 필름색으로 보정한 것.
-    final reference = apply(
-      crop(park, 0.05, 0, 0.9, 1.5, 900),
-      await filter('leica_chocolate'),
-      AdjustParams.zero.copyWith(temperature: 60, exposure: 0.1),
-    );
-    save('tone_reference', crop(reference, 0.33, 0, 0.66, 1, 240));
+    // 톤을 가져올 예시 사진 네 장. 공원과 눈 사진을 저마다 다른 색으로 보정한 것이다.
+    final parkView = crop(park, 0.05, 0, 0.9, 1.5, 900);
+    final snowView = crop(snow, 0, 0, 1, 1, 900);
+    final zero = AdjustParams.zero;
+    final references = [
+      apply(parkView, await filter('leica_chocolate'),
+          zero.copyWith(temperature: 60, exposure: 0.1)),
+      apply(snowView, null,
+          zero.copyWith(temperature: -60, tint: -10, exposure: -0.35)),
+      apply(
+          parkView,
+          await filter('fuji_nostalgic_neg'),
+          zero.copyWith(
+              temperature: 130, tint: -25, exposure: -0.1, saturation: 20)),
+      apply(snowView, await filter('fuji_acros'), zero.copyWith(contrast: 30)),
+    ];
 
-    final look = ReferenceTone.estimate(
-      [ReferenceToneSample.fromImage(reference)],
-    ).look(const ToneMix().withLevel(2));
-    final tone =
-        constrainCustomLut(look.buildLut(), monochrome: look.monochrome >= 0.5)
-            .bytes;
-    final wide = crop(tram, 0.0, 0.36, 1, 2.05, 900);
+    final wide = crop(tram, 0.0, 0.36, 1, 1.9, 900);
     save('tone_before', wide);
-    save('tone_after', apply(wide, tone));
+    for (final (index, reference) in references.indexed) {
+      save('tone_ref_$index', crop(reference, 0.33, 0, 0.66, 1, 240));
+      final look = ReferenceTone.estimate(
+        [ReferenceToneSample.fromImage(reference)],
+      ).look(const ToneMix().withLevel(2));
+      final tone = constrainCustomLut(look.buildLut(),
+              monochrome: look.monochrome >= 0.5)
+          .bytes;
+      save('tone_on_$index', apply(wide, tone));
+    }
 
     // 여러 장에 같은 필터를 입히는 모습.
     final mono = await filter('fuji_acros');

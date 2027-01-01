@@ -13,7 +13,6 @@ import '../../core/theme/app_motion.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../core/widgets/before_after_wipe.dart';
 import '../../core/widgets/filter_tile.dart';
-import '../../core/widgets/memoria_logo.dart';
 import '../../core/widgets/pressable.dart';
 import '../../data/repositories/filter_repository_impl.dart';
 import '../../domain/models/filter_preset.dart';
@@ -23,9 +22,8 @@ import '../create_filter/create_filter_page.dart'
     show kPhotoFilterGenerationEnabled;
 import '../create_filter/create_filter_services.dart';
 import '../editor/editor_draft_store.dart';
-import '../editor/editor_tool_catalog.dart';
 import '../editor/utils/open_photo.dart';
-import '../editor/widgets/tool_label.dart';
+import 'home_tone_card.dart';
 
 /// 첫 화면. 앱이 할 수 있는 일을 칸마다 하나씩 보여 준다.
 ///
@@ -207,24 +205,16 @@ class _HomePageState extends State<HomePage> {
       toolbarHeight: 64,
       centerTitle: false,
       titleSpacing: 20,
-      title: const Row(
-        children: [
-          MemoriaLogo(size: 40),
-          SizedBox(width: 10),
-          Flexible(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                'Memoria',
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-            ),
+      title: const FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          'Memoria',
+          style: TextStyle(
+            fontSize: 28,
+            fontWeight: FontWeight.w800,
+            color: AppColors.textPrimary,
           ),
-        ],
+        ),
       ),
       actions: [
         Padding(
@@ -293,12 +283,8 @@ class _HomePageState extends State<HomePage> {
           ],
           if (kPhotoFilterGenerationEnabled) ...[
             const SizedBox(height: 10),
-            _ToneCard(onTap: _openToneImport),
+            HomeToneCard(onStart: _openToneImport),
           ],
-          const SizedBox(height: 20),
-          _ToolShortcuts(
-            onOpen: (toolId) => pickPhotoAndEdit(context, toolId: toolId),
-          ),
         ],
       ),
     );
@@ -355,7 +341,7 @@ class _HomePageState extends State<HomePage> {
                   S.get('home.filters'),
                   style: const TextStyle(
                     fontSize: 22,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w800,
                     color: AppColors.textPrimary,
                   ),
                 ),
@@ -423,7 +409,7 @@ class _InkTile extends StatelessWidget {
               style: const TextStyle(
                 fontSize: 18,
                 height: 1.3,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w800,
                 color: AppColors.cloudWhite,
               ),
             ),
@@ -504,199 +490,6 @@ class _BatchDemoState extends State<_BatchDemo> {
               ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// 사진 한 장의 색감이 다른 사진에 옮겨 가는 모습. 경계선은 손으로도 끌 수 있다.
-class _ToneCard extends StatelessWidget {
-  final VoidCallback onTap;
-
-  const _ToneCard({required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Pressable(
-      key: const ValueKey('home-tone'),
-      label: S.get('home.tone'),
-      onTap: onTap,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: ColoredBox(
-          color: AppColors.ink,
-          child: Column(
-            children: [
-              AspectRatio(
-                aspectRatio: 2.3,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    const BeforeAfterWipe(
-                      before: AssetImage('assets/home/tone_before.jpg'),
-                      after: AssetImage('assets/home/tone_after.jpg'),
-                      delay: Duration(milliseconds: 500),
-                      draggable: true,
-                      left: 0.3,
-                    ),
-                    Positioned(
-                      left: 12,
-                      bottom: 12,
-                      child: Container(
-                        width: 68,
-                        height: 68,
-                        padding: const EdgeInsets.all(2.5),
-                        decoration: BoxDecoration(
-                          color: AppColors.cloudWhite,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: Image.asset(
-                            'assets/home/tone_reference.jpg',
-                            fit: BoxFit.cover,
-                            excludeFromSemantics: true,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        S.get('home.tone'),
-                        style: const TextStyle(
-                          fontSize: 18,
-                          height: 1.3,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.cloudWhite,
-                        ),
-                      ),
-                    ),
-                    const Icon(Icons.colorize_rounded,
-                        size: 28, color: AppColors.accentOnDark),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 자주 찾는 도구. 누르면 사진을 고른 뒤 그 도구가 열린 채로 편집을 시작한다.
-class _ToolShortcuts extends StatefulWidget {
-  final ValueChanged<String> onOpen;
-
-  const _ToolShortcuts({required this.onOpen});
-
-  @override
-  State<_ToolShortcuts> createState() => _ToolShortcutsState();
-}
-
-class _ToolShortcutsState extends State<_ToolShortcuts> {
-  static const _first = [
-    'tune',
-    'crop',
-    'heal',
-    'portrait',
-    'sky',
-    'lens_blur',
-    'text',
-  ];
-
-  bool _expanded = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final byId = {for (final tool in editorToolCatalog) tool.id: tool};
-    final tools = [
-      for (final id in _first) byId[id]!,
-      if (_expanded)
-        for (final tool in editorToolCatalog)
-          if (!_first.contains(tool.id)) tool,
-    ];
-    final cells = [
-      for (final tool in tools)
-        _cell(
-          key: ValueKey('home-tool-${tool.id}'),
-          icon: tool.icon,
-          label: tool.label,
-          onTap: () => widget.onOpen(tool.id),
-        ),
-      _cell(
-        key: const ValueKey('home-tools-more'),
-        icon: _expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-        label: S.get(_expanded ? 'home.tools_less' : 'home.tools_more'),
-        onTap: () {
-          hapticLight();
-          setState(() => _expanded = !_expanded);
-        },
-      ),
-    ];
-    const columns = 4;
-    final grid = Column(
-      children: [
-        for (var row = 0; row < cells.length; row += columns)
-          Padding(
-            padding: EdgeInsets.only(top: row == 0 ? 0 : 14),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var i = row; i < row + columns; i++)
-                  Expanded(
-                    child: i < cells.length ? cells[i] : const SizedBox(),
-                  ),
-              ],
-            ),
-          ),
-      ],
-    );
-    // 움직이는 시간이 0이면 AnimatedSize가 자리를 정하다 말고 다시 그려 오류가 난다.
-    if (AppMotion.reduced(context)) return grid;
-    return AnimatedSize(
-      duration: AppMotion.panel,
-      curve: AppMotion.easeOut,
-      alignment: Alignment.topCenter,
-      child: grid,
-    );
-  }
-
-  Widget _cell({
-    required Key key,
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return Pressable(
-      key: key,
-      label: label,
-      onTap: onTap,
-      child: Column(
-        children: [
-          Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(
-              color: AppColors.mintSoft,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Icon(icon, size: 30, color: AppColors.ink),
-          ),
-          const SizedBox(height: 6),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            child: ToolLabel(label, color: AppColors.textPrimary),
-          ),
-        ],
       ),
     );
   }

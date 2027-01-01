@@ -480,7 +480,7 @@ extension _EditorToolControls on _EditorPageState {
                     '${S.get('editor.point')} $_selectivePointCount/$_maxSelectivePoints',
                     style: const TextStyle(
                       fontSize: 15,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w800,
                       color: EditorColors.text,
                     ),
                   ),

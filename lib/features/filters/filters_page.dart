@@ -169,7 +169,7 @@ class _FiltersPageState extends State<FiltersPage> {
                 style: const TextStyle(
                   fontSize: 32,
                   height: 1.2,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w800,
                   color: AppColors.textPrimary,
                 ),
               ),
@@ -188,7 +188,7 @@ class _FiltersPageState extends State<FiltersPage> {
           title,
           style: const TextStyle(
             fontSize: 22,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w800,
             color: AppColors.textPrimary,
           ),
         ),
@@ -274,7 +274,7 @@ class _FiltersPageState extends State<FiltersPage> {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontSize: 17,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w800,
                   color: AppColors.textPrimary,
                 ),
               ),

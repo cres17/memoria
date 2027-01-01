@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:go_router/go_router.dart';
@@ -245,10 +246,7 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
         _showSnack('참조 사진은 최대 $kMaxReferencePhotos장까지 선택할 수 있어요.');
         return;
       }
-      setState(() {
-        _styleImagePaths = selected;
-        _analyzeStyles(selected);
-      });
+      _setReferences(selected);
       if (first) _showRecentPhotosAbovePanel();
       return;
     }
@@ -285,17 +283,19 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
   Future<void> _pickReferenceImage() async {
     hapticMedium();
     if (_mode == _CreateFilterMode.style) {
+      final room = kMaxReferencePhotos - _styleImagePaths.length;
+      if (room <= 0) {
+        _showSnack('참조 사진은 최대 $kMaxReferencePhotos장까지 선택할 수 있어요.');
+        return;
+      }
+      // 여러 장 고르기는 두 장부터 제한을 걸 수 있다. 남는 사진은 아래에서 뺀다.
       final xFiles =
-          await ImagePicker().pickMultiImage(limit: kMaxReferencePhotos);
+          await ImagePicker().pickMultiImage(limit: math.max(room, 2));
       if (xFiles.isEmpty || !mounted) return;
-
-      final selectedPaths =
-          xFiles.take(kMaxReferencePhotos).map((x) => x.path).toList();
-      setState(() {
-        _styleImagePaths = selectedPaths;
-        _resolvedRecentPhotoPaths.clear();
-        _analyzeStyles(selectedPaths);
-      });
+      // 먼저 고른 사진은 그대로 두고 뒤에 더한다.
+      _setReferences({..._styleImagePaths, ...xFiles.map((x) => x.path)}
+          .take(kMaxReferencePhotos)
+          .toList());
       return;
     }
 
@@ -312,6 +312,19 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
       }
       _analyzeStyles([_afterImagePath ?? _beforeImagePath ?? xFile.path]);
     });
+  }
+
+  void _setReferences(List<String> paths) {
+    setState(() {
+      _styleImagePaths = paths;
+      _analyzeStyles(paths);
+    });
+  }
+
+  void _removeReference(String path) {
+    if (_generating) return;
+    hapticLight();
+    _setReferences([..._styleImagePaths]..remove(path));
   }
 
   void _selectPairSlot(_PairSlot slot) {
@@ -810,7 +823,8 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
                       else
                         _ImageStage(
                           imagePaths: stagePaths,
-                          onTap: _pickReferenceImage,
+                          onAdd: _pickReferenceImage,
+                          onRemove: _removeReference,
                         ),
                       const SizedBox(height: 18),
                       _RecentPhotoStrip(
@@ -854,7 +868,8 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
                           ? 'create.btn_save'
                           : 'tone.open',
                 ),
-                pickLabel: S.get('create.btn_repick'),
+                pickLabel:
+                    S.get(isPairMode ? 'create.btn_repick' : 'create.btn_add'),
                 onPick: _pickReferenceImage,
                 onGenerate: _openingStudio ? null : _generate,
                 onCancel: _cancelGeneration,

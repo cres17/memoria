@@ -23,14 +23,6 @@ extension _EditorRuntimeActions on _EditorPageState {
     }
   }
 
-  void _openInitialTool() {
-    if (widget.imagePath == null) return;
-    for (final tool in _tools) {
-      if (tool.id != widget.initialToolId) continue;
-      _activateTool(tool.id, tool.label);
-    }
-  }
-
   Future<void> _saveFavoriteTools() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -135,7 +127,6 @@ extension _EditorRuntimeActions on _EditorPageState {
       if (mounted && _history.operations.isEmpty && _selectedPreset != null) {
         _commitFilter();
       }
-      if (mounted) _openInitialTool();
     } catch (error, stackTrace) {
       ErrorLogger.log(
         'Editor initialization degraded to built-in presets',
@@ -1471,7 +1462,7 @@ extension _EditorRuntimeActions on _EditorPageState {
                       S.get('editor.adjustment_presets'),
                       style: const TextStyle(
                         fontSize: 17,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w800,
                         color: EditorColors.text,
                       ),
                     ),
@@ -1532,7 +1523,7 @@ extension _EditorRuntimeActions on _EditorPageState {
                               S.get('editor.apply'),
                               style: const TextStyle(
                                 fontSize: 15,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w800,
                                 color: EditorColors.onAccent,
                               ),
                             ),
@@ -2000,7 +1991,7 @@ extension _EditorRuntimeActions on _EditorPageState {
                 style: const TextStyle(
                     color: Colors.white,
                     fontSize: 13,
-                    fontWeight: FontWeight.w700)),
+                    fontWeight: FontWeight.w800)),
       ),
     );
   }

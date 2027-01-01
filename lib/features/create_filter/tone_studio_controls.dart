@@ -3,7 +3,7 @@ part of 'tone_studio_page.dart';
 // 톤 맞추기 화면의 아래쪽: 담는 정도, 사진마다의 쓰임, 직접 조절.
 
 /// 탭을 바꿔도 위의 사진이 들썩이지 않게 높이를 같게 둔다.
-const double _panelHeight = 252;
+const double _panelHeight = 262;
 
 class _StudioPanel extends StatelessWidget {
   final _StudioTab tab;
@@ -145,7 +145,7 @@ class _Tabs extends StatelessWidget {
                   label,
                   style: TextStyle(
                     fontSize: 16,
-                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                    fontWeight: active ? FontWeight.w800 : FontWeight.w500,
                     color: AppColors.textPrimary,
                   ),
                 ),
@@ -158,16 +158,8 @@ class _Tabs extends StatelessWidget {
   }
 }
 
-/// 참조 사진의 톤을 얼마나 담을지.
+/// 참조 사진의 톤을 얼마나 담을지. 맨 위 막대가 아래 세 가지를 한꺼번에 움직인다.
 class _AmountControls extends StatelessWidget {
-  /// (이름, 담는 정도, 장면의 색을 뺄지)
-  static const _levels = <(String, double, bool)>[
-    ('tone', 1, true),
-    ('default', 1, false),
-    ('strong', 1.5, false),
-    ('full', 2, false),
-  ];
-
   /// 참조 사진의 원본에 적힌 카메라 톤. 없으면 null이다.
   final CameraLook? look;
 
@@ -188,41 +180,16 @@ class _AmountControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final chosen = _levels
-        .where((level) => mix.isLevel(level.$2, toneOnly: level.$3))
-        .firstOrNull;
     return Column(
       children: [
-        _ChoiceRow(choices: [
-          for (final level in _levels)
-            _Choice(
-              label: S.get('tone.level_${level.$1}'),
-              selected: level == chosen,
-              onTap: () {
-                hapticLight();
-                onMix(mix.withLevel(level.$2, toneOnly: level.$3));
-              },
-            ),
-        ]),
-        SizedBox(
-          height: 32,
-          child: Center(
-            child: Text(
-              switch ((chosen?.$1, look)) {
-                ('tone', CameraLook.standard) => S.get('tone.hint_standard'),
-                ('tone', final look?) =>
-                  S.get('tone.hint_recorded').replaceAll('{look}', look.label),
-                (final name, _) => S.get('tone.hint_${name ?? 'custom'}'),
-              },
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 15,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ),
+        _LevelSlider(
+          id: 'level',
+          label: S.get('tone.level'),
+          value: (mix.light + mix.color + mix.saturation) / 3,
+          onChanged: (value) =>
+              onMix(mix.withLevel(value, toneOnly: mix.toneOnly)),
         ),
+        const Divider(height: 9),
         _LevelSlider(
           id: 'light',
           label: S.get('tone.light'),
@@ -251,7 +218,73 @@ class _AmountControls extends StatelessWidget {
             value: mix.texture,
             onChanged: (value) => onMix(mix.copyWith(texture: value)),
           ),
+        _ToneOnlySwitch(
+          hint: switch (look) {
+            CameraLook.standard => S.get('tone.hint_standard'),
+            final look? =>
+              S.get('tone.hint_recorded').replaceAll('{look}', look.label),
+            null => S.get('tone.hint_tone'),
+          },
+          value: mix.toneOnly,
+          onChanged: (value) {
+            hapticLight();
+            onMix(mix.copyWith(toneOnly: value));
+          },
+        ),
       ],
+    );
+  }
+}
+
+/// 사진 속 물건의 색은 빼고 톤만 담을지 정하는 스위치.
+class _ToneOnlySwitch extends StatelessWidget {
+  final String hint;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  const _ToneOnlySwitch({
+    required this.hint,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return MergeSemantics(
+      child: InkWell(
+        onTap: () => onChanged(!value),
+        child: Row(
+          children: [
+            Text(
+              S.get('tone.tone_only'),
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                hint,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 15,
+                  height: 1.2,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ),
+            Switch(
+              key: const ValueKey('tone-only'),
+              value: value,
+              activeTrackColor: AppColors.oceanFoam,
+              onChanged: onChanged,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -334,7 +367,7 @@ class _RoleControls extends StatelessWidget {
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 13,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
@@ -491,7 +524,7 @@ class _ChoiceRow extends StatelessWidget {
                     choice.label,
                     style: TextStyle(
                       fontSize: 15,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w800,
                       color: color,
                     ),
                   ),
@@ -505,8 +538,10 @@ class _ChoiceRow extends StatelessWidget {
   }
 }
 
-/// 0%에서 시작하는 슬라이더.
+/// 0%에서 시작하는 슬라이더. 잰 그대로인 100% 근처에서는 100%에 붙는다.
 class _LevelSlider extends StatelessWidget {
+  static const double _snap = 0.04;
+
   final String id;
   final String label;
   final double value;
@@ -530,7 +565,7 @@ class _LevelSlider extends StatelessWidget {
       reading: '${(shown * 100).round()}%',
       value: shown,
       max: max,
-      onChanged: onChanged,
+      onChanged: (next) => onChanged((next - 1).abs() < _snap ? 1 : next),
     );
   }
 }

@@ -86,7 +86,9 @@ void main() {
     await _waitFor(tester, find.byKey(const ValueKey('tone-photo-1')));
     _report('tone_open_2x12mp', opening);
 
-    await tester.tap(find.text(S.get('tone.level_full')));
+    tester
+        .widget<Slider>(find.byKey(const ValueKey('tone-slider-level')))
+        .onChanged!(2);
     await tester.tap(find.text(S.get('tone.tab_photos')));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.byKey(const ValueKey('tone-reference-1')));
@@ -107,7 +109,7 @@ void main() {
     expect(
         saved.effectiveRecipe.referenceFusion?['roles'], ['even', 'colorOnly']);
     final (tone, mix) = (await openSavedTone(saved))!;
-    expect(mix.isLevel(2), isTrue);
+    expect(mix, const ToneMix(light: 2, color: 2, saturation: 2));
 
     final before = await File(saved.lutPath).readAsBytes();
     final updating = Stopwatch()..start();

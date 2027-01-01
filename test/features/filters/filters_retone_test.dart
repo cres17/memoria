@@ -80,7 +80,9 @@ void main() {
     await tester.pumpAndSettle();
     await waitFor(() => find.byType(ToneStudioPage).evaluate().isNotEmpty);
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.text('사진 그대로'));
+    tester
+        .widget<Slider>(find.byKey(const ValueKey('tone-slider-level')))
+        .onChanged!(2);
     await tester.pump();
     await tester.tap(find.text('바꾼 톤 저장'));
     await waitFor(() => find.text('필터의 톤을 바꿨어요.').evaluate().isNotEmpty);

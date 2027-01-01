@@ -96,7 +96,7 @@ class _ToneRow extends StatelessWidget {
                 label,
                 style: const TextStyle(
                   fontSize: 15,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w800,
                   color: EditorColors.text,
                 ),
               ),

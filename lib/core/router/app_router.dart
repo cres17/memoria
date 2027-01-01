@@ -63,7 +63,6 @@ final appRouter = GoRouter(
               EditorPage(
                 imagePath: extra['imagePath'],
                 initialPresetId: extra['presetId'],
-                initialToolId: extra['toolId'],
               ));
         }
         return _adaptivePage(state, EditorPage(imagePath: extra as String?));

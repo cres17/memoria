@@ -67,6 +67,7 @@ flutter:
     - assets/luts/
     - assets/icons/memoria-logo.png
     - assets/home/
+    - assets/fonts/NanumSquareRound-OFL.txt
     - assets/models/
     - assets/overlays/
     - assets/overlays/grain/
@@ -76,6 +77,13 @@ flutter:
     - assets/frames/
 
   fonts:
+    - family: NanumSquareRound
+      fonts:
+        - asset: assets/fonts/NanumSquareRound-Regular.ttf
+        - asset: assets/fonts/NanumSquareRound-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/NanumSquareRound-ExtraBold.ttf
+          weight: 800
     - family: Montserrat
       fonts:
         - asset: assets/fonts/Montserrat-Regular.ttf

@@ -57,52 +57,6 @@ class _EditorIconButton extends StatelessWidget {
   }
 }
 
-/// 편집을 마치는 단추. 이 화면에서 하나뿐인 주황 바탕의 글자 단추다.
-class _SaveButton extends StatelessWidget {
-  final VoidCallback onTap;
-
-  const _SaveButton({required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final label = S.get('editor.save_to_photos');
-    return Tooltip(
-      message: label,
-      excludeFromSemantics: true,
-      child: Pressable(
-        label: label,
-        onTap: onTap,
-        child: SizedBox(
-          width: 64,
-          height: 48,
-          child: Center(
-            child: Container(
-              height: _EditorIconButton.face,
-              alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                color: EditorColors.accent,
-                borderRadius: BorderRadius.circular(21),
-              ),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  S.get('editor.save'),
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color: EditorColors.onAccent,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// 색을 그대로 보여 주는 동그란 선택 단추.
 class _ColorDot extends StatelessWidget {
   final Color color;
@@ -367,7 +321,7 @@ class _GroupDivider extends StatelessWidget {
           label,
           style: const TextStyle(
             fontSize: 13,
-            fontWeight: FontWeight.bold,
+            fontWeight: FontWeight.w800,
             color: EditorColors.textDim,
           ),
         ),
@@ -516,7 +470,7 @@ class _EffectChipState extends State<_EffectChip> {
               style: TextStyle(
                 fontSize: 13,
                 height: 1.1,
-                fontWeight: widget.selected ? FontWeight.bold : FontWeight.w600,
+                fontWeight: widget.selected ? FontWeight.w800 : FontWeight.w600,
                 color:
                     widget.selected ? EditorColors.accent : EditorColors.text,
               ),
@@ -1196,7 +1150,7 @@ class _SplitLabel extends StatelessWidget {
         child: Text(
           text,
           style: const TextStyle(
-              color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
+              color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800),
         ),
       ),
     );

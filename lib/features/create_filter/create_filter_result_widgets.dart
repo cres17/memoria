@@ -145,7 +145,7 @@ class _StageProgressBar extends StatelessWidget {
               '${(progress * 100).round()}%',
               style: const TextStyle(
                 fontSize: 15,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w800,
                 color: AppColors.oceanFoam,
               ),
             ),
@@ -409,7 +409,7 @@ class _TagChip extends StatelessWidget {
               label,
               style: const TextStyle(
                 fontSize: 15,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w800,
                 color: AppColors.textPrimary,
               ),
             ),
@@ -480,7 +480,7 @@ class _SuccessSheet extends StatelessWidget {
               style: const TextStyle(
                 fontSize: 22,
                 height: 1.3,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w800,
                 color: AppColors.textPrimary,
               ),
             ),
@@ -616,7 +616,7 @@ class _PreviewCard extends StatelessWidget {
           label,
           style: TextStyle(
             fontSize: 15,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w800,
             color: isAfter ? AppColors.oceanFoam : AppColors.textSecondary,
           ),
         ),

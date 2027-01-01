@@ -9,6 +9,7 @@ import 'package:memoria/app.dart';
 import 'package:memoria/core/l10n/app_locale.dart';
 import 'package:memoria/core/router/app_router.dart';
 import 'package:memoria/core/widgets/before_after_wipe.dart';
+import 'package:memoria/core/widgets/pressable.dart';
 import 'package:memoria/features/batch/batch_apply_page.dart';
 import 'package:memoria/features/create_filter/create_filter_page.dart';
 import 'package:memoria/features/create_filter/create_filter_services.dart';
@@ -16,6 +17,7 @@ import 'package:memoria/features/editor/editor_page.dart';
 import 'package:memoria/features/editor/editor_tool_catalog.dart';
 import 'package:memoria/features/editor/widgets/after_save_sheet.dart';
 import 'package:memoria/features/home/home_page.dart';
+import 'package:memoria/features/home/home_tone_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/editor_tabs.dart';
@@ -94,10 +96,7 @@ void main() {
       '사진 편집',
       '여러 장 편집',
       '톤 가져오기',
-      '조절',
-      '자르기',
-      '지우개',
-      '더보기',
+      '내 사진으로 만들기',
     ]) {
       expect(find.text(name), findsOneWidget, reason: name);
       expect(tester.getRect(find.text(name)).bottom, lessThan(bar.top),
@@ -152,28 +151,48 @@ void main() {
     await close(tester);
   });
 
-  testWidgets('홈에서 고른 도구가 열린 채로 편집을 시작한다', (tester) async {
+  testWidgets('편집 안의 도구는 홈에 늘어놓지 않는다', (tester) async {
     await openHome(tester);
-    await tester.tap(find.byKey(const ValueKey('home-tool-heal')));
-    await settle(tester, 8);
-    expect(photoPicks, 1);
-    final editor = tester.widget<EditorPage>(find.byType(EditorPage));
-    expect(editor.initialToolId, 'heal');
-    expect(find.byTooltip('적용'), findsOneWidget);
-    expect(find.text('지우개'), findsOneWidget);
+    for (final tool in editorToolCatalog) {
+      expect(find.text(tool.label), findsNothing, reason: tool.label);
+    }
     await close(tester);
   });
 
-  testWidgets('더보기를 누르면 편집의 모든 도구가 펼쳐진다', (tester) async {
+  testWidgets('예시 사진을 누르면 위 사진이 그 톤으로 바뀐다', (tester) async {
     await openHome(tester);
-    expect(find.text('커브'), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('home-tools-more')));
-    await settle(tester);
-    for (final tool in editorToolCatalog) {
-      expect(find.byKey(ValueKey('home-tool-${tool.id}')), findsOneWidget,
-          reason: tool.label);
-    }
+    Finder photo(int tone) => find.byWidgetPredicate((widget) =>
+        widget is Image &&
+        widget.image == AssetImage('assets/home/tone_on_$tone.jpg'));
+    expect(photo(0), findsOneWidget);
+    expect(photo(3), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('home-tone-example-3')));
+    await tester.pump();
+    expect(photo(3), findsOneWidget);
+    // 예시를 눌러 보는 동안 다른 화면으로 넘어가지 않는다.
+    expect(find.byType(HomePage), findsOneWidget);
     await close(tester);
+  });
+
+  testWidgets('누르기 전에는 톤이 저절로 바뀌고, 누르면 고른 톤에 머문다', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ListView(children: [HomeToneCard(onStart: () {})]),
+      ),
+    ));
+    bool selected(int tone) =>
+        tester
+            .widget<Pressable>(find.byKey(ValueKey('home-tone-example-$tone')))
+            .selected ??
+        false;
+    await tester.pump(const Duration(seconds: 1));
+    expect(selected(0), isTrue);
+    await tester.pump(const Duration(seconds: 4));
+    expect(selected(1), isTrue);
+    await tester.tap(find.byKey(const ValueKey('home-tone-example-2')));
+    await tester.pump(const Duration(seconds: 10));
+    expect(selected(2), isTrue);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('동작 줄이기가 켜져 있으면 전후 사진이 멈춰 있다', (tester) async {
@@ -181,32 +200,11 @@ void main() {
     await tester.pumpWidget(const MaterialApp(
       home: BeforeAfterWipe(
         before: AssetImage('assets/home/tone_before.jpg'),
-        after: AssetImage('assets/home/tone_after.jpg'),
+        after: AssetImage('assets/home/tone_on_0.jpg'),
       ),
     ));
     await tester.pump(const Duration(seconds: 5));
     expect(tester.hasRunningAnimations, isFalse);
-  });
-
-  testWidgets('경계선을 끌면 손가락을 따라온다', (tester) async {
-    await tester.pumpWidget(const MaterialApp(
-      home: BeforeAfterWipe(
-        before: AssetImage('assets/home/tone_before.jpg'),
-        after: AssetImage('assets/home/tone_after.jpg'),
-        delay: Duration(seconds: 30),
-        draggable: true,
-      ),
-    ));
-    final handle = find.byIcon(Icons.unfold_more_rounded);
-    final start = tester.getCenter(handle).dx;
-    await tester.drag(
-      find.byType(BeforeAfterWipe),
-      const Offset(-200, 0),
-      touchSlopX: 0,
-    );
-    await tester.pump();
-    expect(tester.getCenter(handle).dx, closeTo(start - 200, 2));
-    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('필터를 먼저 고르면 그 필터를 입힌 채로 편집이 열린다', (tester) async {
@@ -229,7 +227,7 @@ void main() {
     await close(tester);
 
     await openHome(tester);
-    await tester.tap(find.text('톤 가져오기'));
+    await tester.tap(find.byKey(const ValueKey('home-tone')));
     await settle(tester);
     expect(find.byType(CreateFilterPage), findsOneWidget);
     // 어떤 사진을 골라야 하는지 먼저 알려 준 뒤에 고르게 한다.

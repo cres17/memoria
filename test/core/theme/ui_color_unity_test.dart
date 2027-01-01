@@ -12,6 +12,7 @@ const _photoColors = {
   'lib/features/editor/widgets/hsl_panel.dart',
   'lib/features/editor/widgets/curve_editor.dart',
   'lib/features/editor/utils/text_rasterizer.dart',
+  'lib/features/home/home_tone_card.dart',
 };
 
 final _literal = RegExp(r'Color\(\s*0x([0-9A-Fa-f]{8})');
