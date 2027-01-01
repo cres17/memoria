@@ -30,9 +30,9 @@
 ## 내려받기
 
 <p align="center">
-  <a href="https://github.com/cres17/memoria/releases/latest/download/Memoria-Android.apk"><img src="https://img.shields.io/badge/Android-APK%20받기-092717?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="안드로이드 APK 받기" height="40"></a>
+  <a href="https://github.com/cres17/memoria/releases/latest/download/Memoria-Android.apk"><img src="https://img.shields.io/badge/Android-APK%20받기-1F1C1A?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="안드로이드 APK 받기" height="40"></a>
   &nbsp;
-  <a href="https://github.com/cres17/memoria/releases/latest/download/Memoria-iPhone.ipa"><img src="https://img.shields.io/badge/iPhone-IPA%20받기-092717?style=for-the-badge&amp;logo=apple&amp;logoColor=white" alt="아이폰 IPA 받기" height="40"></a>
+  <a href="https://github.com/cres17/memoria/releases/latest/download/Memoria-iPhone.ipa"><img src="https://img.shields.io/badge/iPhone-IPA%20받기-1F1C1A?style=for-the-badge&amp;logo=apple&amp;logoColor=white" alt="아이폰 IPA 받기" height="40"></a>
 </p>
 
 - **안드로이드:** 휴대폰에서 받아 누르면 설치됩니다. Android 7.0 이상에서 돌아갑니다.
@@ -43,10 +43,10 @@
 ## 화면
 
 <p align="center">
-  <img src="docs/readme/screens/flow.webp" width="100%" alt="홈에서 사진을 고르면 필터 탭이 열린 편집 화면으로 바로 가고, 저장하면 공유, 여러 장에 적용, 다른 사진 편집으로 이어진다. 오른쪽 아래는 방금 쓴 보정을 사진 세 장에 적용하는 화면">
+  <img src="docs/readme/screens/flow.webp" width="100%" alt="기능마다 칸을 둔 홈에서 사진을 고르면 필터 탭이 열린 편집 화면으로 바로 가고, 저장하면 공유, 여러 장에 적용, 다른 사진 편집으로 이어진다. 오른쪽 아래는 방금 쓴 보정을 사진 세 장에 적용하는 화면">
 </p>
 
-홈에서 사진을 고르고, 필터를 누르고, 저장하면 끝입니다. 필터를 먼저 고르거나 좋아하는 사진의 톤부터 가져와도 같은 편집 화면으로 이어집니다. 화면을 만드는 기준은 [DESIGN.md](DESIGN.md)에 있습니다.
+홈의 칸마다 그 기능이 하는 일이 움직이는 사진으로 보입니다. 사진을 고르고, 필터를 누르고, 저장하면 끝입니다. 지우개나 자르기를 홈에서 누르면 사진을 고른 뒤 그 도구가 열린 채로 시작합니다. 화면을 만드는 기준은 [DESIGN.md](DESIGN.md)에 있습니다.
 
 <p align="center">
   <img src="docs/readme/screens/filters.webp" width="100%" alt="같은 전차 사진을 네 칸으로 나눠 원본, Classic Chrome, ACROS, Velvia 필터를 비교한 모습">
@@ -56,15 +56,15 @@
   <img src="docs/readme/screens/tone.webp" width="100%" alt="주황색 달리아 사진 한 장의 톤을 삿포로 공원 사진에 담은 모습. 원본, 기본, 사진 그대로 순서로 어두운 곳은 짙은 초록이 되고 하늘은 노을빛이 돈다">
 </p>
 <p align="center">
-  <img src="docs/readme/screens/create.webp" width="49%" alt="톤 맞추기. 고른 사진의 톤을 밝기와 대비, 색감, 채도로 나눠 얼마나 담을지 정한다. 아래 띠의 내 사진들에도 바로 입혀진다">
+  <img src="docs/readme/screens/create.webp" width="49%" alt="톤 맞추기. 고른 사진의 톤을 밝기와 대비, 색감, 채도, 질감으로 나눠 얼마나 담을지 정한다">
   <img src="docs/readme/screens/roles.webp" width="49%" alt="여러 장을 골랐을 때. 달리아 사진에서는 색만, 눈 풍경에서는 빛만 가져오도록 사진마다 쓰임을 정한다">
 </p>
 <p align="center">
   <img src="docs/readme/screens/again.webp" width="49%" alt="만들어 둔 필터를 다시 열어 담은 정도를 바꾸고 저장하는 모습">
-  <img src="docs/readme/screens/tools.webp" width="49%" alt="보정 도구 28가지. 보정 7가지, 부분·인물 7가지와 효과 도구가 보인다">
+  <img src="docs/readme/screens/tools.webp" width="49%" alt="노출, 명암, 채도를 그림 단추로 고르는 조절 화면과, 자주 쓰는 도구를 맨 위에 모은 도구 화면">
 </p>
 <p align="center">
-  <img src="docs/readme/screens/compare.webp" width="49%" alt="가운데 선을 끌어 원본과 비교. 하코다테 고료카쿠 사진의 왼쪽은 원본, 오른쪽은 보정 후">
+  <img src="docs/readme/screens/compare.webp" width="49%" alt="가운데 선을 끌어 원본과 비교. 전차 사진의 왼쪽은 원본, 오른쪽은 보정 후">
   <img src="docs/readme/screens/strength.webp" width="49%" alt="필터를 누르면 바로 적용되고, 내 사진으로 만든 미리보기를 보며 강도를 조절한다. Velvia를 85%로 입힌 모습">
 </p>
 
