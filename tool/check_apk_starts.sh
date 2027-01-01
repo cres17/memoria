@@ -8,6 +8,13 @@ set -euo pipefail
 apk="$1"
 package=com.memoria.photofilter
 
+# 지금 화면에 보이는 글자.
+labels() {
+  adb shell uiautomator dump /sdcard/window.xml > /dev/null 2>&1 || return 0
+  adb exec-out cat /sdcard/window.xml |
+    grep -oE '(text|content-desc)="[^"]+"' || true
+}
+
 adb install -r "$apk"
 adb logcat -c
 adb shell am start -W -n "$package/.MainActivity"
@@ -19,13 +26,15 @@ for _ in $(seq 1 30); do
     adb logcat -d -s AndroidRuntime:E flutter:E DEBUG:F libc:F | tail -60
     exit 1
   fi
-  adb shell uiautomator dump /sdcard/window.xml > /dev/null 2>&1 || continue
-  if adb exec-out cat /sdcard/window.xml | grep -q '톤 가져오기'; then
+  screen="$(labels)"
+  if [[ "$screen" == *'톤 가져오기'* ]]; then
     echo "The home screen is up."
     exit 0
   fi
 done
 
 echo "::error::the home screen did not appear"
+echo "On the screen:"
+echo "$screen"
 adb logcat -d -s AndroidRuntime:E flutter:E | tail -60
 exit 1

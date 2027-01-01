@@ -145,7 +145,10 @@ jobs:
           disk-size: 6000M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash tool/check_apk_starts.sh out/Memoria-Android.apk
+          # 에뮬레이터의 다른 앱이 멈췄다는 창이 앱을 가리지 않게 한다.
+          script: |
+            adb shell settings put global hide_error_dialogs 1
+            bash tool/check_apk_starts.sh out/Memoria-Android.apk
 
   ios:
     name: Build IPA
