@@ -133,8 +133,7 @@ class _InfoPage extends StatelessWidget {
         title: Text(
           title,
           style: const TextStyle(
-            fontFamily: 'NotoSerif',
-            fontSize: 18,
+            fontSize: 20,
             fontWeight: FontWeight.w700,
             color: AppColors.textOnDark,
           ),
@@ -164,8 +163,7 @@ class _Lead extends StatelessWidget {
     return Text(
       text,
       style: const TextStyle(
-        fontFamily: 'NotoSerif',
-        fontSize: 19,
+        fontSize: 20,
         height: 1.55,
         fontWeight: FontWeight.w700,
         color: AppColors.textOnDark,
@@ -216,7 +214,7 @@ class _InfoSection extends StatelessWidget {
                   style: const TextStyle(
                     color: AppColors.textOnDark,
                     fontWeight: FontWeight.w700,
-                    fontSize: 15,
+                    fontSize: 16,
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -224,7 +222,7 @@ class _InfoSection extends StatelessWidget {
                   body,
                   style: const TextStyle(
                     color: AppColors.textOnDarkSub,
-                    fontSize: 14,
+                    fontSize: 16,
                     height: 1.55,
                   ),
                 ),
@@ -265,7 +263,7 @@ class _Notice extends StatelessWidget {
               style: const TextStyle(
                 color: AppColors.textOnDarkTert,
                 height: 1.5,
-                fontSize: 13,
+                fontSize: 15,
               ),
             ),
           ),

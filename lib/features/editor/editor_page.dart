@@ -82,6 +82,7 @@ import 'widgets/glow_panel.dart';
 import 'widgets/grain_panel.dart';
 import 'widgets/m6_effects_panel.dart';
 import 'widgets/hsl_panel.dart';
+import 'widgets/round_icon_button.dart';
 import 'widgets/tool_label.dart';
 import 'widgets/crop_overlay_widget.dart';
 import 'widgets/brush_overlay_widget.dart';
@@ -98,8 +99,11 @@ part 'editor_page_runtime.dart';
 part 'editor_page_shell.dart';
 part 'editor_page_widgets.dart';
 
-/// 아래쪽 세 탭. 언제나 하나가 골라져 있어 지금 무엇을 보는지 헷갈리지 않는다.
-enum _MainNavTab { style, faves, tools }
+/// 아래 줄에서 위의 판을 바꾸는 탭. 언제나 하나가 골라져 있다.
+enum _MainNavTab { style, tools }
+
+/// 가장 많이 쓰는 두 도구. 도구 탭을 거치지 않고 아래 줄에서 바로 연다.
+const _directTools = ['tune', 'crop'];
 
 enum _LocalSubTab { selective, dodgeBurn, tiltShift, lensBlur }
 
@@ -123,13 +127,9 @@ class _EditorUiState {
   bool showComparePreview = false;
   bool pickingBlendImage = false;
   List<String> favoriteToolIds = [
-    'tune',
-    'details',
-    'curves',
-    'crop',
     'rotate',
-    'selective',
-    'brush',
+    'heal',
+    'curves',
   ];
   bool showFavoriteTip = true;
 }
@@ -137,7 +137,15 @@ class _EditorUiState {
 class EditorPage extends StatefulWidget {
   final String? imagePath;
   final String? initialPresetId;
-  const EditorPage({super.key, this.imagePath, this.initialPresetId});
+
+  /// 홈에서 도구를 먼저 고르고 들어오면 그 도구를 펼친 채로 시작한다.
+  final String? initialToolId;
+  const EditorPage({
+    super.key,
+    this.imagePath,
+    this.initialPresetId,
+    this.initialToolId,
+  });
 
   @override
   State<EditorPage> createState() => _EditorPageState();

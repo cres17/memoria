@@ -23,7 +23,8 @@ void main() {
         match.group(1)!: match.group(2)!,
     };
     final expected = <String, Color>{
-      'primary': AppColors.oceanFoam,
+      'primary': AppColors.ink,
+      'accent': AppColors.oceanFoam,
       'on-primary': AppColors.cloudWhite,
       'primary-container': AppColors.oceanBlue,
       'accent-on-dark': AppColors.accentOnDark,
@@ -33,6 +34,10 @@ void main() {
       'surface-panel': AppColors.cloudSilk,
       'surface-tint': AppColors.mintSoft,
       'editor-background': AppColors.editorBackground,
+      'editor-panel': EditorColors.panel,
+      'editor-control': EditorColors.control,
+      'on-editor': EditorColors.text,
+      'on-accent-dark': EditorColors.onAccent,
       'on-surface': AppColors.textPrimary,
       'on-surface-secondary': AppColors.textSecondary,
       'outline': AppColors.oceanNavy,

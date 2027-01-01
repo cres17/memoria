@@ -40,120 +40,78 @@ class _ControlPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(38)),
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-        child: Container(
-          key: const ValueKey('create-filter-glass-controls'),
-          padding: const EdgeInsets.fromLTRB(24, 18, 24, 22),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Colors.white.withValues(alpha: 0.86),
-                AppColors.mintSoft.withValues(alpha: 0.8),
-                AppColors.mintMist.withValues(alpha: 0.8),
-              ],
-            ),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(38)),
-            border: Border(
-              top: BorderSide(color: Colors.white.withValues(alpha: 0.92)),
-            ),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x26032111),
-                blurRadius: 38,
-                offset: Offset(0, -12),
+    return Container(
+      key: const ValueKey('create-filter-controls'),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+      decoration: const BoxDecoration(
+        color: AppColors.cloudWhite,
+        border: Border(top: BorderSide(color: AppColors.oceanNavy)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Analysis summary
+            if (!generating && analysisState != _AnalysisState.none)
+              _AnalysisSummary(
+                state: analysisState,
+                palette: palette,
+                tags: tags,
+                cameraLook: cameraLook,
+                outlierCount: outlierCount,
+                unreadableCount: unreadableCount,
               ),
+            if (!generating) const SizedBox(height: 18),
+
+            // Progress block (stage label + animated bar)
+            if (generating) ...[
+              _StageProgressBar(progress: progress, stageMsg: stageMsg),
+              const SizedBox(height: 18),
             ],
-          ),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+
+            // Name field
+            TextField(
+              controller: nameCtrl,
+              decoration: InputDecoration(
+                labelText: S.get('create.name_label'),
+                hintText: S.get('create.name_hint'),
+                prefixIcon: const Icon(Icons.edit_rounded),
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Action buttons
+            Row(
               children: [
-                Center(
-                  child: Container(
-                    width: 52,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: AppColors.cloudVeil,
-                      borderRadius: BorderRadius.circular(99),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: generating ? onCancel : onPick,
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child:
+                          Text(generating ? S.get('common.cancel') : pickLabel),
                     ),
                   ),
                 ),
-                const SizedBox(height: 20),
-
-                // Analysis summary
-                if (!generating && analysisState != _AnalysisState.none)
-                  _AnalysisSummary(
-                    state: analysisState,
-                    palette: palette,
-                    tags: tags,
-                    cameraLook: cameraLook,
-                    outlierCount: outlierCount,
-                    unreadableCount: unreadableCount,
+                const SizedBox(width: 12),
+                Expanded(
+                  flex: 2,
+                  child: FilledButton.icon(
+                    onPressed: generating ? null : onGenerate,
+                    icon: const Icon(Icons.tune_rounded),
+                    label: Text(generating
+                        ? '${(progress * 100).round()}%'
+                        : createLabel),
                   ),
-                if (!generating) const SizedBox(height: 18),
-
-                // Progress block (stage label + animated bar)
-                if (generating) ...[
-                  _StageProgressBar(progress: progress, stageMsg: stageMsg),
-                  const SizedBox(height: 18),
-                ],
-
-                // Name field
-                TextField(
-                  controller: nameCtrl,
-                  decoration: InputDecoration(
-                    labelText: S.get('create.name_label'),
-                    hintText: S.get('create.name_hint'),
-                    prefixIcon: const Icon(Icons.edit_rounded),
-                  ),
-                ),
-                const SizedBox(height: 14),
-
-                // Action buttons
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: generating ? onCancel : onPick,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.oceanFoam,
-                          side: const BorderSide(color: AppColors.cloudMist),
-                          minimumSize: const Size.fromHeight(52),
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(26),
-                          ),
-                        ),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                              generating ? S.get('common.cancel') : pickLabel),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 2,
-                      child: FilledButton.icon(
-                        onPressed: generating ? null : onGenerate,
-                        icon: const Icon(Icons.check_circle_outline_rounded),
-                        label: Text(generating
-                            ? '${(progress * 100).round()}%'
-                            : createLabel),
-                      ),
-                    ),
-                  ],
                 ),
               ],
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -177,7 +135,7 @@ class _StageProgressBar extends StatelessWidget {
               child: Text(
                 stageMsg,
                 style: const TextStyle(
-                  fontSize: 13,
+                  fontSize: 15,
                   fontWeight: FontWeight.w600,
                   color: AppColors.textSecondary,
                 ),
@@ -186,7 +144,7 @@ class _StageProgressBar extends StatelessWidget {
             Text(
               '${(progress * 100).round()}%',
               style: const TextStyle(
-                fontSize: 13,
+                fontSize: 15,
                 fontWeight: FontWeight.w700,
                 color: AppColors.oceanFoam,
               ),
@@ -251,16 +209,8 @@ class _AnalysisSummary extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.62),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.9)),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x10032111),
-            blurRadius: 18,
-            offset: Offset(0, 7),
-          ),
-        ],
+        color: AppColors.cloudSilk,
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -269,9 +219,11 @@ class _AnalysisSummary extends StatelessWidget {
             children: [
               Icon(
                 failed
-                    ? Icons.error_outline_rounded
-                    : Icons.auto_awesome_rounded,
-                size: 16,
+                    ? Icons.error_rounded
+                    : reading
+                        ? Icons.hourglass_top_rounded
+                        : Icons.check_circle_rounded,
+                size: 20,
                 color: AppColors.oceanFoam,
               ),
               const SizedBox(width: 7),
@@ -283,22 +235,12 @@ class _AnalysisSummary extends StatelessWidget {
                     _ => 'create.analysis_done',
                   }),
                   style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
                     color: AppColors.textPrimary,
                   ),
                 ),
               ),
-              if (!failed)
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: reading ? null : AppColors.oceanFoam,
-                    border: Border.all(color: AppColors.oceanFoam),
-                    shape: BoxShape.circle,
-                  ),
-                ),
             ],
           ),
           if (!failed) ...[
@@ -385,7 +327,7 @@ class _AnalysisNote extends StatelessWidget {
         child: Text(
           text,
           style: const TextStyle(
-            fontSize: 12,
+            fontSize: 13,
             height: 1.4,
             color: AppColors.textSecondary,
           ),
@@ -405,12 +347,11 @@ class _AnalysisGroup extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          label.toUpperCase(),
+          label,
           style: const TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 1.0,
-            color: AppColors.textTertiary,
+            fontSize: 15,
+            fontWeight: FontWeight.w500,
+            color: AppColors.textSecondary,
           ),
         ),
         const SizedBox(height: 8),
@@ -452,26 +393,24 @@ class _TagChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: AppColors.oceanFoam.withValues(alpha: 0.09),
+        color: AppColors.cloudWhite,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: AppColors.oceanFoam.withValues(alpha: 0.16),
-        ),
+        border: Border.all(color: AppColors.oceanNavy),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 13, color: AppColors.oceanFoam),
+            Icon(icon, size: 18, color: AppColors.oceanFoam),
             const SizedBox(width: 4),
           ],
           Flexible(
             child: Text(
               label,
               style: const TextStyle(
-                fontSize: 11.5,
+                fontSize: 15,
                 fontWeight: FontWeight.w700,
-                color: AppColors.oceanFoam,
+                color: AppColors.textPrimary,
               ),
             ),
           ),
@@ -510,7 +449,7 @@ class _SuccessSheet extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
       decoration: const BoxDecoration(
         color: AppColors.cloudWhite,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: SafeArea(
         child: Column(
@@ -535,15 +474,12 @@ class _SuccessSheet extends StatelessWidget {
             const SizedBox(height: 20),
 
             // Success label
-            const Icon(Icons.check_circle_outline_rounded,
-                color: AppColors.oceanFoam, size: 40),
-            const SizedBox(height: 10),
             Text(
               '\'${preset.name}\' ${S.get('create.success')}',
               textAlign: TextAlign.center,
               style: const TextStyle(
-                fontFamily: 'Domine',
-                fontSize: 20,
+                fontSize: 22,
+                height: 1.3,
                 fontWeight: FontWeight.w700,
                 color: AppColors.textPrimary,
               ),
@@ -553,7 +489,7 @@ class _SuccessSheet extends StatelessWidget {
               S.get('create.success_sub'),
               textAlign: TextAlign.center,
               style: const TextStyle(
-                fontSize: 14,
+                fontSize: 16,
                 color: AppColors.textSecondary,
               ),
             ),
@@ -576,7 +512,7 @@ class _SuccessSheet extends StatelessWidget {
                       child: Text(
                         referenceGuidance!,
                         style: const TextStyle(
-                          fontSize: 13,
+                          fontSize: 15,
                           height: 1.4,
                           color: AppColors.textSecondary,
                         ),
@@ -607,14 +543,6 @@ class _SuccessSheet extends StatelessWidget {
                   label: Text(localeNotifier.value.languageCode == 'en'
                       ? 'Choose reference photos again'
                       : '참조 사진 다시 선택'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.oceanFoam,
-                    side: const BorderSide(color: AppColors.cloudMist),
-                    minimumSize: const Size.fromHeight(50),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(26),
-                    ),
-                  ),
                 ),
               ),
             ],
@@ -623,14 +551,6 @@ class _SuccessSheet extends StatelessWidget {
               width: double.infinity,
               child: OutlinedButton(
                 onPressed: () => Navigator.of(context).pop(),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.textSecondary,
-                  side: const BorderSide(color: AppColors.cloudMist),
-                  minimumSize: const Size.fromHeight(50),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(26),
-                  ),
-                ),
                 child: Text(S.get('create.done')),
               ),
             ),
@@ -695,10 +615,9 @@ class _PreviewCard extends StatelessWidget {
         Text(
           label,
           style: TextStyle(
-            fontSize: 11,
+            fontSize: 15,
             fontWeight: FontWeight.w700,
-            letterSpacing: 1.0,
-            color: isAfter ? AppColors.oceanFoam : AppColors.textTertiary,
+            color: isAfter ? AppColors.oceanFoam : AppColors.textSecondary,
           ),
         ),
         const SizedBox(height: 6),

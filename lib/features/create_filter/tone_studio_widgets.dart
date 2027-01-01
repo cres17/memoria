@@ -10,27 +10,26 @@ class _StudioHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 4, 16, 4),
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
       child: Row(
         children: [
           IconButton(
             tooltip: S.get('editor.go_back'),
             onPressed: onBack,
-            icon: Icon(backIcon(), size: 21),
-            color: AppColors.oceanFoam,
+            icon: Icon(backIcon()),
           ),
-          const SizedBox(width: 2),
           Expanded(
             child: Text(
               S.get('tone.title'),
+              textAlign: TextAlign.center,
               style: const TextStyle(
-                fontFamily: 'Domine',
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
                 color: AppColors.textPrimary,
               ),
             ),
           ),
+          const SizedBox(width: 48),
         ],
       ),
     );
@@ -62,7 +61,7 @@ class _TonePreview extends StatelessWidget {
         onPointerUp: (_) => onCompare(false),
         onPointerCancel: (_) => onCompare(false),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(20),
           child: ColoredBox(
             color: AppColors.mintSoft,
             child: Stack(
@@ -89,7 +88,7 @@ class _TonePreview extends StatelessWidget {
                         S.get(showOriginal ? 'tone.original' : 'tone.hold'),
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 12.5,
+                          fontSize: 13,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -107,7 +106,7 @@ class _TonePreview extends StatelessWidget {
 
 /// 필터가 입혀진 작은 사진들. 누르면 위에서 크게 본다.
 class _PhotoStrip extends StatelessWidget {
-  static const double _size = 58;
+  static const double _size = 64;
 
   final List<_StripPhoto> photos;
   final _StripPhoto? selected;
@@ -180,7 +179,7 @@ class _PhotoStrip extends StatelessWidget {
           child: const SizedBox.square(
             dimension: _size,
             child: Icon(Icons.add_photo_alternate_outlined,
-                size: 24, color: AppColors.oceanFoam),
+                size: 30, color: AppColors.oceanFoam),
           ),
         ),
       ),

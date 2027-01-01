@@ -90,7 +90,7 @@ void main() {
     expect(find.text('25%'), findsOneWidget);
     expect(find.text('150%'), findsNWidgets(2));
 
-    await tester.tap(find.text('필터 생성'));
+    await tester.tap(find.text('필터 저장'));
     await tester.pumpAndSettle();
     expect(
         result()!.mix, const ToneMix(light: 1.5, color: 0.25, saturation: 1.5));
@@ -109,7 +109,7 @@ void main() {
     await tester.pump();
     expect(find.text('항목마다 담는 정도를 따로 정했어요.'), findsOneWidget);
 
-    await tester.tap(find.text('필터 생성'));
+    await tester.tap(find.text('필터 저장'));
     await tester.pumpAndSettle();
     expect(result()!.mix, const ToneMix(light: 1.4, toneOnly: true));
   });
@@ -150,7 +150,7 @@ void main() {
     await tester.tap(find.text('빼기'));
     await waitFor(tester, () => find.text('75%').evaluate().length == 1);
 
-    await tester.tap(find.text('필터 생성'));
+    await tester.tap(find.text('필터 저장'));
     // 바꾼 쓰임의 계산이 끝나야 닫힌다.
     await waitFor(tester, () => result() != null);
     await tester.pumpAndSettle();
@@ -199,7 +199,7 @@ void main() {
     slider(tester, 'contrast').onChanged!(0.5);
     await tester.pump();
     expect(find.text('+50'), findsOneWidget);
-    await tester.tap(find.text('필터 생성'));
+    await tester.tap(find.text('필터 저장'));
     await tester.pumpAndSettle();
     expect(result()!.mix, const ToneMix(contrast: 0.5));
   });
@@ -310,7 +310,7 @@ void main() {
     });
     expect(asked, ['gone', 'a']);
 
-    await tester.tap(find.text('필터 생성'));
+    await tester.tap(find.text('필터 저장'));
     await tester.pumpAndSettle();
     expect(result()!.previewPath, paths[2]);
   });

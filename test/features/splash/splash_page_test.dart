@@ -5,7 +5,7 @@ import 'package:memoria/core/l10n/app_locale.dart';
 import 'package:memoria/features/splash/splash_page.dart';
 
 void main() {
-  testWidgets('localized splash leaves for home without a fixed long delay',
+  testWidgets('splash leaves for home without a fixed long delay',
       (tester) async {
     final previousLocale = localeNotifier.value;
     localeNotifier.value = const Locale('ko');
@@ -29,7 +29,7 @@ void main() {
     addTearDown(router.dispose);
 
     await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-    expect(find.text('사진을 위한 조용한 작업실'), findsOneWidget);
+    expect(find.text('Memoria'), findsOneWidget);
 
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pumpAndSettle();

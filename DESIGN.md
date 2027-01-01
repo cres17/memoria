@@ -1,59 +1,58 @@
 ---
 version: alpha
 name: Memoria
-description: 사진이 주인공인 필터·편집 앱. 강조색은 초록 하나다.
+description: 사진이 주인공인 필터·편집 앱. 로고의 먹색 필름과 주황빛을 쓴다.
 colors:
-  primary: "#092717"
+  primary: "#1F1C1A"
   on-primary: "#FFFFFF"
-  primary-container: "#D8E6DA"
-  accent-on-dark: "#8FDDA8"
-  accent-mark: "#2F8F57"
-  mask: "#35C77F"
-  surface: "#FAF9F7"
-  surface-panel: "#F4F4F1"
-  surface-tint: "#E8F3EB"
-  editor-background: "#111411"
-  on-surface: "#1A1C1B"
-  on-surface-secondary: "#424843"
-  outline: "#E3E2E0"
-  error: "#BA1A1A"
+  accent: "#C2410C"
+  primary-container: "#FBE2D0"
+  accent-on-dark: "#FF9A3C"
+  accent-mark: "#C2410C"
+  mask: "#FF6A1F"
+  surface: "#FFFFFF"
+  surface-panel: "#F6F5F4"
+  surface-tint: "#F0EEEC"
+  editor-background: "#121110"
+  editor-panel: "#1C1A19"
+  editor-control: "#343130"
+  on-editor: "#FFFFFF"
+  on-accent-dark: "#2A1200"
+  on-surface: "#1F1C1A"
+  on-surface-secondary: "#4A4541"
+  outline: "#DFDCD9"
+  error: "#B3152A"
   on-error: "#FFFFFF"
 typography:
-  title:
-    fontFamily: Domine
-    fontSize: 30px
+  large-title:
+    fontSize: 32px
     fontWeight: 700
     lineHeight: 1.2
   section:
-    fontFamily: Domine
-    fontSize: 18px
+    fontSize: 22px
     fontWeight: 700
     lineHeight: 1.3
-  card-title:
-    fontFamily: NotoSerif
-    fontSize: 16px
-    fontWeight: 700
+  headline:
+    fontSize: 17px
+    fontWeight: 600
     lineHeight: 1.3
   body:
-    fontFamily: NotoSerif
-    fontSize: 14px
+    fontSize: 17px
     fontWeight: 400
-    lineHeight: 1.5
-  caption:
-    fontFamily: NotoSerif
+    lineHeight: 1.4
+  secondary:
+    fontSize: 15px
+    fontWeight: 400
+    lineHeight: 1.4
+  icon-label:
     fontSize: 13px
-    fontWeight: 600
-    lineHeight: 1.35
-  tool-label:
-    fontFamily: NotoSerif
-    fontSize: 12px
     fontWeight: 500
-    lineHeight: 1.45
+    lineHeight: 1.35
 rounded:
   sample: 12px
+  button: 14px
   tile: 16px
-  card: 22px
-  hero: 28px
+  card: 20px
   full: 999px
 spacing:
   margin: 20px
@@ -71,26 +70,40 @@ components:
   button-primary:
     backgroundColor: "{colors.primary}"
     textColor: "{colors.on-primary}"
-    rounded: "{rounded.full}"
+    rounded: "{rounded.button}"
   button-secondary:
     backgroundColor: "{colors.surface-tint}"
     textColor: "{colors.primary}"
-    rounded: "{rounded.full}"
+    rounded: "{rounded.button}"
   button-destructive:
     backgroundColor: "{colors.error}"
     textColor: "{colors.on-error}"
-    rounded: "{rounded.full}"
+    rounded: "{rounded.button}"
   save-button:
     backgroundColor: "{colors.accent-on-dark}"
-    textColor: "{colors.primary}"
+    textColor: "{colors.on-accent-dark}"
     rounded: "{rounded.full}"
-  nav-selected:
-    backgroundColor: "{colors.primary-container}"
-    textColor: "{colors.primary}"
+  editor-icon-button:
+    backgroundColor: "{colors.editor-control}"
+    textColor: "{colors.on-editor}"
+    rounded: "{rounded.full}"
+  editor-icon-button-selected:
+    backgroundColor: "{colors.accent-on-dark}"
+    textColor: "{colors.on-accent-dark}"
     rounded: "{rounded.full}"
   editor-top-bar:
     backgroundColor: "{colors.editor-background}"
+    textColor: "{colors.on-editor}"
+  editor-panel:
+    backgroundColor: "{colors.editor-panel}"
+    textColor: "{colors.on-editor}"
+  tone-tile:
+    backgroundColor: "{colors.primary-container}"
+    textColor: "{colors.accent}"
+  home-tile:
+    backgroundColor: "{colors.primary}"
     textColor: "{colors.on-primary}"
+    rounded: "{rounded.tile}"
   changed-dot:
     backgroundColor: "{colors.accent-mark}"
   mask-overlay:
@@ -98,7 +111,7 @@ components:
   supporting-text:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.on-surface-secondary}"
-  editor-panel:
+  settings-group:
     backgroundColor: "{colors.surface-panel}"
     textColor: "{colors.on-surface}"
 ---
@@ -109,9 +122,14 @@ components:
 `lib/core/theme/app_colors.dart`, `lib/core/theme/app_motion.dart`와 같은 값이고,
 어긋나면 `test/core/theme/design_md_test.dart`가 실패합니다.
 
+휴대폰에 원래 들어 있는 앱처럼 보이고 움직이는 것이 기준입니다. 애플의
+[Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines)와
+마이크로소프트의 [Fluent 2](https://fluent2.microsoft.design)에서 글자 크기, 단추, 그림의
+기준을 가져왔습니다.
+
 ## Overview
 
-사진이 주인공입니다. 단추와 글은 사진에서 눈을 빼앗지 않도록 작고 조용하게 둡니다.
+사진이 주인공입니다. 꾸미는 그림, 번지는 배경, 유리 같은 판은 두지 않습니다.
 
 흐름은 짧게 잡습니다. 홈의 무엇을 눌러도 다음 화면은 사진 고르기이거나 편집입니다.
 설명만 읽히는 칸이나 빈 화면을 거치지 않습니다.
@@ -119,28 +137,37 @@ components:
 | 하려는 일 | 누르는 순서 |
 |---|---|
 | 필터 입혀 저장 | 사진 편집 → 사진 → 필터 → 저장 |
+| 최근 사진 바로 편집 | 홈의 최근 사진 → 필터 → 저장 |
+| 도구부터 고르기 | 홈의 지우개 → 사진 → 지우개가 열린 편집 화면 |
 | 필터부터 고르기 | 홈의 필터 → 사진 → 저장 |
-| 좋아하는 사진의 톤 입히기 | 톤 가져오기 → 참조 사진 → 톤 맞추기 → 필터 생성 → 이 사진에 적용 |
+| 좋아하는 사진의 톤 입히기 | 톤 가져오기 → 참조 사진 → 톤 맞추기 → 필터 저장 → 이 사진에 적용 |
 | 같은 보정을 여러 장에 | 저장 → 여러 장에 적용 → 사진들 → 저장 |
 
 ## Colors
 
-강조색은 초록 하나입니다. 밝은 바탕에서는 짙은 초록(`primary`), 사진이나 검은 바탕
-위에서는 밝은 초록(`accent-on-dark`)을 씁니다.
+로고에서 두 가지를 가져옵니다. 필름의 먹색은 큰 단추와 글자에, 필름에 비친 주황은 고른
+것과 켜진 것에 씁니다. 강조색은 이 주황 하나입니다.
 
-- **primary:** 하나뿐인 주된 단추, 고른 것의 테두리와 글자
-- **primary-container:** 고른 탭과 메뉴의 바탕, 톤 가져오기 칸
-- **accent-mark:** 값을 바꾼 도구의 점, 끝난 일의 체크
+고르고 정하는 화면은 흰 바탕, 사진을 만지는 화면(편집, 여러 장)은 어두운 바탕입니다.
+사진 둘레가 밝으면 사진이 실제보다 어두워 보이기 때문입니다.
+
+- **primary:** 화면마다 하나뿐인 주된 단추, 홈의 큰 칸
+- **accent:** 고른 탭, 글자로 된 단추, 목록의 그림
+- **accent-on-dark:** 어두운 바탕에서 고른 것과 마무리 단추
+- **surface-tint:** 그다음으로 중요한 단추의 회색 바탕
+- **editor-control:** 편집 화면에서 눌리는 그림 단추의 바탕
 - **mask:** 붓이 지나간 곳과 찾아낸 하늘을 사진 위에 덧칠하는 색
 - **error:** 되돌릴 수 없이 지우거나 실패했을 때만
 
-사진의 색을 나타내는 표시(색상 HSL의 띠, 커브의 빨강·초록·파랑, 글자색)만 예외입니다.
+사진의 색을 나타내는 표시(색상 HSL의 점, 커브의 빨강·초록·파랑, 글자색)만 예외입니다.
 
 ## Typography
 
-제목은 Domine, 나머지는 NotoSerif입니다. 새 화면의 글자는 위 여섯 단계에서 고르고,
-그 사이의 차이는 굵기와 색으로 냅니다. 12px보다 작게 쓰지 않으며, 견본 사진 위의
-상표 표시만 예외입니다.
+기기의 기본 글꼴을 씁니다. 사람이 이미 읽는 데 익숙한 글꼴이고, 기기의 글자 크기와 굵기
+설정도 그대로 따릅니다. 크기는 위의 단계에서 고르고, 그 사이의 차이는 굵기와 색으로 냅니다.
+
+읽는 글은 17, 덧붙이는 글은 15입니다. 13은 그림 아래의 이름에만 쓰고, 그보다 작게 쓰지
+않습니다.
 
 시스템 글자 크기를 두 배로 키워도 넘치지 않아야 합니다. 글자가 들어가는 칸은 높이를
 고정하지 않고 글자 크기에서 계산합니다.
@@ -150,39 +177,53 @@ components:
 - 좌우 여백 20, 칸 사이 12, 묶음 사이 24
 - 눌리는 자리는 가로세로 48 이상. 보이는 크기가 작으면 둘레를 넓힙니다.
 - 마무리 단추(저장, 적용)는 화면마다 하나이고 오른쪽에 둡니다.
-- 편집 화면은 위에 아이콘 한 줄, 아래에 판 하나뿐이고 나머지는 모두 사진입니다.
+- 편집 화면은 위에 그림 단추 한 줄, 아래에 판 하나뿐이고 나머지는 모두 사진입니다.
+- 편집 화면의 아래 줄은 필터, 조절, 자르기, 도구입니다. 가장 많이 쓰는 조절과 자르기는
+  목록을 거치지 않고 바로 엽니다.
 
 ## Elevation & Depth
 
-그림자는 아래 메뉴처럼 내용 위에 떠 있는 것에만 씁니다. 칸은 그림자 대신 옅은 초록
-바탕으로 구분합니다.
+그림자는 고른 쪽이 떠 보여야 하는 스위치에만 씁니다. 칸은 그림자 대신 바탕색으로
+구분합니다.
 
 ## Shapes
 
-클수록 둥글게 합니다. 견본 12, 칸 16~22, 첫 화면의 큰 사진 28, 단추는 끝까지 둥글게.
+단추 14, 칸 16~20, 견본 12. 그림만 있는 단추는 동그랗게 합니다.
 
 ## Motion
 
 - 누르는 즉시 0.97배로 줄였다가 돌아옵니다. 손을 뗄 때까지 기다리지 않습니다.
 - 탭이나 도구가 바뀌면 판의 높이를 180ms 동안 이어 사진 크기가 튀지 않게 합니다.
-- 손가락으로 움직이는 것(조절 막대, 크롭, 확대)에는 시간을 두지 않고 그대로 따라갑니다.
-- 장식으로 움직이지 않습니다. 기기의 '동작 줄이기'가 켜져 있으면 모두 멈춥니다.
+- 손가락으로 움직이는 것(조절 막대, 자르기, 확대)에는 시간을 두지 않고 그대로 따라갑니다.
+- 홈의 칸은 기능이 하는 일을 전후 사진으로 보여 줄 때만 움직입니다. 모두 앱이 실제로 만든
+  결과이고(`tool/home_demo_test.dart`), 이웃한 칸은 차례로 움직입니다.
+- 그 밖에는 장식으로 움직이지 않습니다. 기기의 '동작 줄이기'가 켜져 있으면 모두 멈춥니다.
 
 ## Voice & Content Strategy
 
 하는 일을 그대로 부릅니다. 같은 것은 어디서나 같은 이름입니다(필터, 도구, 톤 가져오기).
-실패하면 무엇이 안 됐고 무엇을 하면 되는지 함께 적습니다.
+단추 아래에 설명을 덧붙이지 않습니다. 설명이 있어야 알 수 있는 단추라면 이름이나 자리를
+고칩니다. 실패하면 무엇이 안 됐고 무엇을 하면 되는지 함께 적습니다.
 
 ## Components
 
+- **단추:** 눌리는 것은 모두 바탕을 채웁니다. 먹색(편집 화면에서는 주황)으로 채운 단추는 화면마다
+  하나입니다.
+- **그림 단추:** 뒤로, 실행 취소, 돌리기, 뒤집기처럼 누구나 아는 동작은 그림만 둡니다.
+  길게 누르면 이름이 보이고 화면 낭독기도 이름을 읽습니다.
+- **조절:** 동그란 그림 단추로 항목을 고르고 아래의 막대 하나로 맞춥니다. 비슷한 그림이
+  많아 이름을 함께 적고, 값을 바꾼 항목에는 점이 붙습니다.
 - **필터:** 누르는 즉시 적용됩니다. 이어서 눌러 본 필터는 실행 취소 한 번으로 묶입니다.
 - **도구:** 아래 줄에서 ✕로 취소하고 ✓로 적용합니다.
-- **저장:** 한 번 누르면 바로 저장하고, 끝나면 공유·여러 장·다른 사진으로 이어 줍니다.
+- **저장:** 글자로 적은 하나뿐인 단추입니다. 한 번 누르면 바로 저장하고, 끝나면 공유·여러
+  장·다른 사진으로 이어 줍니다.
 - **확인 창:** `AppDialog` 하나만 씁니다. 지울 때만 단추가 붉어집니다.
 
 ## Do's and Don'ts
 
-- 새 단추는 `Pressable`이나 머티리얼 단추로 만들고, 화면 낭독기가 읽을 이름을 붙입니다.
-- 화면 코드에 색이나 움직이는 시간을 직접 적지 않고 `AppColors`, `AppMotion`을 씁니다.
-- 아이콘만으로 뜻이 통하지 않으면 이름을 함께 둡니다.
+- 새 단추는 `RoundIconButton`, `Pressable`이나 머티리얼 단추로 만들고, 화면 낭독기가 읽을
+  이름을 붙입니다.
+- 화면 코드에 색이나 움직이는 시간을 직접 적지 않고 `AppColors`, `EditorColors`,
+  `AppMotion`을 씁니다.
+- 그림만으로 뜻이 통하지 않으면 이름을 함께 둡니다.
 - 한 번 더 확인하게 하는 창은 되돌릴 수 없는 일에만 띄웁니다.

@@ -18,8 +18,9 @@ void main() {
     EditorLookClipboard.value = null;
   });
 
-  VoidCallback? start(WidgetTester tester) =>
-      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed;
+  VoidCallback? start(WidgetTester tester) => tester
+      .widget<FilledButton>(find.byKey(const ValueKey('batch-start')))
+      .onPressed;
 
   testWidgets('복사한 보정이 없어도 이 화면에서 필터를 골라 시작할 수 있다', (tester) async {
     await tester.pumpWidget(MaterialApp(
@@ -55,11 +56,11 @@ void main() {
     ));
     await tester.pumpAndSettle();
     // 홈에서 오면 사진 고르기가 바로 열린다.
-    expect(find.textContaining('1장 선택됨'), findsOneWidget);
+    expect(find.text('사진 1장'), findsOneWidget);
 
     await tester.tap(find.text('Velvia'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(FilledButton));
+    await tester.tap(find.byKey(const ValueKey('batch-start')));
     await tester.pumpAndSettle();
     expect(service.look!.presetId, 'fuji_velvia');
     expect(service.look!.intensity, BuiltinPresets.fujiVelvia.defaultIntensity);
@@ -86,7 +87,7 @@ void main() {
     await tester.tap(find.text('사진 여러 장 고르기'));
     await tester.pump();
 
-    expect(find.textContaining('2장 선택됨'), findsOneWidget);
+    expect(find.text('사진 2장'), findsOneWidget);
     expect(find.bySemanticsLabel('a.jpg, 대기'), findsOneWidget);
     expect(start(tester), isNotNull);
   });
@@ -132,7 +133,7 @@ void main() {
       tester,
       _FakeBatchService(() async => throw const FormatException()),
     );
-    await tester.tap(find.byType(FilledButton));
+    await tester.tap(find.byKey(const ValueKey('batch-start')));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('적용하지 못했어요'), findsOneWidget);
@@ -147,7 +148,7 @@ void main() {
       () => Completer<List<BatchItemResult>>().future,
     );
     await openAndPick(tester, service);
-    await tester.tap(find.byType(FilledButton));
+    await tester.tap(find.byKey(const ValueKey('batch-start')));
     await tester.pump();
 
     await tester.binding.handlePopRoute();

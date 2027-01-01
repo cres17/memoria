@@ -10,21 +10,6 @@ import 'package:memoria/engine/blur_engine.dart';
 enum SkinTone { none, pale, fair, medium, dark }
 
 extension SkinToneX on SkinTone {
-  String get label {
-    switch (this) {
-      case SkinTone.none:
-        return '없음';
-      case SkinTone.pale:
-        return 'Pale';
-      case SkinTone.fair:
-        return 'Fair';
-      case SkinTone.medium:
-        return 'Medium';
-      case SkinTone.dark:
-        return 'Dark';
-    }
-  }
-
   // 목표 피부 색조 Hue (HSV 기준, null=보정 없음)
   double? get targetHue {
     switch (this) {

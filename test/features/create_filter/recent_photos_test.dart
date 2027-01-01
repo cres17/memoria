@@ -80,18 +80,14 @@ void main() {
     expect(find.byKey(const ValueKey('recent-photo-state-action')),
         findsOneWidget);
     expect(find.text('사진 선택'), findsOneWidget);
-    expect(find.byKey(const ValueKey('create-filter-glass-header')),
-        findsOneWidget);
-    expect(find.byKey(const ValueKey('create-filter-glass-mode-toggle')),
+    expect(find.text('톤 가져오기'), findsOneWidget);
+    expect(find.byKey(const ValueKey('create-filter-mode-toggle')),
         findsOneWidget);
     // 사진을 고르기 전에는 이름 칸이나 톤 맞추기 단추를 보여 주지 않는다.
-    expect(find.byKey(const ValueKey('create-filter-glass-controls')),
-        findsNothing);
+    expect(find.byKey(const ValueKey('create-filter-controls')), findsNothing);
     expect(find.text('사진 고르기'), findsOneWidget);
-    expect(find.text('무드 스타일'), findsOneWidget);
-    expect(find.text('사진에서 색감 추출'), findsOneWidget);
-    expect(find.text('보정 레시피'), findsOneWidget);
-    expect(find.text('전·후 차이를 그대로'), findsOneWidget);
+    expect(find.text('사진 톤'), findsOneWidget);
+    expect(find.text('전·후 비교'), findsOneWidget);
   });
 
   testWidgets('CF-01 error state retries and recovers the recent strip',
@@ -204,10 +200,10 @@ void main() {
       ]),
     );
 
-    await tester.tap(find.text('보정 레시피'));
+    await tester.tap(find.text('전·후 비교'));
     await tester.pump();
-    expect(find.text('보정 전 · 원본'), findsOneWidget);
-    expect(find.text('보정 후 · 편집본'), findsOneWidget);
+    expect(find.text('보정 전'), findsOneWidget);
+    expect(find.text('보정 후'), findsOneWidget);
     final firstPhoto = find.byKey(const ValueKey('recent-photo-0'));
     await tester.ensureVisible(firstPhoto);
     await tester.tap(firstPhoto);

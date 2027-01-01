@@ -137,9 +137,9 @@ class _CurveEditorState extends State<CurveEditor> {
             _canvas = Size(constraints.maxWidth, _canvasHeight);
             return DecoratedBox(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.editorBackground,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.oceanNavy),
+                border: Border.all(color: EditorColors.line),
               ),
               child: GestureDetector(
                 // 손가락이 처음 닿은 자리에서 점을 잡아야 조금 끈 뒤에도
@@ -227,15 +227,15 @@ class _CurvePainter extends CustomPainter {
   Color get _curveColor {
     switch (channel) {
       case CurveChannel.red:
-        return const Color(0xFFD94F4F);
+        return const Color(0xFFFF6B6B);
       case CurveChannel.green:
-        return const Color(0xFF2F8A4B);
+        return const Color(0xFF5CCB7B);
       case CurveChannel.blue:
-        return const Color(0xFF3A72C8);
+        return const Color(0xFF6BA4FF);
       case CurveChannel.rgb:
-        return AppColors.textSecondary;
+        return EditorColors.text;
       case CurveChannel.luminance:
-        return AppColors.oceanFoam;
+        return EditorColors.accent;
     }
   }
 
@@ -247,7 +247,7 @@ class _CurvePainter extends CustomPainter {
 
     // 격자
     final gridPaint = Paint()
-      ..color = AppColors.oceanFoam.withValues(alpha: 0.12)
+      ..color = EditorColors.text.withValues(alpha: 0.16)
       ..strokeWidth = 0.5;
     for (int i = 1; i < 4; i++) {
       canvas.drawLine(Offset(W * i / 4, 0), Offset(W * i / 4, H), gridPaint);
@@ -258,7 +258,7 @@ class _CurvePainter extends CustomPainter {
     canvas.drawLine(
       Offset(0, H),
       Offset(W, 0),
-      gridPaint..color = AppColors.oceanFoam.withValues(alpha: 0.18),
+      gridPaint..color = EditorColors.text.withValues(alpha: 0.3),
     );
 
     if (points.isEmpty) return;
@@ -270,7 +270,7 @@ class _CurvePainter extends CustomPainter {
     // 커브 경로 (Catmull-Rom spline 근사)
     final curvePaint = Paint()
       ..color = _curveColor
-      ..strokeWidth = 2
+      ..strokeWidth = 2.5
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
 
@@ -356,7 +356,7 @@ class _CurveEditorPanelState extends State<CurveEditorPanel> {
               IconButton(
                 tooltip: S.get('curve.reset_channel'),
                 icon: const Icon(Icons.replay_rounded,
-                    color: AppColors.textSecondary),
+                    color: EditorColors.textDim),
                 onPressed: () {
                   hapticLight();
                   final cleanCurve = CurveData.linear(_activeChannel);

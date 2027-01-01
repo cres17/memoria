@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:memoria/core/l10n/app_locale.dart';
 import 'package:memoria/core/shell/main_shell.dart';
+import 'package:memoria/core/theme/app_colors.dart';
 import 'package:memoria/core/theme/app_theme.dart';
 import 'package:memoria/core/widgets/pressable.dart';
 import 'package:memoria/features/batch/batch_apply_page.dart';
@@ -77,7 +78,11 @@ void main() {
     (tester) => check(
       tester,
       Scaffold(
-        body: const AfterSaveSheet(canApplyToMore: true),
+        // 편집 화면은 이 판을 어두운 바탕 위에 올린다.
+        body: const ColoredBox(
+          color: EditorColors.panel,
+          child: AfterSaveSheet(canApplyToMore: true),
+        ),
         bottomNavigationBar: MainBottomBar(
           inFilters: false,
           onHome: () {},

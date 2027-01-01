@@ -23,7 +23,7 @@ class HslPanel extends StatefulWidget {
 class _HslPanelState extends State<HslPanel> {
   HslBand _selectedBand = HslBand.red;
 
-  // 고르는 색을 보여 주는 점에만 쓴다. 단추와 슬라이더는 다른 도구와 같은 초록이다.
+  // 고르는 색을 보여 주는 점에만 쓴다. 단추와 슬라이더는 다른 도구와 같은 주황이다.
   static const _kBandColors = <HslBand, Color>{
     HslBand.red: Color(0xFFFF5252),
     HslBand.orange: Color(0xFFFF9800),

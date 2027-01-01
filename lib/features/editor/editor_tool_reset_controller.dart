@@ -81,6 +81,8 @@ class EditorToolResetController {
         state.params = state.params.copyWith(temperature: 0, tint: 0);
         break;
       case 'crop':
+        // 자르기 화면에서 돌리고 뒤집은 것까지 처음으로 돌린다.
+        state.clearRotation();
         state
           ..cropRatio = CropRatioPreset.free
           ..cropCenterX = 0.5

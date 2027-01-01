@@ -56,7 +56,7 @@ void main() async {
                 const SizedBox(height: 12),
                 const Text(
                   '화면을 표시하지 못했습니다.',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 6),
                 Text(

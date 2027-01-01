@@ -48,8 +48,7 @@ class _DevPanelPageState extends State<DevPanelPage> {
               child: const Text(
                 'DEV',
                 style: TextStyle(
-                  fontFamily: 'NotoSerif',
-                  fontSize: 11,
+                  fontSize: 13,
                   fontWeight: FontWeight.w700,
                   color: AppColors.accentMark,
                   letterSpacing: 1,
@@ -60,8 +59,7 @@ class _DevPanelPageState extends State<DevPanelPage> {
             const Text(
               '개발자 패널',
               style: TextStyle(
-                fontFamily: 'NotoSerif',
-                fontSize: 18,
+                fontSize: 20,
                 fontWeight: FontWeight.w700,
                 color: AppColors.textOnDark,
               ),
@@ -136,8 +134,7 @@ class _DevPanelPageState extends State<DevPanelPage> {
             child: Text(
               '이 패널은 개발/테스트 전용입니다. 배포 전 접근을 차단하세요.',
               style: TextStyle(
-                fontFamily: 'NotoSerif',
-                fontSize: 13,
+                fontSize: 15,
                 color: AppColors.accentMark,
               ),
             ),
@@ -153,8 +150,7 @@ class _DevPanelPageState extends State<DevPanelPage> {
       child: Text(
         title,
         style: const TextStyle(
-          fontFamily: 'NotoSerif',
-          fontSize: 13,
+          fontSize: 15,
           fontWeight: FontWeight.w600,
           color: AppColors.textOnDarkTert,
           letterSpacing: 0.5,
@@ -194,8 +190,7 @@ class _DevPanelPageState extends State<DevPanelPage> {
                         child: Text(
                           e.key,
                           style: const TextStyle(
-                            fontFamily: 'NotoSerif',
-                            fontSize: 12,
+                            fontSize: 13,
                             color: AppColors.textOnDarkTert,
                           ),
                         ),
@@ -212,8 +207,7 @@ class _DevPanelPageState extends State<DevPanelPage> {
                         child: Text(
                           e.value ? 'ON' : 'OFF',
                           style: TextStyle(
-                            fontFamily: 'NotoSerif',
-                            fontSize: 11,
+                            fontSize: 13,
                             fontWeight: FontWeight.w700,
                             color: e.value
                                 ? AppColors.accentSuccess
@@ -256,8 +250,7 @@ class _FlagRow extends StatelessWidget {
                 Text(
                   title,
                   style: const TextStyle(
-                    fontFamily: 'NotoSerif',
-                    fontSize: 14,
+                    fontSize: 16,
                     fontWeight: FontWeight.w600,
                     color: AppColors.textOnDark,
                   ),
@@ -266,8 +259,7 @@ class _FlagRow extends StatelessWidget {
                 Text(
                   subtitle,
                   style: const TextStyle(
-                    fontFamily: 'NotoSerif',
-                    fontSize: 12,
+                    fontSize: 13,
                     color: AppColors.textOnDarkTert,
                   ),
                 ),

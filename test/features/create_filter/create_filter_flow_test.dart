@@ -105,7 +105,7 @@ void main() {
 
   Future<void> startGeneration(WidgetTester tester) async {
     await openStudio(tester);
-    final generate = find.text('필터 생성');
+    final generate = find.text('필터 저장');
     await tester.ensureVisible(generate);
     await tester.tap(generate);
     await tester.pumpAndSettle();
@@ -161,7 +161,7 @@ void main() {
     await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 800)));
     await tester.pump();
-    await tester.tap(find.text('필터 생성'));
+    await tester.tap(find.text('필터 저장'));
     await tester.pumpAndSettle();
 
     final request = generator.request!;

@@ -32,7 +32,7 @@ const editorToolCatalog = <EditorToolDefinition>[
   EditorToolDefinition(
       id: 'curves',
       labelKey: 'tool.curves',
-      icon: Icons.waves_rounded,
+      icon: Icons.show_chart_rounded,
       historyTool: EditToolType.curve),
   EditorToolDefinition(
       id: 'white_balance',
@@ -62,7 +62,7 @@ const editorToolCatalog = <EditorToolDefinition>[
   EditorToolDefinition(
       id: 'hsl',
       labelKey: 'tool.hsl',
-      icon: Icons.color_lens_rounded,
+      icon: Icons.palette_rounded,
       historyTool: EditToolType.hslAdjust),
   EditorToolDefinition(
       id: 'selective',
@@ -77,12 +77,12 @@ const editorToolCatalog = <EditorToolDefinition>[
   EditorToolDefinition(
       id: 'heal',
       labelKey: 'tool.heal',
-      icon: Icons.auto_fix_high_rounded,
+      icon: Icons.healing_rounded,
       historyTool: EditToolType.selective),
   EditorToolDefinition(
       id: 'sky',
       labelKey: 'tool.sky',
-      icon: Icons.wb_cloudy_rounded,
+      icon: Icons.cloud_rounded,
       historyTool: EditToolType.selective),
   EditorToolDefinition(
       id: 'tilt_shift',
@@ -137,7 +137,7 @@ const editorToolCatalog = <EditorToolDefinition>[
   EditorToolDefinition(
       id: 'text',
       labelKey: 'tool.text',
-      icon: Icons.text_fields_rounded,
+      icon: Icons.title_rounded,
       historyTool: EditToolType.creative),
   EditorToolDefinition(
       id: 'light_leak',
@@ -152,7 +152,7 @@ const editorToolCatalog = <EditorToolDefinition>[
   EditorToolDefinition(
       id: 'drama',
       labelKey: 'tool.drama',
-      icon: Icons.theater_comedy_rounded,
+      icon: Icons.theaters_rounded,
       historyTool: EditToolType.drama),
   EditorToolDefinition(
       id: 'hdr_scape',

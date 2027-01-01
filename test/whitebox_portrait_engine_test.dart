@@ -215,12 +215,6 @@ void main() {
 
   // ── SkinTone enum ──────────────────────────────────────────────────────────
   group('SkinTone enum', () {
-    test('all tones have non-empty labels', () {
-      for (final t in SkinTone.values) {
-        expect(t.label, isNotEmpty);
-      }
-    });
-
     test('SkinTone.none has null targetHue', () {
       expect(SkinTone.none.targetHue, isNull);
     });

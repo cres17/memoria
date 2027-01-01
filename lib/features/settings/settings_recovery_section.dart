@@ -233,8 +233,7 @@ class _SettingsRecoverySectionState extends State<SettingsRecoverySection> {
                       Text(
                         S.get('settings.recovery'),
                         style: const TextStyle(
-                          fontFamily: 'NotoSerif',
-                          fontSize: 15,
+                          fontSize: 16,
                           fontWeight: FontWeight.w500,
                           color: AppColors.textOnDark,
                         ),
@@ -245,8 +244,7 @@ class _SettingsRecoverySectionState extends State<SettingsRecoverySection> {
                             .get('settings.recovery_sub')
                             .replaceAll('{n}', '${_pending.length}'),
                         style: const TextStyle(
-                          fontFamily: 'NotoSerif',
-                          fontSize: 13,
+                          fontSize: 15,
                           color: AppColors.textOnDarkTert,
                         ),
                       ),

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'editor_chip.dart';
 import 'editor_slider.dart';
+import 'round_icon_button.dart';
 
 class AdjustSliderItem {
   final String label;
@@ -59,18 +59,18 @@ class AdjustSlider extends StatelessWidget {
   }
 }
 
-/// 조절할 항목을 칩으로 고르고, 고른 항목 하나만 슬라이더로 보여 준다.
+/// 조절할 항목을 그림 단추로 고르고, 고른 항목 하나만 슬라이더로 보여 준다.
 ///
-/// 항목이 많아도 두 줄이면 되어 사진이 그만큼 크게 보인다.
+/// 비슷한 그림이 많아 이름을 함께 적는다. 값을 바꾼 항목에는 점이 붙는다.
 class AdjustParamsPanel extends StatelessWidget {
   final List<AdjustSliderItem> items;
   final int selectedIndex;
   final ValueChanged<int> onSelectIndex;
 
-  /// 칩 줄 끝에 이어 붙는, 켜고 끄는 항목(예: 흑백).
+  /// 단추 줄 끝에 이어 붙는, 켜고 끄는 항목(예: 흑백).
   final List<Widget> toggles;
 
-  /// 칩 줄 오른쪽에 고정되는 단추(예: 조정 저장).
+  /// 단추 줄 오른쪽에 고정되는 단추(예: 조정 저장).
   final List<Widget> trailing;
 
   const AdjustParamsPanel({
@@ -89,17 +89,20 @@ class AdjustParamsPanel extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
               child: SizedBox(
-                height: EditorChip.height,
+                height: RoundIconButton.heightWithCaption(context),
                 child: ListView(
                   scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
                   children: [
                     for (var i = 0; i < items.length; i++)
-                      EditorChip(
+                      RoundIconButton(
+                        icon: Icon(items[i].icon ?? Icons.tune_rounded),
                         label: items[i].label,
+                        caption: true,
                         selected: i == index,
                         changed: items[i].isChanged,
                         onTap: () => onSelectIndex(i),
@@ -114,7 +117,7 @@ class AdjustParamsPanel extends StatelessWidget {
           ],
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
           child: AdjustSlider(item: items[index], showLabel: false),
         ),
       ],

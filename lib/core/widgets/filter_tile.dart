@@ -28,7 +28,7 @@ class FilterTile extends StatelessWidget {
       width +
       6 +
       // 글자 줄은 소수점 높이를 올려 잡으므로 한 점 여유를 둔다.
-      (MediaQuery.textScalerOf(context).scale(13) * 1.35).ceilToDouble() +
+      (MediaQuery.textScalerOf(context).scale(15) * 1.35).ceilToDouble() +
       1;
 
   @override
@@ -56,7 +56,7 @@ class FilterTile extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontSize: 13,
+                  fontSize: 15,
                   height: 1.35,
                   fontWeight: FontWeight.w600,
                   color: AppColors.textPrimary,
@@ -102,7 +102,7 @@ class _EmptySample extends StatelessWidget {
   Widget build(BuildContext context) => const ColoredBox(
         color: AppColors.mintSoft,
         child: Center(
-          child: Icon(Icons.photo_filter_outlined, color: AppColors.oceanMist),
+          child: Icon(Icons.animation_rounded, color: AppColors.oceanMist),
         ),
       );
 }

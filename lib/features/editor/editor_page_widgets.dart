@@ -1,13 +1,13 @@
 part of 'editor_page.dart';
 
-/// 위쪽 줄의 단추. 테두리 없이 그림만 보이고, 눌리는 자리는 48×48이다.
+/// 그림만 있는 단추. 동그란 바탕으로 눌리는 것임을 보이고, 눌리는 자리는 48×48이다.
 class _EditorIconButton extends StatelessWidget {
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
   final bool enabled;
 
-  /// 이 줄에서 하나뿐인 마무리 단추. 초록 바탕으로 눈에 띄게 한다.
+  /// 이 줄에서 하나뿐인 마무리 단추. 주황 바탕으로 눈에 띄게 한다.
   final bool primary;
 
   const _EditorIconButton({
@@ -18,6 +18,9 @@ class _EditorIconButton extends StatelessWidget {
     this.enabled = true,
     this.primary = false,
   });
+
+  /// 보이는 동그라미의 지름.
+  static const double face = 42;
 
   @override
   Widget build(BuildContext context) {
@@ -32,102 +35,68 @@ class _EditorIconButton extends StatelessWidget {
         constraints: const BoxConstraints.tightFor(width: 48, height: 48),
         padding: EdgeInsets.zero,
         iconSize: 24,
-        color: Colors.white,
-        disabledColor: Colors.white38,
+        color: primary ? EditorColors.onAccent : EditorColors.text,
+        // 쓸 수 없을 때도 자리는 지키되, 눌리지 않는 것이 보이게 흐리게 둔다.
+        disabledColor: const Color(0xFF8A837E),
         onPressed: enabled ? onTap : null,
-        icon: primary
-            ? Container(
-                width: 36,
-                height: 36,
-                decoration: const BoxDecoration(
-                  color: AppColors.accentOnDark,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(icon, size: 21, color: AppColors.oceanFoam),
-              )
-            : Icon(icon),
+        icon: Container(
+          width: face,
+          height: face,
+          decoration: BoxDecoration(
+            color: primary
+                ? EditorColors.accent
+                : enabled
+                    ? EditorColors.control
+                    : Colors.transparent,
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon),
+        ),
       ),
     );
   }
 }
 
-/// 자주 찾는 도구 한 칸.
-class _DockButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool changed;
-
-  /// 도구가 아니라 목록을 고치는 칸이라 옅게 보여 준다.
-  final bool subtle;
+/// 편집을 마치는 단추. 이 화면에서 하나뿐인 주황 바탕의 글자 단추다.
+class _SaveButton extends StatelessWidget {
   final VoidCallback onTap;
 
-  const _DockButton({
-    required this.icon,
-    required this.label,
-    this.changed = false,
-    this.subtle = false,
-    required this.onTap,
-  });
+  const _SaveButton({required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    final color = subtle ? AppColors.textSecondary : AppColors.textPrimary;
-    return Pressable(
-      label: label,
-      value: changed ? S.get('editor.changed') : null,
-      onTap: () {
-        hapticLight();
-        onTap();
-      },
-      child: SizedBox(
-        width: 68,
-        child: Column(
-          children: [
-            Container(
-              width: 52,
-              height: 52,
+    final label = S.get('editor.save_to_photos');
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: Pressable(
+        label: label,
+        onTap: onTap,
+        child: SizedBox(
+          width: 64,
+          height: 48,
+          child: Center(
+            child: Container(
+              height: _EditorIconButton.face,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
               decoration: BoxDecoration(
-                color: subtle ? Colors.transparent : Colors.white,
-                borderRadius: BorderRadius.circular(15),
-                border: Border.all(color: AppColors.oceanNavy),
+                color: EditorColors.accent,
+                borderRadius: BorderRadius.circular(21),
               ),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Icon(icon, size: 24, color: color),
-                  if (changed)
-                    Positioned(
-                      top: 6,
-                      right: 6,
-                      child: Container(
-                        width: 8,
-                        height: 8,
-                        decoration: const BoxDecoration(
-                          color: AppColors.accentMark,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 4),
-            Expanded(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                alignment: Alignment.topCenter,
                 child: Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: 'NotoSerif',
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: color,
+                  S.get('editor.save'),
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: EditorColors.onAccent,
                   ),
                 ),
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -174,7 +143,7 @@ class _ColorDot extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: selected ? AppColors.oceanFoam : Colors.transparent,
+                  color: selected ? EditorColors.accent : Colors.transparent,
                   width: 2,
                 ),
               ),
@@ -182,73 +151,10 @@ class _ColorDot extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: color,
-                  border: Border.all(color: AppColors.cloudMist),
+                  border: Border.all(color: EditorColors.line),
                 ),
               ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 돌리기·뒤집기처럼 누르면 바로 바뀌는 단추. 그림 아래에 짧은 이름을 붙인다.
-class _ActionIconButton extends StatelessWidget {
-  final Widget icon;
-  final String label;
-  final bool active;
-  final VoidCallback onTap;
-
-  const _ActionIconButton({
-    required this.icon,
-    required this.label,
-    this.active = false,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    void press() {
-      hapticLight();
-      onTap();
-    }
-
-    return Semantics(
-      button: true,
-      toggled: active,
-      label: label,
-      excludeSemantics: true,
-      onTap: press,
-      child: InkResponse(
-        onTap: press,
-        radius: 36,
-        child: SizedBox(
-          height: 54,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              IconTheme(
-                data: IconThemeData(
-                  size: 25,
-                  color: active ? AppColors.oceanFoam : AppColors.textSecondary,
-                ),
-                child: icon,
-              ),
-              const SizedBox(height: 3),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: 'NotoSerif',
-                    fontSize: 12,
-                    fontWeight: active ? FontWeight.w800 : FontWeight.w500,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ),
-            ],
           ),
         ),
       ),
@@ -303,24 +209,21 @@ class _SubTabBtn extends StatelessWidget {
         duration: AppMotion.duration(context, AppMotion.panel),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(
-          color: selected ? AppColors.oceanFoam : AppColors.oceanNavy,
-          borderRadius: BorderRadius.circular(10),
+          color: selected ? EditorColors.accent : EditorColors.control,
+          borderRadius: BorderRadius.circular(20),
         ),
         child: Row(
           children: [
             Icon(icon,
                 size: 14,
-                color:
-                    selected ? AppColors.cloudWhite : AppColors.textOnDarkTert),
+                color: selected ? EditorColors.onAccent : EditorColors.text),
             const SizedBox(width: 5),
             Text(
               label,
               style: TextStyle(
-                fontFamily: 'NotoSerif',
-                fontSize: 13,
+                fontSize: 15,
                 fontWeight: FontWeight.w600,
-                color:
-                    selected ? AppColors.cloudWhite : AppColors.textOnDarkTert,
+                color: selected ? EditorColors.onAccent : EditorColors.text,
               ),
             ),
           ],
@@ -386,7 +289,7 @@ class _EffectsPanel extends StatelessWidget {
       children: [
         // 이펙트 선택 스크롤 행
         SizedBox(
-          height: 80,
+          height: 88,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -458,15 +361,14 @@ class _GroupDivider extends StatelessWidget {
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Container(width: 1.5, height: 32, color: Colors.black26),
+        Container(width: 1.5, height: 32, color: EditorColors.line),
         const SizedBox(height: 4),
         Text(
           label,
           style: const TextStyle(
-            fontFamily: 'NotoSerif',
-            fontSize: 12,
+            fontSize: 13,
             fontWeight: FontWeight.bold,
-            color: AppColors.textSecondary,
+            color: EditorColors.textDim,
           ),
         ),
       ],
@@ -551,12 +453,12 @@ class _EffectChipState extends State<_EffectChip> {
       onTap: widget.onTap,
       child: AnimatedContainer(
         duration: AppMotion.duration(context, AppMotion.panel),
-        width: 84,
+        width: 96,
         decoration: BoxDecoration(
-          color: AppColors.cloudWhite,
+          color: EditorColors.control,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: widget.selected ? AppColors.oceanFoam : AppColors.oceanNavy,
+            color: widget.selected ? EditorColors.accent : Colors.transparent,
             width: 2,
           ),
         ),
@@ -568,8 +470,8 @@ class _EffectChipState extends State<_EffectChip> {
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(7),
                 child: SizedBox(
-                  width: 74,
-                  height: 39,
+                  width: 84,
+                  height: 50,
                   child: FutureBuilder<Uint8List?>(
                     future: _thumbnail(),
                     builder: (context, snapshot) {
@@ -583,7 +485,7 @@ class _EffectChipState extends State<_EffectChip> {
                         );
                       }
                       return Container(
-                        color: AppColors.mintSoft,
+                        color: EditorColors.control,
                         alignment: Alignment.center,
                         child:
                             snapshot.connectionState == ConnectionState.waiting
@@ -592,13 +494,13 @@ class _EffectChipState extends State<_EffectChip> {
                                     height: 14,
                                     child: CircularProgressIndicator(
                                       strokeWidth: 1.6,
-                                      color: AppColors.oceanFoam,
+                                      color: EditorColors.accent,
                                     ),
                                   )
                                 : Icon(
                                     _iconFor(widget.effect),
                                     size: 20,
-                                    color: AppColors.oceanFoam,
+                                    color: EditorColors.accent,
                                   ),
                       );
                     },
@@ -612,18 +514,13 @@ class _EffectChipState extends State<_EffectChip> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontFamily: 'NotoSerif',
-                fontSize: 12,
+                fontSize: 13,
                 height: 1.1,
                 fontWeight: widget.selected ? FontWeight.bold : FontWeight.w600,
-                color: widget.selected
-                    ? AppColors.oceanFoam
-                    : AppColors.textSecondary,
+                color:
+                    widget.selected ? EditorColors.accent : EditorColors.text,
               ),
             ),
-            if (widget.selected)
-              const Icon(Icons.check_circle_rounded,
-                  size: 12, color: AppColors.oceanFoam),
           ],
         ),
       ),
@@ -653,7 +550,7 @@ class _EffectChipState extends State<_EffectChip> {
       case ArtisticEffect.hdrStrong:
         return Icons.hdr_on_rounded;
       case ArtisticEffect.glamourGlow:
-        return Icons.auto_awesome_rounded;
+        return Icons.light_mode_rounded;
       case ArtisticEffect.grunge:
         return Icons.texture_rounded;
     }
@@ -697,7 +594,7 @@ class _PortraitPanel extends StatelessWidget {
             children: [
               for (final tone in SkinTone.values)
                 EditorChip(
-                  label: tone.label,
+                  label: S.get('skin.${tone.name}'),
                   selected: tone == skinTone,
                   onTap: () => onSkinTone(tone),
                 ),
@@ -729,7 +626,7 @@ class _PortraitPanel extends StatelessWidget {
           margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           decoration: BoxDecoration(
-            color: AppColors.mintSoft,
+            color: EditorColors.control,
             borderRadius: BorderRadius.circular(12),
           ),
           child: Row(
@@ -746,9 +643,9 @@ class _PortraitPanel extends StatelessWidget {
                 child: Text(
                   message,
                   style: const TextStyle(
-                    fontSize: 12,
+                    fontSize: 13,
                     height: 1.35,
-                    color: AppColors.textSecondary,
+                    color: EditorColors.textDim,
                   ),
                 ),
               ),
@@ -927,27 +824,23 @@ class _CreativePanelState extends State<_CreativePanel> {
           child: GestureDetector(
             onTap: widget.onPickBlend,
             child: Container(
-              height: 44,
+              height: 52,
               decoration: BoxDecoration(
-                color: AppColors.oceanNavy,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                    color: AppColors.oceanFoam.withValues(alpha: 0.3)),
+                color: EditorColors.control,
+                borderRadius: BorderRadius.circular(14),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   const Icon(Icons.add_photo_alternate_rounded,
-                      size: 18, color: AppColors.oceanFoam),
+                      size: 24, color: EditorColors.accent),
                   const SizedBox(width: 8),
                   Text(
                     widget.blendImagePath != null
                         ? S.get('editor.change_image')
                         : S.get('editor.select_image'),
                     style: const TextStyle(
-                        fontFamily: 'NotoSerif',
-                        fontSize: 13,
-                        color: AppColors.oceanFoam),
+                        fontSize: 15, color: EditorColors.accent),
                   ),
                 ],
               ),
@@ -1012,19 +905,19 @@ class _CreativePanelState extends State<_CreativePanel> {
                 width: 64,
                 margin: const EdgeInsets.only(right: 8),
                 decoration: BoxDecoration(
-                  color: sel ? AppColors.oceanFoam : AppColors.cloudWhite,
+                  color: sel ? EditorColors.accent : EditorColors.control,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                      color: sel ? AppColors.oceanFoam : AppColors.oceanNavy),
+                      color: sel ? EditorColors.accent : EditorColors.line),
                 ),
                 child: Center(
                     child: Text(S.get('editor.none'),
                         style: TextStyle(
-                            fontFamily: 'NotoSerif',
-                            fontSize: 12,
+                            fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color:
-                                sel ? Colors.white : AppColors.textPrimary))),
+                            color: sel
+                                ? EditorColors.onAccent
+                                : EditorColors.text))),
               ),
             );
           }
@@ -1042,7 +935,7 @@ class _CreativePanelState extends State<_CreativePanel> {
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: sel ? AppColors.oceanFoam : Colors.transparent,
+                  color: sel ? EditorColors.accent : Colors.transparent,
                   width: 2,
                 ),
               ),
@@ -1051,7 +944,7 @@ class _CreativePanelState extends State<_CreativePanel> {
                 child: Image.asset(_frameAssets[idx],
                     fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) =>
-                        Container(color: AppColors.oceanNavy)),
+                        Container(color: EditorColors.line)),
               ),
             ),
           );
@@ -1069,16 +962,12 @@ class _CreativePanelState extends State<_CreativePanel> {
           TextField(
             controller: _textController,
             onChanged: widget.onText,
-            style: const TextStyle(
-                fontFamily: 'NotoSerif',
-                fontSize: 14,
-                color: AppColors.textOnDark),
+            style: const TextStyle(fontSize: 16, color: EditorColors.text),
             decoration: InputDecoration(
               hintText: S.get('editor.text_input_hint'),
-              hintStyle: const TextStyle(
-                  fontFamily: 'NotoSerif', color: AppColors.textOnDarkTert),
+              hintStyle: const TextStyle(color: EditorColors.textDim),
               filled: true,
-              fillColor: AppColors.oceanNavy,
+              fillColor: EditorColors.control,
               border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide.none),
@@ -1091,9 +980,8 @@ class _CreativePanelState extends State<_CreativePanel> {
             child: Text(
               S.get('editor.text_overlay_hint'),
               style: const TextStyle(
-                fontFamily: 'NotoSerif',
-                fontSize: 12,
-                color: AppColors.textOnDarkTert,
+                fontSize: 13,
+                color: EditorColors.textDim,
               ),
             ),
           ),
@@ -1111,12 +999,10 @@ class _CreativePanelState extends State<_CreativePanel> {
                   width: 48,
                   child: Text(S.get('editor.font'),
                       style: const TextStyle(
-                          fontFamily: 'NotoSerif',
-                          fontSize: 12,
-                          color: AppColors.textOnDarkSub))),
+                          fontSize: 13, color: EditorColors.textDim))),
               Expanded(
                 child: SizedBox(
-                  height: 32,
+                  height: 44,
                   child: ListView(
                     scrollDirection: Axis.horizontal,
                     children: TextRasterizer.presetFonts.map((font) {
@@ -1131,27 +1017,22 @@ class _CreativePanelState extends State<_CreativePanel> {
                               AppMotion.duration(context, AppMotion.panel),
                           margin: const EdgeInsets.only(right: 6),
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 4),
+                              horizontal: 14, vertical: 4),
                           decoration: BoxDecoration(
                             color: sel
-                                ? AppColors.oceanFoam
-                                : AppColors.cloudWhite,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: sel
-                                  ? AppColors.oceanFoam
-                                  : AppColors.oceanNavy,
-                            ),
+                                ? EditorColors.accent
+                                : EditorColors.control,
+                            borderRadius: BorderRadius.circular(20),
                           ),
                           alignment: Alignment.center,
                           child: Text(
                             font,
                             style: TextStyle(
                               fontFamily: font,
-                              fontSize: 12,
+                              fontSize: 13,
                               color: sel
-                                  ? AppColors.cloudWhite
-                                  : AppColors.textOnDarkSub,
+                                  ? EditorColors.onAccent
+                                  : EditorColors.text,
                             ),
                           ),
                         ),
@@ -1167,9 +1048,7 @@ class _CreativePanelState extends State<_CreativePanel> {
             children: [
               Text(S.get('editor.color'),
                   style: const TextStyle(
-                      fontFamily: 'NotoSerif',
-                      fontSize: 12,
-                      color: AppColors.textOnDarkSub)),
+                      fontSize: 13, color: EditorColors.textDim)),
               const SizedBox(width: 12),
               Expanded(
                 child: SingleChildScrollView(
@@ -1317,7 +1196,7 @@ class _SplitLabel extends StatelessWidget {
         child: Text(
           text,
           style: const TextStyle(
-              color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+              color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
         ),
       ),
     );

@@ -23,6 +23,14 @@ extension _EditorRuntimeActions on _EditorPageState {
     }
   }
 
+  void _openInitialTool() {
+    if (widget.imagePath == null) return;
+    for (final tool in _tools) {
+      if (tool.id != widget.initialToolId) continue;
+      _activateTool(tool.id, tool.label);
+    }
+  }
+
   Future<void> _saveFavoriteTools() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -127,6 +135,7 @@ extension _EditorRuntimeActions on _EditorPageState {
       if (mounted && _history.operations.isEmpty && _selectedPreset != null) {
         _commitFilter();
       }
+      if (mounted) _openInitialTool();
     } catch (error, stackTrace) {
       ErrorLogger.log(
         'Editor initialization degraded to built-in presets',
@@ -1256,8 +1265,7 @@ extension _EditorRuntimeActions on _EditorPageState {
 
   /// 저장은 대개 편집의 끝이다. 그다음에 할 만한 일을 바로 고르게 한다.
   Future<void> _showAfterSave() async {
-    final next = await showModalBottomSheet<AfterSaveAction>(
-      context: context,
+    final next = await _showEditorSheet<AfterSaveAction>(
       builder: (_) => AfterSaveSheet(
         canApplyToMore: !RemoteConfigService.instance.current.batchDisabled,
       ),
@@ -1279,7 +1287,7 @@ extension _EditorRuntimeActions on _EditorPageState {
   Future<EditorExportRequest> _buildExportRequest(
       EditorMediaExportAttempt attempt) async {
     final fullDecoded = await _decodedSourceImage();
-    // 하늘 도구를 연 채로 내보내도 영역 확인용 초록 표시는 결과에 들어가지 않는다.
+    // 하늘 도구를 연 채로 내보내도 영역 확인용 주황 표시는 결과에 들어가지 않는다.
     final recipe = _currentRenderRecipe(forExport: true);
     final resources = fullDecoded == null
         ? const EditorPreparedResources(
@@ -1420,10 +1428,6 @@ extension _EditorRuntimeActions on _EditorPageState {
         content: TextField(
           controller: ctrl,
           autofocus: true,
-          style: const TextStyle(
-            fontFamily: 'NotoSerif',
-            color: AppColors.textPrimary,
-          ),
           decoration: InputDecoration(
             hintText: S.get('editor.adjustment_preset_name'),
           ),
@@ -1442,8 +1446,7 @@ extension _EditorRuntimeActions on _EditorPageState {
   }
 
   void _showLoadAdjustmentSheet() {
-    showModalBottomSheet<void>(
-      context: context,
+    _showEditorSheet<void>(
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) => SafeArea(
           top: false,
@@ -1455,7 +1458,7 @@ extension _EditorRuntimeActions on _EditorPageState {
                 width: 36,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: AppColors.textOnDarkTert,
+                  color: EditorColors.textDim,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -1467,10 +1470,9 @@ extension _EditorRuntimeActions on _EditorPageState {
                     Text(
                       S.get('editor.adjustment_presets'),
                       style: const TextStyle(
-                        fontFamily: 'NotoSerif',
-                        fontSize: 16,
+                        fontSize: 17,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.textOnDark,
+                        color: EditorColors.text,
                       ),
                     ),
                   ],
@@ -1483,18 +1485,16 @@ extension _EditorRuntimeActions on _EditorPageState {
                     title: Text(
                       adj.name,
                       style: const TextStyle(
-                        fontFamily: 'NotoSerif',
-                        fontSize: 14,
+                        fontSize: 16,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.textOnDark,
+                        color: EditorColors.text,
                       ),
                     ),
                     subtitle: Text(
                       _formatAdjSummary(adj.params),
                       style: const TextStyle(
-                        fontFamily: 'NotoSerif',
-                        fontSize: 12,
-                        color: AppColors.textOnDarkTert,
+                        fontSize: 13,
+                        color: EditorColors.textDim,
                       ),
                     ),
                     trailing: Row(
@@ -1512,7 +1512,7 @@ extension _EditorRuntimeActions on _EditorPageState {
                           child: Container(
                             padding: const EdgeInsets.all(8),
                             child: const Icon(Icons.delete_outline_rounded,
-                                color: AppColors.textOnDarkTert, size: 20),
+                                color: EditorColors.textDim, size: 20),
                           ),
                         ),
                         const SizedBox(width: 4),
@@ -1525,16 +1525,15 @@ extension _EditorRuntimeActions on _EditorPageState {
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 14, vertical: 8),
                             decoration: BoxDecoration(
-                              color: AppColors.oceanFoam,
+                              color: EditorColors.accent,
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(
                               S.get('editor.apply'),
                               style: const TextStyle(
-                                fontFamily: 'NotoSerif',
-                                fontSize: 13,
+                                fontSize: 15,
                                 fontWeight: FontWeight.w700,
-                                color: AppColors.cloudWhite,
+                                color: EditorColors.onAccent,
                               ),
                             ),
                           ),
@@ -1623,13 +1622,13 @@ extension _EditorRuntimeActions on _EditorPageState {
 
   Widget _buildSkyModelCard() {
     final state = AiManager.instance.stateOf(kModelSkySeg.key);
-    const textStyle = TextStyle(fontSize: 12, color: AppColors.textSecondary);
+    const textStyle = TextStyle(fontSize: 13, color: EditorColors.textDim);
     final Widget content;
     if (_skyModelReady && !_skyModelFailed) {
       content = Row(
         children: [
           const Icon(Icons.check_circle_outline_rounded,
-              size: 16, color: AppColors.oceanFoam),
+              size: 16, color: EditorColors.accent),
           const SizedBox(width: 6),
           Expanded(
             child: Text(S.get('editor.sky_model_ready'), style: textStyle),
@@ -1817,17 +1816,16 @@ extension _EditorRuntimeActions on _EditorPageState {
   }
 
   void _showLookMenu() {
-    showModalBottomSheet<void>(
-      context: context,
+    _showEditorSheet<void>(
       builder: (ctx) => SafeArea(
         top: false,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: Icon(shareIcon(), color: AppColors.textOnDark),
+              leading: Icon(shareIcon(), color: EditorColors.text),
               title: Text(S.get('editor.share'),
-                  style: const TextStyle(color: AppColors.textOnDark)),
+                  style: const TextStyle(color: EditorColors.text)),
               onTap: () {
                 Navigator.pop(ctx);
                 _export(share: true);
@@ -1835,26 +1833,24 @@ extension _EditorRuntimeActions on _EditorPageState {
             ),
             ListTile(
               leading: Icon(Icons.vertical_split_rounded,
-                  color: _splitCompare
-                      ? AppColors.accentMark
-                      : AppColors.textOnDark),
+                  color:
+                      _splitCompare ? EditorColors.accent : EditorColors.text),
               title: Text(
                   S.get(_splitCompare ? 'editor.split_off' : 'editor.split_on'),
-                  style: const TextStyle(color: AppColors.textOnDark)),
+                  style: const TextStyle(color: EditorColors.text)),
               subtitle: Text(S.get('editor.split_hint'),
-                  style: const TextStyle(color: AppColors.textOnDarkTert)),
+                  style: const TextStyle(color: EditorColors.textDim)),
               onTap: () {
                 Navigator.pop(ctx);
                 _toggleSplitCompare();
               },
             ),
             ListTile(
-              leading:
-                  const Icon(Icons.copy_rounded, color: AppColors.textOnDark),
+              leading: const Icon(Icons.copy_rounded, color: EditorColors.text),
               title: Text(S.get('editor.look_copy'),
-                  style: const TextStyle(color: AppColors.textOnDark)),
+                  style: const TextStyle(color: EditorColors.text)),
               subtitle: Text(S.get('editor.look_copy_hint'),
-                  style: const TextStyle(color: AppColors.textOnDarkTert)),
+                  style: const TextStyle(color: EditorColors.textDim)),
               onTap: () {
                 Navigator.pop(ctx);
                 _copyLook();
@@ -1864,18 +1860,18 @@ extension _EditorRuntimeActions on _EditorPageState {
               enabled: _lookClipboard != null,
               leading: Icon(Icons.paste_rounded,
                   color: _lookClipboard != null
-                      ? AppColors.textOnDark
-                      : AppColors.textOnDarkTert),
+                      ? EditorColors.text
+                      : EditorColors.textDim),
               title: Text(S.get('editor.look_paste'),
                   style: TextStyle(
                       color: _lookClipboard != null
-                          ? AppColors.textOnDark
-                          : AppColors.textOnDarkTert)),
+                          ? EditorColors.text
+                          : EditorColors.textDim)),
               subtitle: Text(
                   S.get(_lookClipboard != null
                       ? 'editor.look_paste_hint'
                       : 'editor.look_paste_empty'),
-                  style: const TextStyle(color: AppColors.textOnDarkTert)),
+                  style: const TextStyle(color: EditorColors.textDim)),
               onTap: _lookClipboard == null
                   ? null
                   : () {
@@ -2003,7 +1999,7 @@ extension _EditorRuntimeActions on _EditorPageState {
             : Text('$number',
                 style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 12,
+                    fontSize: 13,
                     fontWeight: FontWeight.w700)),
       ),
     );
@@ -2132,90 +2128,75 @@ extension _EditorRuntimeActions on _EditorPageState {
         width: 8,
         height: 8,
         decoration: const BoxDecoration(
-          color: AppColors.accentMark,
+          color: EditorColors.accent,
           shape: BoxShape.circle,
         ),
       );
 
-  /// 도구 타일 높이: 아이콘 + 간격 + 12pt 라벨 두 줄 + 위아래 여백.
-  /// 시스템 글자 크기 설정을 반영한다.
-  double _toolTileExtent(BuildContext context, {required double iconSize}) {
-    final line = MediaQuery.textScalerOf(context).scale(12) * 1.45;
-    return iconSize + 6 + line * 2 + 8;
+  /// 도구 타일 높이: 단추 + 간격 + 이름 + 아래 여백. 이름이 한 줄에 다 들어가면
+  /// 한 줄만큼만 잡는다. 시스템 글자 크기 설정을 반영한다.
+  /// [cell]은 한 칸의 너비다.
+  double _toolTileExtent(BuildContext context, double cell) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final wraps = _gridTools.any((tool) =>
+        !ToolLabel.fitsOneLine(context, tool.label, scaler, cell - 4));
+    return RoundIconButton.size +
+        6 +
+        (scaler.scale(13) * 1.45).ceilToDouble() * (wraps ? 2 : 1) +
+        10;
   }
 
-  Widget _buildToolTile(EditorToolDefinition tool) {
-    final modified = _isToolModified(tool.id);
-    return Pressable(
-      label: tool.label,
-      value: modified ? S.get('editor.changed') : null,
-      onTap: () {
-        hapticLight();
-        _activateTool(tool.id, tool.label);
-      },
-      child: SizedBox.expand(
+  Widget _buildToolTile(EditorToolDefinition tool) => _toolTile(
         key: ValueKey('editor-tool-${tool.id}'),
-        child: Stack(
-          children: [
-            // 이름이 한 줄이든 두 줄이든 아이콘은 같은 높이에 둔다.
-            Align(
-              alignment: Alignment.topCenter,
-              child: Column(
-                children: [
-                  const SizedBox(height: 4),
-                  Icon(
-                    tool.icon,
-                    size: 24,
-                    color: AppColors.textPrimary,
-                  ),
-                  const SizedBox(height: 6),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    child: ToolLabel(tool.label),
-                  ),
-                ],
-              ),
-            ),
-            if (modified) Positioned(top: 0, right: 14, child: _modifiedDot()),
-          ],
-        ),
-      ),
-    );
-  }
+        icon: tool.icon,
+        label: tool.label,
+        changed: _isToolModified(tool.id),
+        onTap: () {
+          hapticLight();
+          _activateTool(tool.id, tool.label);
+        },
+      );
 
-  Widget _buildNavTabBody(String label, IconData icon, bool active) {
-    final color = active ? AppColors.oceanFoam : AppColors.textSecondary;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-      child: AnimatedContainer(
-        duration: AppMotion.duration(context, AppMotion.panel),
-        curve: AppMotion.easeOut,
-        height: 40,
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          color: active ? AppColors.oceanBlue : Colors.transparent,
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 20, color: color),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontFamily: 'NotoSerif',
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: color,
-                ),
-              ),
-            ],
+  Widget _toolTile({
+    required Key key,
+    required IconData icon,
+    required String label,
+    bool changed = false,
+    bool outlined = false,
+    required VoidCallback onTap,
+  }) {
+    return Pressable(
+      label: label,
+      value: changed ? S.get('editor.changed') : null,
+      onTap: onTap,
+      child: Column(
+        key: key,
+        children: [
+          Container(
+            width: RoundIconButton.size,
+            height: RoundIconButton.size,
+            decoration: BoxDecoration(
+              color: outlined ? Colors.transparent : EditorColors.control,
+              borderRadius: BorderRadius.circular(16),
+              border: outlined
+                  ? Border.all(color: EditorColors.line, width: 1.5)
+                  : null,
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Icon(icon, size: 27, color: EditorColors.text),
+                if (changed)
+                  Positioned(top: 6, right: 6, child: _modifiedDot()),
+              ],
+            ),
           ),
-        ),
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: ToolLabel(label),
+          ),
+        ],
       ),
     );
   }

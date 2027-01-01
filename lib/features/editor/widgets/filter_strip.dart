@@ -46,7 +46,7 @@ class FilterStrip extends StatefulWidget {
 }
 
 class _FilterStripState extends State<FilterStrip> {
-  static const _tileWidth = 72.0;
+  static const _tileWidth = 84.0;
   static const _tileGap = 10.0;
   static const _sidePadding = 16.0;
 
@@ -121,7 +121,10 @@ class _FilterStripState extends State<FilterStrip> {
   Widget build(BuildContext context) {
     final presets = _ordered;
     return SizedBox(
-      height: 100,
+      // 견본은 정사각형, 그 아래 이름 한 줄. 시스템 글자 크기를 따른다.
+      height: _tileWidth +
+          14 +
+          (MediaQuery.textScalerOf(context).scale(13) * 1.35).ceilToDouble(),
       child: ListView.builder(
         controller: _scroll,
         scrollDirection: Axis.horizontal,
@@ -144,11 +147,11 @@ class _FilterStripState extends State<FilterStrip> {
         selected: false,
         name: S.get('home.tone'),
         child: const ColoredBox(
-          color: AppColors.oceanBlue,
+          color: EditorColors.control,
           child: Icon(
             Icons.colorize_rounded,
-            color: AppColors.oceanFoam,
-            size: 26,
+            color: EditorColors.accent,
+            size: 30,
           ),
         ),
       ),
@@ -163,7 +166,8 @@ class _FilterStripState extends State<FilterStrip> {
     final name = original ? S.get('tone.original') : preset.name;
     widget.onThumbnailNeeded?.call(preset);
     return Pressable(
-      label: name,
+      // 이름만으로는 어느 카메라의 색인지 알기 어려워 낭독기에는 함께 읽어 준다.
+      label: preset.brand == null ? name : '${preset.brand!.wordmark} $name',
       selected: selected,
       onTap: () {
         hapticLight();
@@ -181,7 +185,6 @@ class _FilterStripState extends State<FilterStrip> {
         child: _FilterThumbnail(
           preset: preset,
           bytes: widget.thumbnails[preset.id],
-          selected: selected,
           isFavorite: favorite,
         ),
       ),
@@ -201,7 +204,7 @@ class _FilterStripState extends State<FilterStrip> {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: selected ? AppColors.oceanFoam : Colors.transparent,
+          color: selected ? EditorColors.accent : Colors.transparent,
           width: 2.5,
         ),
       ),
@@ -218,10 +221,10 @@ class _FilterStripState extends State<FilterStrip> {
           Text(
             name,
             style: TextStyle(
-              fontFamily: 'NotoSerif',
-              fontSize: 12,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-              color: selected ? AppColors.oceanFoam : AppColors.textSecondary,
+              fontSize: 13,
+              height: 1.35,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: selected ? EditorColors.accent : EditorColors.text,
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -236,13 +239,11 @@ class _FilterStripState extends State<FilterStrip> {
 class _FilterThumbnail extends StatelessWidget {
   final FilterPreset preset;
   final Uint8List? bytes;
-  final bool selected;
   final bool isFavorite;
 
   const _FilterThumbnail({
     required this.preset,
     required this.bytes,
-    required this.selected,
     required this.isFavorite,
   });
 
@@ -274,33 +275,6 @@ class _FilterThumbnail extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         image,
-        if (selected)
-          Container(
-            color: AppColors.oceanFoam.withValues(alpha: 0.15),
-          ),
-        if (preset.brand != null)
-          Positioned(
-            top: 4,
-            left: 4,
-            child: Container(
-              key: ValueKey('filter-brand-${preset.id}'),
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.62),
-                borderRadius: BorderRadius.circular(4),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
-              ),
-              child: Text(
-                preset.brand!.wordmark,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 6.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.35,
-                ),
-              ),
-            ),
-          ),
         if (isFavorite)
           Positioned(
             top: 4,
@@ -314,7 +288,7 @@ class _FilterThumbnail extends StatelessWidget {
               child: const Icon(
                 Icons.star_rounded,
                 color: AppColors.accentOnDark,
-                size: 12,
+                size: 16,
               ),
             ),
           ),
@@ -324,10 +298,10 @@ class _FilterThumbnail extends StatelessWidget {
 
   Widget _placeholder() {
     return Container(
-      color: AppColors.oceanNavy,
+      color: EditorColors.line,
       child: const Center(
-        child: Icon(Icons.filter_rounded,
-            color: AppColors.textOnDarkTert, size: 24),
+        child:
+            Icon(Icons.filter_rounded, color: EditorColors.textDim, size: 24),
       ),
     );
   }

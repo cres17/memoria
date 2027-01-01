@@ -9,6 +9,7 @@ import 'package:memoria/core/error/error_handler.dart';
 import 'package:memoria/core/l10n/keep_words.dart';
 import 'package:memoria/core/l10n/strings.dart';
 import 'package:memoria/core/theme/app_colors.dart';
+import 'package:memoria/core/theme/app_theme.dart';
 import 'package:memoria/core/widgets/app_dialog.dart';
 import 'package:memoria/core/widgets/pressable.dart';
 import 'package:memoria/data/repositories/custom_adjustment_repository.dart';
@@ -315,7 +316,8 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) _confirmLeave();
         },
-        child: _buildPage(context),
+        // 편집 화면과 같은 어두운 바탕이라 사진과 필터의 색이 그대로 보인다.
+        child: Theme(data: AppTheme.dark, child: _buildPage(context)),
       );
 
   Widget _buildPage(BuildContext context) {
@@ -339,7 +341,13 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
       body: ListView(
         padding: const EdgeInsets.only(top: 4, bottom: 24),
         children: [
-          _SectionTitle(S.get('batch.photos')),
+          _SectionTitle(
+            _paths.isEmpty
+                ? S.get('batch.photos')
+                : S
+                    .get('batch.photos_count')
+                    .replaceAll('{n}', '${_paths.length}'),
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: _paths.isEmpty ? _buildEmptyPhotos() : _buildPhotoGrid(),
@@ -366,9 +374,9 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
                 keepWords(S.get('batch.scope')),
                 semanticsLabel: S.get('batch.scope'),
                 style: const TextStyle(
-                  fontSize: 13,
+                  fontSize: 15,
                   height: 1.45,
-                  color: AppColors.textSecondary,
+                  color: EditorColors.textDim,
                 ),
               ),
             ),
@@ -381,9 +389,9 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 13,
+                    fontSize: 15,
                     height: 1.4,
-                    color: AppColors.accentError,
+                    color: EditorColors.text,
                   ),
                 ),
               ),
@@ -399,72 +407,56 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
   }
 
   Widget _buildEmptyPhotos() {
-    return Pressable(
-      label: S.get('batch.pick'),
-      onTap: _pick,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
-        decoration: BoxDecoration(
-          color: AppColors.mintSoft,
-          borderRadius: BorderRadius.circular(22),
-        ),
-        child: Column(
-          children: [
-            const Icon(
-              Icons.photo_library_outlined,
-              size: 32,
-              color: AppColors.oceanFoam,
-            ),
-            const SizedBox(height: 10),
-            Text(
-              S.get('batch.pick'),
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              S.get('batch.photos_empty'),
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 13,
-                height: 1.4,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ],
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
+      decoration: BoxDecoration(
+        color: EditorColors.control,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Center(
+        child: FilledButton.icon(
+          onPressed: _pick,
+          icon: const Icon(Icons.add_photo_alternate_rounded),
+          label: Text(S.get('batch.pick'), textAlign: TextAlign.center),
         ),
       ),
     );
   }
 
+  /// 고른 사진들. 마지막 칸은 사진을 다시 고르는 단추다.
   Widget _buildPhotoGrid() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          padding: EdgeInsets.zero,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 4,
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-          ),
-          itemCount: _results.length,
-          itemBuilder: (context, index) => _PhotoTile(result: _results[index]),
-        ),
-        TextButton.icon(
-          onPressed: _running ? null : _pick,
-          icon: const Icon(Icons.photo_library_outlined, size: 20),
-          label: Text(
-            S.get('batch.repick').replaceAll('{n}', '${_paths.length}'),
-          ),
-        ),
-      ],
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: EdgeInsets.zero,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 4,
+        mainAxisSpacing: 8,
+        crossAxisSpacing: 8,
+      ),
+      itemCount: _results.length + (_running ? 0 : 1),
+      itemBuilder: (context, index) => index < _results.length
+          ? _PhotoTile(result: _results[index])
+          : Tooltip(
+              message: S.get('batch.repick'),
+              excludeFromSemantics: true,
+              child: Pressable(
+                label: S.get('batch.repick'),
+                onTap: _pick,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: EditorColors.control,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.add_photo_alternate_rounded,
+                    size: 30,
+                    color: EditorColors.accent,
+                  ),
+                ),
+              ),
+            ),
     );
   }
 
@@ -507,8 +499,8 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
     final cancelled = _count(BatchItemStatus.cancelled);
     return DecoratedBox(
       decoration: const BoxDecoration(
-        color: AppColors.cloudWhite,
-        border: Border(top: BorderSide(color: AppColors.cloudVeil)),
+        color: EditorColors.panel,
+        border: Border(top: BorderSide(color: EditorColors.line)),
       ),
       child: SafeArea(
         top: false,
@@ -539,8 +531,8 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
                                   .get('batch.cancelled')
                                   .replaceAll('{n}', '$cancelled')),
                   style: const TextStyle(
-                    fontSize: 13,
-                    color: AppColors.textSecondary,
+                    fontSize: 15,
+                    color: EditorColors.textDim,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -551,9 +543,9 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
                   child: Text(
                     notice,
                     style: const TextStyle(
-                      fontSize: 13,
+                      fontSize: 15,
                       height: 1.4,
-                      color: AppColors.accentError,
+                      color: EditorColors.text,
                     ),
                   ),
                 ),
@@ -572,6 +564,7 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
                 )
               else
                 FilledButton(
+                  key: const ValueKey('batch-start'),
                   onPressed: canStart ? _start : null,
                   child: Text(
                     _finished
@@ -602,9 +595,9 @@ class _SectionTitle extends StatelessWidget {
         child: Text(
           text,
           style: const TextStyle(
-            fontSize: 16,
+            fontSize: 17,
             fontWeight: FontWeight.w700,
-            color: AppColors.textPrimary,
+            color: EditorColors.text,
           ),
         ),
       );
@@ -622,12 +615,12 @@ class _PhotoTile extends StatelessWidget {
       BatchItemStatus.pending => (null, null, S.get('batch.item_pending')),
       BatchItemStatus.running => (
           Icons.autorenew_rounded,
-          AppColors.accentMark,
+          AppColors.ink,
           S.get('batch.item_running'),
         ),
       BatchItemStatus.done => (
           Icons.check_circle_rounded,
-          AppColors.accentMark,
+          AppColors.ink,
           S.get('batch.item_done'),
         ),
       BatchItemStatus.failed => (
@@ -655,10 +648,10 @@ class _PhotoTile extends StatelessWidget {
               cacheWidth: 240,
               excludeFromSemantics: true,
               errorBuilder: (_, __, ___) => const ColoredBox(
-                color: AppColors.cloudVeil,
+                color: EditorColors.control,
                 child: Icon(
                   Icons.image_outlined,
-                  color: AppColors.textSecondary,
+                  color: EditorColors.textDim,
                 ),
               ),
             ),
@@ -673,7 +666,7 @@ class _PhotoTile extends StatelessWidget {
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(2),
-                    child: Icon(icon, size: 20, color: color),
+                    child: Icon(icon, size: 22, color: color),
                   ),
                 ),
               ),

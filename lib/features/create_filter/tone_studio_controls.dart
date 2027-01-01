@@ -3,7 +3,7 @@ part of 'tone_studio_page.dart';
 // 톤 맞추기 화면의 아래쪽: 담는 정도, 사진마다의 쓰임, 직접 조절.
 
 /// 탭을 바꿔도 위의 사진이 들썩이지 않게 높이를 같게 둔다.
-const double _panelHeight = 242;
+const double _panelHeight = 252;
 
 class _StudioPanel extends StatelessWidget {
   final _StudioTab tab;
@@ -39,17 +39,10 @@ class _StudioPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 6, 20, 14),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
       decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        boxShadow: [
-          BoxShadow(
-            color: Color(0x14032111),
-            blurRadius: 24,
-            offset: Offset(0, -8),
-          ),
-        ],
+        color: AppColors.cloudWhite,
+        border: Border(top: BorderSide(color: AppColors.oceanNavy)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -113,55 +106,54 @@ class _Tabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        for (final (tab, label) in tabs)
-          Expanded(
-            child: Semantics(
-              button: true,
-              selected: tab == selected,
-              label: label,
-              excludeSemantics: true,
-              child: InkWell(
-                onTap: () => onTab(tab),
-                borderRadius: BorderRadius.circular(12),
-                child: SizedBox(
-                  height: 46,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          label,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: tab == selected
-                                ? FontWeight.w800
-                                : FontWeight.w600,
-                            color: tab == selected
-                                ? AppColors.textPrimary
-                                : AppColors.textSecondary,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      AnimatedContainer(
-                        duration: AppMotion.duration(context, AppMotion.panel),
-                        width: tab == selected ? 22 : 0,
-                        height: 3,
-                        decoration: BoxDecoration(
-                          color: AppColors.oceanFoam,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ],
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: AppColors.mintSoft,
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: Row(
+        children: [
+          for (final (tab, label) in tabs)
+            Expanded(child: _segment(label, tab == selected, () => onTab(tab))),
+        ],
+      ),
+    );
+  }
+
+  Widget _segment(String label, bool active, VoidCallback onTap) {
+    return Semantics(
+      button: true,
+      selected: active,
+      label: label,
+      excludeSemantics: true,
+      child: Material(
+        color: active ? AppColors.cloudWhite : Colors.transparent,
+        elevation: active ? 1 : 0,
+        shadowColor: const Color(0x40000000),
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          child: SizedBox(
+            height: 42,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                    color: AppColors.textPrimary,
                   ),
                 ),
               ),
             ),
           ),
-      ],
+        ),
+      ),
     );
   }
 }
@@ -225,7 +217,7 @@ class _AmountControls extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                fontSize: 13,
+                fontSize: 15,
                 color: AppColors.textSecondary,
               ),
             ),
@@ -341,7 +333,7 @@ class _RoleControls extends StatelessWidget {
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 12,
+                          fontSize: 13,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -356,7 +348,7 @@ class _RoleControls extends StatelessWidget {
         Text(
           S.get('tone.role_hint'),
           style: const TextStyle(
-            fontSize: 13,
+            fontSize: 15,
             height: 1.35,
             color: AppColors.textSecondary,
           ),
@@ -396,7 +388,7 @@ class _AdjustControls extends StatelessWidget {
                 child: Text(
                   S.get('tone.adjust_hint'),
                   style: const TextStyle(
-                    fontSize: 13,
+                    fontSize: 15,
                     height: 1.3,
                     color: AppColors.textSecondary,
                   ),
@@ -474,7 +466,7 @@ class _ChoiceRow extends StatelessWidget {
   Widget _button(_Choice choice) {
     final color = choice.selected
         ? Colors.white
-        : AppColors.oceanFoam
+        : AppColors.textPrimary
             .withValues(alpha: choice.onTap == null ? 0.35 : 1);
     return Semantics(
       button: true,
@@ -489,7 +481,7 @@ class _ChoiceRow extends StatelessWidget {
           onTap: choice.onTap,
           borderRadius: BorderRadius.circular(14),
           child: SizedBox(
-            height: 44,
+            height: 46,
             child: Center(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -498,7 +490,7 @@ class _ChoiceRow extends StatelessWidget {
                   child: Text(
                     choice.label,
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 15,
                       fontWeight: FontWeight.w700,
                       color: color,
                     ),
@@ -608,7 +600,7 @@ class _SliderRow extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                fontSize: 14,
+                fontSize: 16,
                 fontWeight: FontWeight.w600,
                 color: AppColors.textPrimary,
               ),
@@ -617,11 +609,10 @@ class _SliderRow extends StatelessWidget {
           Expanded(
             child: SliderTheme(
               data: SliderTheme.of(context).copyWith(
-                trackHeight: 4,
+                trackHeight: 5,
                 trackShape: track,
                 activeTrackColor: AppColors.oceanFoam,
-                inactiveTrackColor: AppColors.oceanBlue,
-                thumbColor: AppColors.oceanFoam,
+                inactiveTrackColor: AppColors.oceanNavy,
                 overlayShape: const RoundSliderOverlayShape(overlayRadius: 20),
               ),
               child: Slider(
@@ -640,7 +631,7 @@ class _SliderRow extends StatelessWidget {
               reading,
               textAlign: TextAlign.end,
               style: const TextStyle(
-                fontSize: 13,
+                fontSize: 15,
                 fontFeatures: [ui.FontFeature.tabularFigures()],
                 color: AppColors.textSecondary,
               ),

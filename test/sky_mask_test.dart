@@ -68,7 +68,7 @@ void main() {
     expect(identical(applySkyAdjust(scene, const SkyAdjust()), scene), isTrue);
   });
 
-  test('영역 확인 모드는 하늘을 앱의 초록으로 덧칠한다', () {
+  test('영역 확인 모드는 하늘을 앱의 주황으로 덧칠한다', () {
     final scene = _scene();
     final before = scene.getPixel(30, 20);
     final p = applySkyAdjust(scene, const SkyAdjust(), showMask: true)

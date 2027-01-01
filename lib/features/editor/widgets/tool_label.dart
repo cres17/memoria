@@ -7,15 +7,17 @@ import '../../../core/theme/app_colors.dart';
 /// 한글은 낱말 중간에서도 줄이 바뀌어 '원형 초점 흐 / 림'처럼 보인다.
 class ToolLabel extends StatelessWidget {
   final String label;
+  final Color color;
 
-  const ToolLabel(this.label, {super.key});
+  const ToolLabel(this.label, {super.key, this.color = EditorColors.text});
 
-  static const _style = TextStyle(
-    fontFamily: 'NotoSerif',
-    fontSize: 12,
-    fontWeight: FontWeight.w600,
-    color: AppColors.textPrimary,
-  );
+  TextStyle get _style => TextStyle(
+        fontSize: 13,
+        height: 1.45,
+        letterSpacing: 0,
+        fontWeight: FontWeight.w600,
+        color: color,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -30,6 +32,29 @@ class ToolLabel extends StatelessWidget {
         style: _style,
       ),
     );
+  }
+
+  /// [label]이 [width] 안에 한 줄로 들어가는지.
+  static bool fitsOneLine(
+    BuildContext context,
+    String label,
+    TextScaler scaler,
+    double width,
+  ) {
+    final painter = TextPainter(
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+      maxLines: 1,
+      text: TextSpan(
+        text: label,
+        style: DefaultTextStyle.of(context)
+            .style
+            .merge(const ToolLabel('')._style),
+      ),
+    )..layout();
+    final fits = painter.width <= width;
+    painter.dispose();
+    return fits;
   }
 
   static String _splitAtSpace(

@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:go_router/go_router.dart';
 import '../../core/l10n/app_locale.dart';
+import '../../core/l10n/keep_words.dart';
 import '../../core/l10n/strings.dart';
 import '../../core/error/error_handler.dart';
 import 'package:image_picker/image_picker.dart';
@@ -32,7 +32,6 @@ part 'create_filter_stage_widgets.dart';
 part 'create_filter_tone_text.dart';
 
 const bool kPhotoFilterGenerationEnabled = true;
-const bool kPhotoFilterGenerationIsBeta = true;
 
 enum _CreateFilterMode { style, pair }
 
@@ -668,7 +667,6 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(msg),
-        backgroundColor: AppColors.oceanFoam,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -752,77 +750,24 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
       }
     }
     return Scaffold(
-      backgroundColor: AppColors.mintMist,
+      appBar: AppBar(
+        leading: IconButton(
+          icon: Icon(backIcon(), semanticLabel: S.get('editor.go_back')),
+          onPressed: context.pop,
+        ),
+        title: Text(S.get('create.heading')),
+      ),
       body: Stack(
         children: [
-          const Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    AppColors.mintMist,
-                    AppColors.mintSoft,
-                    AppColors.mintMist,
-                  ],
-                  stops: [0, 0.58, 1],
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            top: 80,
-            right: -90,
-            child: IgnorePointer(
-              child: Container(
-                width: 250,
-                height: 250,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppColors.accentOnDark.withValues(alpha: 0.22),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x338FDDA8),
-                      blurRadius: 80,
-                      spreadRadius: 25,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            top: 420,
-            left: -110,
-            child: IgnorePointer(
-              child: Container(
-                width: 240,
-                height: 240,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppColors.accentGlow.withValues(alpha: 0.3),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x4DC9EBD2),
-                      blurRadius: 70,
-                      spreadRadius: 22,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
           Column(
             children: [
-              _Header(onBack: context.pop),
               Expanded(
                 child: SingleChildScrollView(
                   controller: _scroll,
                   padding: EdgeInsets.fromLTRB(
-                    24,
+                    20,
                     8,
-                    24,
+                    20,
                     !showControls
                         ? safeBottom(context) + 32
                         : _analysisState == _AnalysisState.none
@@ -836,30 +781,22 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
                         mode: _mode,
                         onChanged: _setMode,
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 16),
                       Text(
-                        isPairMode
-                            ? S.get('create.heading_pair')
-                            : S.get('create.heading'),
+                        keepWords(
+                          S.get(
+                            isPairMode
+                                ? 'create.subheading_pair'
+                                : 'create.subheading',
+                          ),
+                        ),
                         style: const TextStyle(
-                          fontFamily: 'Domine',
-                          fontSize: 28,
-                          fontWeight: FontWeight.w700,
+                          fontSize: 17,
+                          height: 1.4,
                           color: AppColors.textPrimary,
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        isPairMode
-                            ? S.get('create.subheading_pair')
-                            : S.get('create.subheading'),
-                        style: const TextStyle(
-                          fontSize: 15,
-                          height: 1.5,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 16),
                       if (isPairMode)
                         _PairImageStage(
                           beforePath: _beforeImagePath,
@@ -873,9 +810,6 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
                       else
                         _ImageStage(
                           imagePaths: stagePaths,
-                          recentPhotos: _recentPhotos,
-                          generating: _generating,
-                          pairMode: false,
                           onTap: _pickReferenceImage,
                         ),
                       const SizedBox(height: 18),

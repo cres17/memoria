@@ -82,9 +82,11 @@ extension _EditorPageShell on _EditorPageState {
   }
 
   /// 위쪽 줄: 뒤로, 실행 취소, 다시 실행 … 원본 보기, 더보기, 저장.
+  ///
+  /// 누구나 아는 동작은 그림만 두고, 마무리인 저장만 글자로 적는다.
   Widget _buildTopBar() {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
+      padding: const EdgeInsets.fromLTRB(6, 4, 8, 4),
       child: Row(
         children: [
           _EditorIconButton(
@@ -92,7 +94,6 @@ extension _EditorPageShell on _EditorPageState {
             tooltip: S.get('editor.back'),
             onTap: _handleEditorBack,
           ),
-          const SizedBox(width: 4),
           _EditorIconButton(
             icon: Icons.undo_rounded,
             tooltip: S.get('editor.undo'),
@@ -106,17 +107,15 @@ extension _EditorPageShell on _EditorPageState {
             onTap: _redo,
           ),
           const Spacer(),
-          _buildCompareButton(onDark: true),
+          _buildCompareButton(),
           _EditorIconButton(
             key: _shareAnchorKey,
             icon: Icons.more_horiz_rounded,
             tooltip: S.get('editor.more'),
             onTap: _showLookMenu,
           ),
-          _EditorIconButton(
-            icon: Icons.save_alt_rounded,
-            tooltip: S.get('editor.save_to_photos'),
-            primary: true,
+          const SizedBox(width: 2),
+          _SaveButton(
             onTap: () {
               hapticLight();
               _export();
@@ -144,30 +143,21 @@ extension _EditorPageShell on _EditorPageState {
         width: 304,
         padding: const EdgeInsets.fromLTRB(24, 22, 24, 24),
         decoration: BoxDecoration(
-          color: AppColors.cloudWhite,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: AppColors.cloudVeil),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x10032111),
-              blurRadius: 24,
-              offset: Offset(0, 10),
-            ),
-          ],
+          color: EditorColors.panel,
+          borderRadius: BorderRadius.circular(20),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             const Icon(Icons.image_outlined,
-                size: 44, color: AppColors.oceanFoam),
+                size: 44, color: EditorColors.accent),
             const SizedBox(height: 12),
             Text(
               S.get('editor.no_image_selected'),
               style: const TextStyle(
-                fontFamily: 'NotoSerif',
-                fontSize: 18,
+                fontSize: 20,
                 fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
+                color: EditorColors.text,
               ),
             ),
             const SizedBox(height: 6),
@@ -176,8 +166,8 @@ extension _EditorPageShell on _EditorPageState {
               textAlign: TextAlign.center,
               style: const TextStyle(
                 height: 1.4,
-                fontSize: 13,
-                color: AppColors.textSecondary,
+                fontSize: 15,
+                color: EditorColors.textDim,
               ),
             ),
             const SizedBox(height: 18),
@@ -185,11 +175,6 @@ extension _EditorPageShell on _EditorPageState {
               onPressed: () => pickPhotoAndEdit(context, replace: true),
               icon: const Icon(Icons.add_photo_alternate_outlined, size: 19),
               label: Text(S.get('editor.select_photo')),
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.oceanFoam,
-                foregroundColor: AppColors.cloudWhite,
-                minimumSize: const Size.fromHeight(44),
-              ),
             ),
           ],
         ),
@@ -578,7 +563,7 @@ extension _EditorPageShell on _EditorPageState {
   Widget _buildBottomPanel() {
     return DecoratedBox(
       decoration: const BoxDecoration(
-        color: AppColors.cloudSilk,
+        color: EditorColors.panel,
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
       child: SafeArea(

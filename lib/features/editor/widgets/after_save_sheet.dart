@@ -32,7 +32,7 @@ class AfterSaveSheet extends StatelessWidget {
               children: [
                 const Icon(
                   Icons.check_circle_rounded,
-                  color: AppColors.accentMark,
+                  color: EditorColors.accent,
                   size: 24,
                 ),
                 const SizedBox(width: 8),
@@ -40,11 +40,10 @@ class AfterSaveSheet extends StatelessWidget {
                   child: Text(
                     S.get('editor.saved_title'),
                     style: const TextStyle(
-                      fontFamily: 'NotoSerif',
-                      fontSize: 18,
+                      fontSize: 20,
                       height: 1.3,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
+                      color: EditorColors.text,
                     ),
                   ),
                 ),
@@ -72,14 +71,17 @@ class AfterSaveSheet extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.textSecondary,
-                minimumSize: const Size(120, 48),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => Navigator.of(context).pop(),
+                style: FilledButton.styleFrom(
+                  backgroundColor: EditorColors.control,
+                  foregroundColor: EditorColors.text,
+                ),
+                child: Text(S.get('editor.saved_keep')),
               ),
-              child: Text(S.get('editor.saved_keep')),
             ),
           ],
         ),
@@ -99,24 +101,23 @@ class AfterSaveSheet extends StatelessWidget {
         child: Column(
           children: [
             Container(
-              width: 60,
-              height: 60,
+              width: 64,
+              height: 64,
               decoration: const BoxDecoration(
-                color: AppColors.mintSoft,
+                color: EditorColors.control,
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, size: 26, color: AppColors.oceanFoam),
+              child: Icon(icon, size: 28, color: EditorColors.accent),
             ),
             const SizedBox(height: 8),
             Text(
               label,
               textAlign: TextAlign.center,
               style: const TextStyle(
-                fontFamily: 'NotoSerif',
-                fontSize: 13,
+                fontSize: 15,
                 height: 1.35,
                 fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
+                color: EditorColors.text,
               ),
             ),
           ],

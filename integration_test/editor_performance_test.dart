@@ -56,9 +56,9 @@ void main() {
     );
     await tester.pumpAndSettle(const Duration(seconds: 5));
 
-    await tester.tap(find.text('자주 쓰는'));
+    await tester.tap(find.text('도구'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('기본 보정').first);
+    await tester.tap(find.text('조절').first);
     await tester.pump();
     final exposure = find.byType(Slider).first;
 
@@ -123,9 +123,9 @@ void main() {
     );
     await tester.pumpAndSettle(const Duration(seconds: 5));
 
-    await tester.tap(find.text('자주 쓰는'));
+    await tester.tap(find.text('도구'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('기본 보정').first);
+    await tester.tap(find.text('조절').first);
     await tester.pump();
     await _setExposure(tester, find.byType(Slider).first, 0.8);
     await tester.tap(find.byTooltip('적용'));

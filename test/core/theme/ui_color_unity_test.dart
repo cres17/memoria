@@ -16,13 +16,13 @@ const _photoColors = {
 
 final _literal = RegExp(r'Color\(\s*0x([0-9A-Fa-f]{8})');
 final _named = RegExp(
-  r'Colors\.(red|pink|orange|amber|yellow|lime|green|lightGreen|teal|cyan|'
+  r'\bColors\.(red|pink|orange|amber|yellow|lime|green|lightGreen|teal|cyan|'
   r'lightBlue|blue|blueGrey|indigo|purple|brown|grey|deep[A-Z]\w*|\w+Accent)\b',
 );
 
-bool _isGreenOrNeutral(Color color) {
+bool _isOrangeOrNeutral(Color color) {
   final hsv = HSVColor.fromColor(color.withValues(alpha: 1));
-  return hsv.saturation <= 0.12 || (hsv.hue >= 85 && hsv.hue <= 165);
+  return hsv.saturation <= 0.12 || (hsv.hue >= 8 && hsv.hue <= 42);
 }
 
 Iterable<String> _offColors(String path, String source) sync* {
@@ -33,13 +33,13 @@ Iterable<String> _offColors(String path, String source) sync* {
     }
     for (final match in _literal.allMatches(lines[i])) {
       final color = Color(int.parse(match[1]!, radix: 16));
-      if (!_isGreenOrNeutral(color)) yield '$path:${i + 1} 0x${match[1]}';
+      if (!_isOrangeOrNeutral(color)) yield '$path:${i + 1} 0x${match[1]}';
     }
   }
 }
 
 void main() {
-  test('화면은 초록과 무채색만 쓴다', () {
+  test('화면은 주황과 무채색만 쓴다', () {
     final off = <String>[];
     for (final folder in ['lib/features', 'lib/core', 'lib/monetization']) {
       for (final file in Directory(folder).listSync(recursive: true)) {
@@ -53,25 +53,25 @@ void main() {
     off.addAll(
         _offColors('lib/main.dart', File('lib/main.dart').readAsStringSync()));
     expect(off, isEmpty,
-        reason: '강조색은 AppColors의 초록을, 삭제와 실패에는 accentError를 쓴다');
+        reason: '강조색은 AppColors의 주황을, 삭제와 실패에는 accentError를 쓴다');
   });
 
-  test('붉은색은 색 이름표에도 하나뿐이다', () {
+  test('색 이름표에서도 벗어나는 것은 로고 바탕과 붉은색뿐이다', () {
     final source = File('lib/core/theme/app_colors.dart').readAsStringSync();
     expect(
       _offColors('app_colors', source).map((line) => line.split(' ').last),
-      ['0xFFBA1A1A'],
+      ['0xFF121316', '0xFFB3152A'],
     );
   });
 
-  test('검사는 예전의 분홍과 노랑을 잡아낸다', () {
+  test('검사는 예전의 분홍, 노랑, 초록을 잡아낸다', () {
     const old = '''
       const Color(0xFFFFB4AB),
       color: const Color(0xFFFFC400),
       color: Colors.amber,
       color: const Color(0xFF092717),
     ''';
-    expect(_offColors('old', old), hasLength(3));
+    expect(_offColors('old', old), hasLength(4));
   });
 
   Future<bool?> ask(
@@ -103,7 +103,7 @@ void main() {
     );
     expect(
       confirm.style!.backgroundColor!.resolve({}),
-      destructive ? AppColors.accentError : AppColors.oceanFoam,
+      destructive ? AppColors.accentError : AppColors.ink,
     );
     await expectLater(tester, meetsGuideline(textContrastGuideline));
     await tester.tap(find.text(press));
@@ -112,7 +112,7 @@ void main() {
     return answer;
   }
 
-  testWidgets('확인 창은 초록 단추로 묻고 고른 답을 돌려준다', (tester) async {
+  testWidgets('확인 창은 먹색 단추로 묻고 고른 답을 돌려준다', (tester) async {
     expect(await ask(tester, destructive: false, press: '나가기'), isTrue);
     expect(await ask(tester, destructive: false, press: '계속 편집'), isFalse);
   });
@@ -186,6 +186,6 @@ void main() {
     ));
     final box =
         tester.widget<AnimatedContainer>(find.byType(AnimatedContainer));
-    expect((box.decoration! as BoxDecoration).color, AppColors.oceanFoam);
+    expect((box.decoration! as BoxDecoration).color, EditorColors.accent);
   });
 }

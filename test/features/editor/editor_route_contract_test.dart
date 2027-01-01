@@ -40,21 +40,21 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    await openFaves(tester);
+    await openTools(tester);
   }
 
   testWidgets('active tool exposes cancel, reset and apply actions',
       (tester) async {
     await pumpEditor(tester);
 
-    await tester.tap(find.text('기본 보정').first);
+    await tester.tap(find.text('조절').first);
     await tester.pump();
 
     expect(find.byTooltip('적용'), findsOneWidget);
     expect(find.byTooltip('초기화'), findsOneWidget);
     expect(find.byTooltip('취소'), findsOneWidget);
     expect(find.byTooltip('뒤로 가기'), findsNothing);
-    expect(find.text('기본 보정'), findsAtLeastNWidgets(1));
+    expect(find.text('조절'), findsAtLeastNWidgets(1));
 
     await tester.tap(find.byTooltip('적용'));
     await tester.pump();
@@ -66,7 +66,7 @@ void main() {
       (tester) async {
     await pumpEditor(tester);
 
-    await tester.tap(find.text('기본 보정').first);
+    await tester.tap(find.text('조절').first);
     await tester.pump();
     expect(find.byTooltip('적용'), findsOneWidget);
 
@@ -80,7 +80,7 @@ void main() {
     await tester.pump();
     expect(find.text('저장하지 않고 나갈까요?'), findsNothing);
 
-    await tester.tap(find.text('기본 보정').first);
+    await tester.tap(find.text('조절').first);
     await tester.pump();
     tester.widget<Slider>(find.byType(Slider).first).onChanged!(1);
     await tester.pump();
@@ -93,19 +93,19 @@ void main() {
     expect(find.text('계속 편집'), findsOneWidget);
     expect(find.text('나가기'), findsOneWidget);
     expect(find.textContaining('이어서 편집'), findsOneWidget);
-    // 다른 확인 창과 같은 틀, 같은 초록 단추를 쓴다.
+    // 다른 확인 창과 같은 틀, 같은 먹색 단추를 쓴다.
     expect(find.byType(AppDialog), findsOneWidget);
     final leave = tester.widget<FilledButton>(
       find.widgetWithText(FilledButton, '나가기'),
     );
-    expect(leave.style!.backgroundColor!.resolve({}), AppColors.oceanFoam);
+    expect(leave.style!.backgroundColor!.resolve({}), AppColors.ink);
   });
 
   testWidgets('reset restores the active adjustment to its neutral value',
       (tester) async {
     await pumpEditor(tester);
 
-    await tester.tap(find.text('기본 보정').first);
+    await tester.tap(find.text('조절').first);
     await tester.pump();
 
     final exposure = find.byType(Slider).first;
@@ -125,7 +125,7 @@ void main() {
       (tester) async {
     await pumpEditor(tester);
 
-    await tester.tap(find.text('기본 보정').first);
+    await tester.tap(find.text('조절').first);
     await tester.pump();
     final exposure = find.byType(Slider).first;
     final exposureWidget = tester.widget<Slider>(exposure);
@@ -141,7 +141,7 @@ void main() {
       of: toolsGrid,
       matching: find.byType(Scrollable),
     );
-    final lensTool = find.text('원형 초점 흐림');
+    final lensTool = find.text('원형 흐림');
     await tester.scrollUntilVisible(
       lensTool,
       180,

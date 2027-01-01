@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 
-/// 앱의 모든 확인 창이 함께 쓰는 틀: 흰 바탕, 옅은 초록 단추와 짙은 초록 단추.
+/// 앱의 모든 확인 창이 함께 쓰는 틀: 흰 바탕, 회색 단추와 먹색 단추.
 ///
 /// 되돌릴 수 없이 지울 때만 [destructive]로 단추를 붉게 바꾼다.
 class AppDialog extends StatelessWidget {
@@ -40,7 +40,7 @@ class AppDialog extends StatelessWidget {
       backgroundColor: AppColors.cloudWhite,
       surfaceTintColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 380),
         child: SingleChildScrollView(
@@ -53,8 +53,7 @@ class AppDialog extends StatelessWidget {
                 title,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                  fontFamily: 'NotoSerif',
-                  fontSize: 18,
+                  fontSize: 20,
                   height: 1.35,
                   fontWeight: FontWeight.w700,
                   color: AppColors.textPrimary,
@@ -66,8 +65,7 @@ class AppDialog extends StatelessWidget {
                   text,
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                    fontFamily: 'NotoSerif',
-                    fontSize: 14,
+                    fontSize: 16,
                     height: 1.5,
                     color: AppColors.textSecondary,
                   ),
@@ -87,7 +85,7 @@ class AppDialog extends StatelessWidget {
                         key: cancelKey,
                         label: cancelLabel,
                         background: AppColors.mintSoft,
-                        foreground: AppColors.oceanFoam,
+                        foreground: AppColors.ink,
                         onPressed: onCancel,
                       ),
                     ),
@@ -96,9 +94,8 @@ class AppDialog extends StatelessWidget {
                       child: _button(
                         key: confirmKey,
                         label: confirmLabel,
-                        background: destructive
-                            ? AppColors.accentError
-                            : AppColors.oceanFoam,
+                        background:
+                            destructive ? AppColors.accentError : AppColors.ink,
                         foreground: AppColors.cloudWhite,
                         onPressed: onConfirm,
                       ),
@@ -126,14 +123,13 @@ class AppDialog extends StatelessWidget {
       style: FilledButton.styleFrom(
         backgroundColor: background,
         foregroundColor: foreground,
-        minimumSize: const Size(0, 50),
+        minimumSize: const Size(0, 54),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         textStyle: const TextStyle(
-          fontFamily: 'NotoSerif',
-          fontSize: 15,
+          fontSize: 17,
           height: 1.3,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
         ),
       ),
       child: Text(label, textAlign: TextAlign.center),

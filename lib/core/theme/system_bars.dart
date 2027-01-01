@@ -14,13 +14,13 @@ const systemBarsOnLight = SystemUiOverlayStyle(
   systemNavigationBarContrastEnforced: false,
 );
 
-/// 편집 화면처럼 위는 어둡고 아래 판은 밝은 화면.
+/// 편집 화면처럼 전체가 어두운 화면.
 const systemBarsOnPhoto = SystemUiOverlayStyle(
   statusBarColor: Colors.transparent,
   statusBarIconBrightness: Brightness.light,
   statusBarBrightness: Brightness.dark,
   systemNavigationBarColor: Colors.transparent,
   systemNavigationBarDividerColor: Colors.transparent,
-  systemNavigationBarIconBrightness: Brightness.dark,
+  systemNavigationBarIconBrightness: Brightness.light,
   systemNavigationBarContrastEnforced: false,
 );

@@ -260,8 +260,8 @@ void main() {
 
   testWidgets('필터를 골라도 먼저 맞춘 노출이 남고, 필터를 빼도 그대로다', (tester) async {
     await pumpEditor(tester);
-    await openFaves(tester);
-    await tester.tap(find.text('기본 보정').first);
+    await openTools(tester);
+    await tester.tap(find.text('조절').first);
     await tester.pump();
     tester.widget<Slider>(find.byType(Slider).first).onChanged!(1);
     await tester.pump();
@@ -275,8 +275,8 @@ void main() {
     await tester.tap(find.text('원본'));
     await tester.pump();
 
-    await openFaves(tester);
-    await tester.tap(find.text('기본 보정').first);
+    await openTools(tester);
+    await tester.tap(find.text('조절').first);
     await tester.pump();
     expect(tester.widget<Slider>(find.byType(Slider).first).value, 1);
   });
@@ -300,6 +300,9 @@ void main() {
   testWidgets('필터를 여러 개 눌러 봐도 실행 취소 한 번이면 처음으로 돌아간다', (tester) async {
     await pumpEditor(tester);
     for (final name in ['Provia', 'Velvia', 'Astia']) {
+      await tester.scrollUntilVisible(find.text(name), 90,
+          scrollable: find.descendant(
+              of: find.byType(FilterStrip), matching: find.byType(Scrollable)));
       await tester.tap(find.text(name));
       await tester.pump();
     }
@@ -353,11 +356,11 @@ void main() {
 
   testWidgets('90도로 돌리고 뒤집은 것이 저장된다', (tester) async {
     await pumpEditor(tester);
-    await openFaves(tester);
+    await openTools(tester);
     await tester.tap(find.text('회전').first);
     await tester.pump();
-    await tester.tap(find.text('오른쪽 90°'));
-    await tester.tap(find.text('좌우 반전'));
+    await tester.tap(find.byTooltip('오른쪽 90°'));
+    await tester.tap(find.byTooltip('좌우 반전'));
     await tester.pump();
     await tester.tap(find.byTooltip('적용'));
     await tester.pump(const Duration(milliseconds: 700));
@@ -376,7 +379,7 @@ void main() {
 
   testWidgets('두 손가락으로 확대하고, 길게 누르면 원본이 보인다', (tester) async {
     await pumpEditor(tester);
-    await openFaves(tester);
+    await openTools(tester);
     await waitForPhoto(tester);
     final center = photoRect(tester).center;
 
@@ -400,7 +403,7 @@ void main() {
     expect(zoom.controller.scale, closeTo(3, 0.2));
 
     await openToolsTab(tester);
-    await openTool(tester, '크롭');
+    await openTool(tester, '자르기');
     expect(zoom.controller.scale, 1);
     await settle(tester, 2);
   });
@@ -410,7 +413,7 @@ void main() {
     await openToolsTab(tester);
     await openTool(tester, '하늘');
 
-    expect(find.textContaining('초록으로 덮인 부분'), findsOneWidget);
+    expect(find.textContaining('주황으로 덮인 부분'), findsOneWidget);
     expect(find.text('밝기'), findsOneWidget);
     expect(find.text('채도'), findsOneWidget);
     expect(find.textContaining('색감'), findsOneWidget);

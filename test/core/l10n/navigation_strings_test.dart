@@ -17,7 +17,7 @@ void main() {
       ['nav.home', 'nav.pick_photo', 'nav.filters'].map(S.get),
       ['홈', '사진 골라 편집', '필터'],
     );
-    expect(editorToolCatalog.first.label, '기본 보정');
+    expect(editorToolCatalog.first.label, '조절');
 
     localeNotifier.value = const Locale('en');
     expect(

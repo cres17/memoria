@@ -74,7 +74,7 @@ void main() {
         reason: 'apply action is disconnected: ${tool.id}',
       );
       expect(
-        find.widgetWithIcon(IconButton, Icons.refresh_rounded),
+        find.widgetWithIcon(IconButton, Icons.restart_alt_rounded),
         findsOneWidget,
         reason: 'reset action is disconnected: ${tool.id}',
       );

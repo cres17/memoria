@@ -7,8 +7,8 @@ void withoutMotion(WidgetTester tester) {
   addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
 }
 
-/// 편집 화면은 필터 탭으로 열린다. 자주 쓰는 도구는 한 번 눌러 넘어간다.
-Future<void> openFaves(WidgetTester tester) async {
-  await tester.tap(find.text('자주 쓰는'));
+/// 편집 화면은 필터 탭으로 열린다. 조절과 자르기가 아닌 도구는 도구 탭에 있다.
+Future<void> openTools(WidgetTester tester) async {
+  await tester.tap(find.text('도구'));
   await tester.pump();
 }

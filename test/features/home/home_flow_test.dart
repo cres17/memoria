@@ -3,13 +3,17 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image/image.dart' as img;
 import 'package:memoria/app.dart';
 import 'package:memoria/core/l10n/app_locale.dart';
 import 'package:memoria/core/router/app_router.dart';
+import 'package:memoria/core/widgets/before_after_wipe.dart';
 import 'package:memoria/features/batch/batch_apply_page.dart';
 import 'package:memoria/features/create_filter/create_filter_page.dart';
+import 'package:memoria/features/create_filter/create_filter_services.dart';
 import 'package:memoria/features/editor/editor_page.dart';
+import 'package:memoria/features/editor/editor_tool_catalog.dart';
 import 'package:memoria/features/editor/widgets/after_save_sheet.dart';
 import 'package:memoria/features/home/home_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -83,15 +87,17 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
   }
 
-  testWidgets('할 일 세 가지와 필터가 스크롤 없이 첫 화면에 보인다', (tester) async {
+  testWidgets('할 수 있는 일이 스크롤 없이 첫 화면에 보인다', (tester) async {
     await openHome(tester);
     final bar = tester.getRect(find.byKey(const ValueKey('nav-pick-photo')));
     for (final name in [
       '사진 편집',
+      '여러 장 편집',
       '톤 가져오기',
-      '여러 장 한 번에',
-      '필터 먼저 고르기',
-      'Provia'
+      '조절',
+      '자르기',
+      '지우개',
+      '더보기',
     ]) {
       expect(find.text(name), findsOneWidget, reason: name);
       expect(tester.getRect(find.text(name)).bottom, lessThan(bar.top),
@@ -117,8 +123,96 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('이미 허용한 최근 사진은 홈에서 한 번에 연다', (tester) async {
+    withoutMotion(tester);
+    final router = GoRouter(routes: [
+      GoRoute(
+        path: '/',
+        builder: (_, __) => HomePage(recentPhotoSource: _Recent(photo)),
+      ),
+      GoRoute(
+        path: '/editor',
+        name: 'editor',
+        builder: (_, state) => Text('열림 ${(state.extra! as Map)['imagePath']}'),
+      ),
+    ]);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('home-recent-0')));
+    await settle(tester);
+    expect(find.text('열림 $photo'), findsOneWidget);
+    expect(photoPicks, 0);
+    await close(tester);
+  });
+
+  testWidgets('최근 사진을 볼 수 없으면 그 줄을 만들지 않는다', (tester) async {
+    await openHome(tester);
+    expect(find.byKey(const ValueKey('home-recent')), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('홈에서 고른 도구가 열린 채로 편집을 시작한다', (tester) async {
+    await openHome(tester);
+    await tester.tap(find.byKey(const ValueKey('home-tool-heal')));
+    await settle(tester, 8);
+    expect(photoPicks, 1);
+    final editor = tester.widget<EditorPage>(find.byType(EditorPage));
+    expect(editor.initialToolId, 'heal');
+    expect(find.byTooltip('적용'), findsOneWidget);
+    expect(find.text('지우개'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('더보기를 누르면 편집의 모든 도구가 펼쳐진다', (tester) async {
+    await openHome(tester);
+    expect(find.text('커브'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('home-tools-more')));
+    await settle(tester);
+    for (final tool in editorToolCatalog) {
+      expect(find.byKey(ValueKey('home-tool-${tool.id}')), findsOneWidget,
+          reason: tool.label);
+    }
+    await close(tester);
+  });
+
+  testWidgets('동작 줄이기가 켜져 있으면 전후 사진이 멈춰 있다', (tester) async {
+    withoutMotion(tester);
+    await tester.pumpWidget(const MaterialApp(
+      home: BeforeAfterWipe(
+        before: AssetImage('assets/home/tone_before.jpg'),
+        after: AssetImage('assets/home/tone_after.jpg'),
+      ),
+    ));
+    await tester.pump(const Duration(seconds: 5));
+    expect(tester.hasRunningAnimations, isFalse);
+  });
+
+  testWidgets('경계선을 끌면 손가락을 따라온다', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: BeforeAfterWipe(
+        before: AssetImage('assets/home/tone_before.jpg'),
+        after: AssetImage('assets/home/tone_after.jpg'),
+        delay: Duration(seconds: 30),
+        draggable: true,
+      ),
+    ));
+    final handle = find.byIcon(Icons.unfold_more_rounded);
+    final start = tester.getCenter(handle).dx;
+    await tester.drag(
+      find.byType(BeforeAfterWipe),
+      const Offset(-200, 0),
+      touchSlopX: 0,
+    );
+    await tester.pump();
+    expect(tester.getCenter(handle).dx, closeTo(start - 200, 2));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('필터를 먼저 고르면 그 필터를 입힌 채로 편집이 열린다', (tester) async {
     await openHome(tester);
+    await tester.ensureVisible(find.text('Provia'));
+    await tester.pump();
     await tester.tap(find.text('Provia'));
     await settle(tester);
     final editor = tester.widget<EditorPage>(find.byType(EditorPage));
@@ -128,7 +222,7 @@ void main() {
 
   testWidgets('여러 장과 톤 가져오기로도 한 번에 간다', (tester) async {
     await openHome(tester);
-    await tester.tap(find.text('여러 장 한 번에'));
+    await tester.tap(find.text('여러 장 편집'));
     await settle(tester);
     expect(find.byType(BatchApplyPage), findsOneWidget);
     expect(photoPicks, 1);
@@ -191,4 +285,25 @@ void main() {
       expect(chosen, action, reason: label);
     }
   });
+}
+
+class _Recent implements RecentPhotoSource {
+  final String path;
+
+  _Recent(this.path);
+
+  @override
+  Future<RecentPhotoPage> loadRecent({int page = 0, int size = 30}) async =>
+      RecentPhotoPage(
+        state: RecentPhotoLoadState.ready,
+        items: [
+          RecentPhotoItem(
+            assetId: '1',
+            thumbnailBytes: File(path).readAsBytesSync(),
+          ),
+        ],
+      );
+
+  @override
+  Future<String?> resolveOriginalPath(String assetId) async => path;
 }

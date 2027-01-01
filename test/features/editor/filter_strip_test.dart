@@ -28,8 +28,8 @@ void main() {
     // Verify both presets are displayed by name
     expect(find.text('Provia'), findsOneWidget);
     expect(find.text('M8'), findsOneWidget);
-    expect(find.text('FUJIFILM'), findsOneWidget);
-    expect(find.text('LEICA'), findsOneWidget);
+    expect(find.bySemanticsLabel('FUJIFILM Provia'), findsOneWidget);
+    expect(find.bySemanticsLabel('LEICA M8'), findsOneWidget);
 
     // Tap the second preset (Smooth)
     await tester.tap(find.text('M8'));

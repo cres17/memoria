@@ -180,8 +180,6 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             const SizedBox(height: 16),
             ListTile(
-              leading:
-                  const Icon(Icons.check_rounded, color: Colors.transparent),
               title: const Text('한국어',
                   style: TextStyle(color: AppColors.textOnDark)),
               trailing: ValueListenableBuilder<Locale>(
@@ -197,8 +195,6 @@ class _SettingsPageState extends State<SettingsPage> {
               },
             ),
             ListTile(
-              leading:
-                  const Icon(Icons.check_rounded, color: Colors.transparent),
               title: const Text('English',
                   style: TextStyle(color: AppColors.textOnDark)),
               trailing: ValueListenableBuilder<Locale>(
@@ -283,7 +279,6 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _buildFormatTile(ExportFormat format, String label) {
     return ListTile(
-      leading: const Icon(Icons.check_rounded, color: Colors.transparent),
       title: Text(label, style: const TextStyle(color: AppColors.textOnDark)),
       trailing: _exportFormat == format
           ? const Icon(Icons.check_rounded, color: AppColors.oceanFoam)
@@ -324,7 +319,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 S.get('settings.jpeg_quality_title'),
                 style: const TextStyle(
                   color: AppColors.textOnDark,
-                  fontSize: 18,
+                  fontSize: 20,
                   fontWeight: FontWeight.w800,
                 ),
               ),
@@ -418,9 +413,8 @@ class _SettingsPageState extends State<SettingsPage> {
         title: Text(
           S.get('settings.title'),
           style: const TextStyle(
-            fontFamily: 'NotoSerif',
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
+            fontSize: 17,
+            fontWeight: FontWeight.w600,
             color: AppColors.textOnDark,
           ),
         ),
@@ -575,11 +569,9 @@ class _SectionHeader extends StatelessWidget {
       child: Text(
         title,
         style: const TextStyle(
-          fontFamily: 'NotoSerif',
-          fontSize: 13,
+          fontSize: 15,
           fontWeight: FontWeight.w600,
-          color: AppColors.textOnDarkTert,
-          letterSpacing: 0.5,
+          color: AppColors.textOnDarkSub,
         ),
       ),
     );
@@ -593,10 +585,10 @@ class _SettingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: AppColors.oceanMid,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.oceanNavy),
+        color: AppColors.cloudSilk,
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Column(children: children),
     );
@@ -630,20 +622,11 @@ class _SettingRow extends StatelessWidget {
       onTap: onTap,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: AppColors.oceanNavy,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(icon, color: AppColors.textOnDarkSub, size: 18),
-              ),
+              Icon(icon, color: AppColors.oceanFoam, size: 26),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -652,9 +635,7 @@ class _SettingRow extends StatelessWidget {
                     Text(
                       title,
                       style: const TextStyle(
-                        fontFamily: 'NotoSerif',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 17,
                         color: AppColors.textOnDark,
                       ),
                     ),
@@ -663,9 +644,8 @@ class _SettingRow extends StatelessWidget {
                       Text(
                         subtitle!,
                         style: const TextStyle(
-                          fontFamily: 'NotoSerif',
-                          fontSize: 13,
-                          color: AppColors.textOnDarkTert,
+                          fontSize: 15,
+                          color: AppColors.textOnDarkSub,
                         ),
                       ),
                     ],
@@ -676,7 +656,7 @@ class _SettingRow extends StatelessWidget {
                 trailing!
               else if (onTap != null)
                 const Icon(Icons.chevron_right_rounded,
-                    color: AppColors.textOnDarkTert, size: 20),
+                    color: AppColors.textOnDarkTert, size: 24),
             ],
           ),
         ),
@@ -691,7 +671,7 @@ class _Divider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const Padding(
-      padding: EdgeInsets.only(left: 66),
+      padding: EdgeInsets.only(left: 56),
       child: Divider(height: 1, color: AppColors.oceanNavy),
     );
   }

@@ -1,121 +1,6 @@
 part of 'create_filter_page.dart';
 
-class _Header extends StatelessWidget {
-  final VoidCallback onBack;
-
-  const _Header({required this.onBack});
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      bottom: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(24),
-          child: BackdropFilter(
-            filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-            child: Container(
-              key: const ValueKey('create-filter-glass-header'),
-              height: 58,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    Colors.white.withValues(alpha: 0.78),
-                    AppColors.mintSoft.withValues(alpha: 0.66),
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.88),
-                ),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x16032111),
-                    blurRadius: 24,
-                    offset: Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Semantics(
-                    button: true,
-                    label: S.get('editor.go_back'),
-                    excludeSemantics: true,
-                    child: IconButton(
-                      tooltip: S.get('editor.go_back'),
-                      onPressed: onBack,
-                      icon: Icon(backIcon(), size: 21),
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.white.withValues(alpha: 0.52),
-                        foregroundColor: AppColors.oceanFoam,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  const Icon(
-                    Icons.auto_awesome_rounded,
-                    color: AppColors.oceanFoam,
-                    size: 19,
-                  ),
-                  const SizedBox(width: 7),
-                  const Expanded(
-                    child: Text(
-                      'Memoria',
-                      maxLines: 1,
-                      overflow: TextOverflow.fade,
-                      softWrap: false,
-                      style: TextStyle(
-                        fontFamily: 'Domine',
-                        fontSize: 21,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.oceanFoam,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 88),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 11,
-                          vertical: 7,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.oceanBlue,
-                          borderRadius: BorderRadius.circular(99),
-                        ),
-                        child: Text(
-                          S.get(
-                            kPhotoFilterGenerationIsBeta
-                                ? 'create.header_beta'
-                                : 'create.header',
-                          ),
-                          maxLines: 1,
-                          style: const TextStyle(
-                            color: AppColors.oceanFoam,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.3,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
+/// 두 가지 방법 중 하나를 고르는 스위치. 고른 쪽만 흰 단추로 떠 보인다.
 class _ModeToggle extends StatelessWidget {
   final _CreateFilterMode mode;
   final ValueChanged<_CreateFilterMode> onChanged;
@@ -127,137 +12,62 @@ class _ModeToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isPair = mode == _CreateFilterMode.pair;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-        child: Container(
-          key: const ValueKey('create-filter-glass-mode-toggle'),
-          padding: const EdgeInsets.all(6),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.48),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.82)),
+    return Container(
+      key: const ValueKey('create-filter-mode-toggle'),
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: AppColors.mintSoft,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          _segment(
+            _CreateFilterMode.style,
+            S.get('create.mode_style'),
+            S.get('create.mode_style_hint'),
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: _ToggleChip(
-                  icon: Icons.auto_awesome_rounded,
-                  label: S.get('create.mode_style'),
-                  caption: S.get('create.mode_style_hint'),
-                  selected: !isPair,
-                  onTap: () => onChanged(_CreateFilterMode.style),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _ToggleChip(
-                  icon: Icons.compare_rounded,
-                  label: S.get('create.mode_pair'),
-                  caption: S.get('create.mode_pair_hint'),
-                  selected: isPair,
-                  onTap: () => onChanged(_CreateFilterMode.pair),
-                ),
-              ),
-            ],
+          _segment(
+            _CreateFilterMode.pair,
+            S.get('create.mode_pair'),
+            S.get('create.mode_pair_hint'),
           ),
-        ),
+        ],
       ),
     );
   }
-}
 
-class _ToggleChip extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String caption;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _ToggleChip({
-    required this.icon,
-    required this.label,
-    required this.caption,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      hint: caption,
-      excludeSemantics: true,
-      child: Material(
-        color: selected ? AppColors.oceanFoam : Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: Container(
-            alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: selected ? AppColors.oceanFoam : AppColors.cloudMist,
+  Widget _segment(_CreateFilterMode value, String label, String hint) {
+    final selected = mode == value;
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: label,
+        hint: hint,
+        excludeSemantics: true,
+        child: Material(
+          color: selected ? AppColors.cloudWhite : Colors.transparent,
+          elevation: selected ? 1 : 0,
+          shadowColor: const Color(0x40000000),
+          borderRadius: BorderRadius.circular(11),
+          child: InkWell(
+            onTap: () => onChanged(value),
+            borderRadius: BorderRadius.circular(11),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
               ),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? Colors.white.withValues(alpha: 0.16)
-                        : AppColors.oceanFoam.withValues(alpha: 0.09),
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                  child: Icon(
-                    icon,
-                    size: 18,
-                    color: selected ? Colors.white : AppColors.oceanFoam,
-                  ),
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color:
-                              selected ? Colors.white : AppColors.textPrimary,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.1,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        caption,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: selected
-                              ? Colors.white.withValues(alpha: 0.72)
-                              : AppColors.textTertiary,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
             ),
           ),
         ),
@@ -287,70 +97,27 @@ class _PairImageStage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AspectRatio(
-      aspectRatio: 4 / 5,
-      child: Stack(
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: _PairImageSlot(
-                  key: const ValueKey('pair-slot-before'),
-                  label: S.get('create.before'),
-                  imagePath: beforePath,
-                  selected: activeSlot == _PairSlot.before,
-                  enabled: !generating,
-                  onTap: () {
-                    onSelectSlot(_PairSlot.before);
-                    onPickImage();
-                  },
-                  onClear: () => onClearSlot(_PairSlot.before),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _PairImageSlot(
-                  key: const ValueKey('pair-slot-after'),
-                  label: S.get('create.after'),
-                  imagePath: afterPath,
-                  selected: activeSlot == _PairSlot.after,
-                  enabled: !generating,
-                  onTap: () {
-                    onSelectSlot(_PairSlot.after);
-                    onPickImage();
-                  },
-                  onClear: () => onClearSlot(_PairSlot.after),
-                ),
-              ),
-            ],
+    Widget slot(_PairSlot slot, String label, String? path) => Expanded(
+          child: _PairImageSlot(
+            key: ValueKey('pair-slot-${slot.name}'),
+            label: label,
+            imagePath: path,
+            selected: activeSlot == slot,
+            enabled: !generating,
+            onTap: () {
+              onSelectSlot(slot);
+              onPickImage();
+            },
+            onClear: () => onClearSlot(slot),
           ),
-          if (!generating)
-            Positioned(
-              left: 0,
-              right: 0,
-              top: 0,
-              bottom: 0,
-              child: Center(
-                child: FilledButton.icon(
-                  key: const ValueKey('pair-stage-picker'),
-                  onPressed: onPickImage,
-                  icon:
-                      const Icon(Icons.add_photo_alternate_outlined, size: 18),
-                  label: Text(S.get('create.btn_image')),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.oceanFoam,
-                    foregroundColor: Colors.white,
-                    elevation: 5,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 15, vertical: 11),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: const BorderSide(color: Colors.white, width: 1.5),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+        );
+    return AspectRatio(
+      aspectRatio: 5 / 4,
+      child: Row(
+        children: [
+          slot(_PairSlot.before, S.get('create.before'), beforePath),
+          const SizedBox(width: 10),
+          slot(_PairSlot.after, S.get('create.after'), afterPath),
         ],
       ),
     );
@@ -378,17 +145,17 @@ class _PairImageSlot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppColors.cloudVeil,
-      borderRadius: BorderRadius.circular(24),
+      color: AppColors.mintSoft,
+      borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: enabled ? onTap : null,
         child: Container(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(20),
             border: Border.all(
-              color: selected ? AppColors.oceanFoam : AppColors.cloudMist,
-              width: selected ? 3 : 1,
+              color: selected ? AppColors.oceanFoam : Colors.transparent,
+              width: 3,
             ),
           ),
           child: Stack(
@@ -406,8 +173,8 @@ class _PairImageSlot extends StatelessWidget {
                 const Center(
                   child: Icon(
                     Icons.add_photo_alternate_outlined,
-                    size: 42,
-                    color: AppColors.textTertiary,
+                    size: 44,
+                    color: AppColors.oceanFoam,
                   ),
                 ),
               Positioned(
@@ -427,7 +194,7 @@ class _PairImageSlot extends StatelessWidget {
                       label,
                       style: TextStyle(
                         color: selected ? Colors.white : AppColors.textPrimary,
-                        fontSize: 12,
+                        fontSize: 15,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -441,7 +208,7 @@ class _PairImageSlot extends StatelessWidget {
                   child: IconButton.filled(
                     key: ValueKey('pair-slot-clear-${label.toLowerCase()}'),
                     onPressed: onClear,
-                    icon: const Icon(Icons.close_rounded, size: 18),
+                    icon: const Icon(Icons.close_rounded, size: 22),
                     style: IconButton.styleFrom(
                       backgroundColor: AppColors.overlay40,
                       foregroundColor: Colors.white,
@@ -456,150 +223,82 @@ class _PairImageSlot extends StatelessWidget {
   }
 }
 
+/// 고른 사진을 보여 주는 칸. 비어 있을 때는 고르기 단추 하나만 둔다.
 class _ImageStage extends StatelessWidget {
   final List<String> imagePaths;
-  final List<RecentPhotoItem> recentPhotos;
-  final bool generating;
-  final bool pairMode;
   final VoidCallback onTap;
 
-  const _ImageStage({
-    required this.imagePaths,
-    required this.recentPhotos,
-    required this.generating,
-    required this.pairMode,
-    required this.onTap,
-  });
+  const _ImageStage({required this.imagePaths, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AspectRatio(
-        // 아래의 최근 사진까지 한 화면에 보이게 낮게 둔다. 고른 뒤에도 같은 높이라
-        // 사진을 이어서 누르는 동안 줄이 손가락 아래에서 움직이지 않는다.
-        aspectRatio: 4 / 3,
-        child: Container(
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: AppColors.cloudVeil,
-            borderRadius: BorderRadius.circular(32),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x1F032111),
-                blurRadius: 30,
-                offset: Offset(0, 12),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(32),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                if (imagePaths.isNotEmpty)
-                  _buildCollage(imagePaths)
-                else
-                  _RecentPhotoStageBackground(items: recentPhotos),
-                const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Colors.transparent, Color(0x55000000)],
-                    ),
-                  ),
-                ),
-                if (imagePaths.isNotEmpty || generating)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 22,
-                    child: Center(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 22, vertical: 12),
-                        decoration: BoxDecoration(
-                          color: generating
-                              ? AppColors.cloudWhite.withValues(alpha: 0.96)
-                              : AppColors.cloudWhite.withValues(alpha: 0.92),
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: AppColors.cloudMist),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (generating) ...[
-                              Text(
-                                S.get('create.analyzing'),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 0.6,
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                            ] else ...[
-                              Icon(
-                                imagePaths.isEmpty
-                                    ? Icons.add_photo_alternate_outlined
-                                    : Icons.compare_rounded,
-                                color: AppColors.oceanFoam,
-                                size: 20,
-                              ),
-                              const SizedBox(width: 10),
-                              Text(
-                                pairMode
-                                    ? (imagePaths.isEmpty
-                                        ? S.get('create.pair_select')
-                                        : imagePaths.length == 1
-                                            ? S.get('create.before')
-                                            : S.get('create.pair_ready'))
-                                    : (imagePaths.isEmpty
-                                        ? S.get('create.select')
-                                        : '${S.get('create.ready')} (${imagePaths.length})'),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 2.0,
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                if (!generating && imagePaths.isEmpty)
-                  Positioned.fill(
-                    child: Center(
-                      child: FilledButton.icon(
-                        key: const ValueKey('style-stage-picker'),
-                        onPressed: onTap,
-                        icon: const Icon(Icons.add_photo_alternate_outlined,
-                            size: 19),
-                        label: Text(S.get('create.btn_image')),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.oceanFoam,
-                          foregroundColor: Colors.white,
-                          elevation: 5,
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 17, vertical: 12),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(17),
-                            side: const BorderSide(
-                                color: Colors.white, width: 1.5),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+    return AspectRatio(
+      // 아래의 최근 사진까지 한 화면에 보이게 낮게 둔다. 고른 뒤에도 같은 높이라
+      // 사진을 이어서 누르는 동안 줄이 손가락 아래에서 움직이지 않는다.
+      aspectRatio: 4 / 3,
+      child: Material(
+        color: AppColors.mintSoft,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: imagePaths.isEmpty ? _empty() : _chosen(),
         ),
       ),
     );
   }
+
+  Widget _empty() => Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: FilledButton.icon(
+              key: const ValueKey('style-stage-picker'),
+              onPressed: onTap,
+              icon: const Icon(Icons.add_photo_alternate_rounded),
+              label: Text(S.get('create.btn_image')),
+            ),
+          ),
+        ),
+      );
+
+  Widget _chosen() => Stack(
+        fit: StackFit.expand,
+        children: [
+          _buildCollage(imagePaths),
+          Positioned(
+            right: 12,
+            top: 12,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: const Color(0x99000000),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.photo_library_rounded,
+                        size: 18, color: AppColors.cloudWhite),
+                    const SizedBox(width: 6),
+                    Text(
+                      '${imagePaths.length}',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.cloudWhite,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
 
   Widget _buildCollage(List<String> paths) {
     // 세로 칸마다 들어갈 사진의 순번.
@@ -658,83 +357,6 @@ class _ImageStage extends StatelessWidget {
           ],
         ],
       ),
-    );
-  }
-}
-
-class _RecentPhotoStageBackground extends StatelessWidget {
-  final List<RecentPhotoItem> items;
-
-  const _RecentPhotoStageBackground({required this.items});
-
-  @override
-  Widget build(BuildContext context) {
-    if (items.isEmpty) {
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              AppColors.accentGlow,
-              AppColors.mintSoft,
-              Colors.white.withValues(alpha: 0.86),
-            ],
-          ),
-        ),
-        child: const Center(
-          child: Icon(
-            Icons.photo_library_outlined,
-            size: 58,
-            color: AppColors.oceanFoam,
-          ),
-        ),
-      );
-    }
-
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Image.memory(
-          items.first.thumbnailBytes,
-          fit: BoxFit.cover,
-          filterQuality: FilterQuality.high,
-        ),
-        if (items.length > 1)
-          Positioned(
-            right: 14,
-            top: 18,
-            child: Transform.rotate(
-              angle: 0.08,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: Image.memory(
-                  items[1].thumbnailBytes,
-                  width: 96,
-                  height: 126,
-                  fit: BoxFit.cover,
-                ),
-              ),
-            ),
-          ),
-        if (items.length > 2)
-          Positioned(
-            left: 14,
-            bottom: 18,
-            child: Transform.rotate(
-              angle: -0.07,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: Image.memory(
-                  items[2].thumbnailBytes,
-                  width: 88,
-                  height: 112,
-                  fit: BoxFit.cover,
-                ),
-              ),
-            ),
-          ),
-      ],
     );
   }
 }
@@ -818,8 +440,7 @@ class _RecentPhotoStrip extends StatelessWidget {
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: AppColors.cloudSilk,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.cloudVeil),
+          borderRadius: BorderRadius.circular(14),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -833,7 +454,7 @@ class _RecentPhotoStrip extends StatelessWidget {
                   child: Text(
                     message,
                     style: const TextStyle(
-                      fontSize: 13,
+                      fontSize: 15,
                       color: AppColors.textSecondary,
                     ),
                   ),
@@ -860,8 +481,8 @@ class _RecentPhotoStrip extends StatelessWidget {
             Text(
               isEnglish ? 'Recent photos' : '최근 사진',
               style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
                 color: AppColors.textPrimary,
               ),
             ),
@@ -873,7 +494,7 @@ class _RecentPhotoStrip extends StatelessWidget {
                   key: const ValueKey('recent-photo-limited-label'),
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 12,
+                    fontSize: 13,
                     color: AppColors.textTertiary,
                   ),
                 ),
@@ -887,7 +508,7 @@ class _RecentPhotoStrip extends StatelessWidget {
                     : '$unavailableCount장 불러오기 실패',
                 key: const ValueKey('recent-photo-partial-unavailable'),
                 style: const TextStyle(
-                  fontSize: 12,
+                  fontSize: 13,
                   color: AppColors.textSecondary,
                 ),
               ),
@@ -996,7 +617,7 @@ class _RecentPhotoStrip extends StatelessWidget {
                             '${selectedIndex + 1}',
                             style: const TextStyle(
                               color: Colors.white,
-                              fontSize: 12,
+                              fontSize: 13,
                               fontWeight: FontWeight.w800,
                             ),
                           ),

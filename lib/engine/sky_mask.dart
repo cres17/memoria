@@ -224,10 +224,10 @@ class SkyAdjust {
 }
 
 // 화면의 AppColors.maskTint와 같은 색. 픽셀 계산이라 0~1 값으로 둔다.
-const _maskRed = 0x35 / 255, _maskGreen = 0xC7 / 255, _maskBlue = 0x7F / 255;
+const _maskRed = 0xFF / 255, _maskGreen = 0x6A / 255, _maskBlue = 0x1F / 255;
 
 /// 하늘 영역에만 [adjust]를 적용한 새 이미지를 돌려준다.
-/// [showMask]가 true면 보정 대신 하늘로 본 영역을 초록으로 덧칠한다(영역 확인용).
+/// [showMask]가 true면 보정 대신 하늘로 본 영역을 주황으로 덧칠한다(영역 확인용).
 img.Image applySkyAdjust(
   img.Image image,
   SkyAdjust adjust, {

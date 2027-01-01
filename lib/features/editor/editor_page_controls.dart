@@ -2,38 +2,74 @@ part of 'editor_page.dart';
 
 extension _EditorToolControls on _EditorPageState {
   List<AdjustSliderItem> get _sliderItems => [
-        _liveItem(S.get('editor.exposure'), _params.exposure, -2, 2,
-            (v) => _params.copyWith(exposure: v)),
-        _liveItem(S.get('editor.contrast'), _params.contrast, -100, 100,
-            (v) => _params.copyWith(contrast: v)),
-        _liveItem(S.get('editor.saturation'), _params.saturation, -100, 100,
+        _liveItem(Icons.exposure_rounded, S.get('editor.exposure'),
+            _params.exposure, -2, 2, (v) => _params.copyWith(exposure: v)),
+        _liveItem(Icons.contrast_rounded, S.get('editor.contrast'),
+            _params.contrast, -100, 100, (v) => _params.copyWith(contrast: v)),
+        _liveItem(
+            Icons.water_drop_outlined,
+            S.get('editor.saturation'),
+            _params.saturation,
+            -100,
+            100,
             (v) => _params.copyWith(saturation: v)),
-        _liveItem(S.get('editor.temperature'), _params.temperature, -100, 100,
+        _liveItem(
+            Icons.thermostat_rounded,
+            S.get('editor.temperature'),
+            _params.temperature,
+            -100,
+            100,
             (v) => _params.copyWith(temperature: v)),
-        _liveItem(S.get('editor.tint'), _params.tint, -100, 100,
-            (v) => _params.copyWith(tint: v)),
-        _liveItem(S.get('editor.highlights'), _params.highlights, -100, 100,
+        _liveItem(Icons.invert_colors_rounded, S.get('editor.tint'),
+            _params.tint, -100, 100, (v) => _params.copyWith(tint: v)),
+        _liveItem(
+            Icons.light_mode_rounded,
+            S.get('editor.highlights'),
+            _params.highlights,
+            -100,
+            100,
             (v) => _params.copyWith(highlights: v)),
-        _liveItem(S.get('editor.shadows'), _params.shadows, -100, 100,
-            (v) => _params.copyWith(shadows: v)),
-        _renderedItem(S.get('editor.sharpen'), _params.sharpen, 0, 100,
-            (v) => _params.copyWith(sharpen: v)),
-        _liveItem(S.get('vignette.strength'), _params.vignette, 0, 100,
-            (v) => _params.copyWith(vignette: v)),
-        _renderedItem(S.get('editor.structure'), _params.structure, -100, 100,
+        _liveItem(Icons.dark_mode_rounded, S.get('editor.shadows'),
+            _params.shadows, -100, 100, (v) => _params.copyWith(shadows: v)),
+        _renderedItem(Icons.change_history_rounded, S.get('editor.sharpen'),
+            _params.sharpen, 0, 100, (v) => _params.copyWith(sharpen: v)),
+        _liveItem(Icons.vignette_rounded, S.get('vignette.strength'),
+            _params.vignette, 0, 100, (v) => _params.copyWith(vignette: v)),
+        _renderedItem(
+            Icons.grid_on_rounded,
+            S.get('editor.structure'),
+            _params.structure,
+            -100,
+            100,
             (v) => _params.copyWith(structure: v)),
-        _renderedItem(S.get('editor.clarity'), _params.clarity, -100, 100,
-            (v) => _params.copyWith(clarity: v)),
-        _liveItem(S.get('editor.tonal_shadows'), _params.tonalShadows, -100,
-            100, (v) => _params.copyWith(tonalShadows: v)),
-        _liveItem(S.get('editor.tonal_midtones'), _params.tonalMidtones, -100,
-            100, (v) => _params.copyWith(tonalMidtones: v)),
-        _liveItem(S.get('editor.tonal_highlights'), _params.tonalHighlights,
-            -100, 100, (v) => _params.copyWith(tonalHighlights: v)),
+        _renderedItem(Icons.details_rounded, S.get('editor.clarity'),
+            _params.clarity, -100, 100, (v) => _params.copyWith(clarity: v)),
+        _liveItem(
+            Icons.brightness_2_rounded,
+            S.get('editor.tonal_shadows'),
+            _params.tonalShadows,
+            -100,
+            100,
+            (v) => _params.copyWith(tonalShadows: v)),
+        _liveItem(
+            Icons.brightness_6_rounded,
+            S.get('editor.tonal_midtones'),
+            _params.tonalMidtones,
+            -100,
+            100,
+            (v) => _params.copyWith(tonalMidtones: v)),
+        _liveItem(
+            Icons.brightness_7_rounded,
+            S.get('editor.tonal_highlights'),
+            _params.tonalHighlights,
+            -100,
+            100,
+            (v) => _params.copyWith(tonalHighlights: v)),
       ];
 
   /// 손을 떼기 전에도 GPU로 바로 보여 줄 수 있는 보정.
   AdjustSliderItem _liveItem(
+    IconData icon,
     String label,
     double value,
     double min,
@@ -41,6 +77,7 @@ extension _EditorToolControls on _EditorPageState {
     AdjustParams Function(double value) apply,
   ) =>
       AdjustSliderItem(
+        icon: icon,
         label: label,
         value: value,
         min: min,
@@ -57,6 +94,7 @@ extension _EditorToolControls on _EditorPageState {
 
   /// 이웃 픽셀을 함께 봐야 해서 다시 그려야 보이는 보정.
   AdjustSliderItem _renderedItem(
+    IconData icon,
     String label,
     double value,
     double min,
@@ -64,6 +102,7 @@ extension _EditorToolControls on _EditorPageState {
     AdjustParams Function(double value) apply,
   ) =>
       AdjustSliderItem(
+        icon: icon,
         label: label,
         value: value,
         min: min,
@@ -77,6 +116,7 @@ extension _EditorToolControls on _EditorPageState {
 
   /// 화면 상태를 바꾸고 미리보기를 다시 그리는 항목.
   AdjustSliderItem _item(
+    IconData icon,
     String label,
     double value,
     double min,
@@ -86,6 +126,7 @@ extension _EditorToolControls on _EditorPageState {
     String Function(double value)? format,
   }) =>
       AdjustSliderItem(
+        icon: icon,
         label: label,
         value: value,
         min: min,
@@ -141,24 +182,51 @@ extension _EditorToolControls on _EditorPageState {
         child: Text(
           text,
           style: const TextStyle(
-            fontSize: 12,
+            fontSize: 15,
             height: 1.35,
-            color: AppColors.textSecondary,
+            color: EditorColors.textDim,
           ),
         ),
       );
 
   Widget _panelIcon(IconData icon, String tooltip, VoidCallback? onPressed) =>
-      IconButton(
+      _EditorIconButton(
+        icon: icon,
         tooltip: tooltip,
-        constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-        padding: EdgeInsets.zero,
-        iconSize: 23,
-        color: AppColors.textPrimary,
-        disabledColor: AppColors.cloudMist,
-        icon: Icon(icon),
-        onPressed: onPressed,
+        enabled: onPressed != null,
+        onTap: onPressed ?? () {},
       );
+
+  /// 돌리고 뒤집는 그림 단추. 자르기와 회전에서 같은 것을 쓴다.
+  Widget _turnButton(String id) {
+    final (icon, label) = switch (id) {
+      'left' => (Icons.rotate_90_degrees_ccw_rounded, 'editor.rotate_left'),
+      'right' => (Icons.rotate_90_degrees_cw_rounded, 'editor.rotate_right'),
+      'horizontal' => (Icons.flip_rounded, 'editor.flip_horizontal'),
+      _ => (Icons.flip_rounded, 'editor.flip_vertical'),
+    };
+    return RoundIconButton(
+      icon: RotatedBox(
+        quarterTurns: id == 'vertical' ? 1 : 0,
+        child: Icon(icon),
+      ),
+      label: S.get(label),
+      selected: id == 'horizontal' && _flipH || id == 'vertical' && _flipV,
+      onTap: () {
+        _mutate(() {
+          switch (id) {
+            case 'left':
+              _editState.turnQuarter(clockwise: false);
+            case 'right':
+              _editState.turnQuarter(clockwise: true);
+            default:
+              _editState.mirror(horizontal: id == 'horizontal');
+          }
+        });
+        if (!_isSpatialTool) _renderPreview();
+      },
+    );
+  }
 
   Widget _buildCropPresetRow() {
     return SizedBox(
@@ -215,9 +283,10 @@ extension _EditorToolControls on _EditorPageState {
           selectedIndex: _adjustIndex,
           onSelectIndex: (i) => _mutate(() => _adjustIndex = i),
           toggles: [
-            EditorChip(
+            RoundIconButton(
+              icon: const Icon(Icons.filter_b_and_w_rounded),
               label: S.get('editor.bnw'),
-              icon: Icons.filter_b_and_w_rounded,
+              caption: true,
               selected: _params.bnwEnabled,
               onTap: () {
                 _mutate(
@@ -280,61 +349,48 @@ extension _EditorToolControls on _EditorPageState {
                 _renderPreview();
               },
             ),
-            _slider(_liveItem(S.get('editor.temperature'), _params.temperature,
-                -100, 100, (v) => _params.copyWith(temperature: v))),
-            _slider(_liveItem(S.get('editor.tint'), _params.tint, -100, 100,
-                (v) => _params.copyWith(tint: v))),
+            _slider(_liveItem(
+                Icons.thermostat_rounded,
+                S.get('editor.temperature'),
+                _params.temperature,
+                -100,
+                100,
+                (v) => _params.copyWith(temperature: v))),
+            _slider(_liveItem(Icons.invert_colors_rounded, S.get('editor.tint'),
+                _params.tint, -100, 100, (v) => _params.copyWith(tint: v))),
           ],
         );
       case 'crop':
-        return _buildCropPresetRow();
+        // 자르면서 함께 쓰는 돌리기와 뒤집기를 도구를 바꾸지 않고 누르게 둔다.
+        return Row(
+          children: [
+            const SizedBox(width: 16),
+            _turnButton('left'),
+            const SizedBox(width: 10),
+            _turnButton('horizontal'),
+            const SizedBox(width: 4),
+            Expanded(child: _buildCropPresetRow()),
+          ],
+        );
       case 'rotate':
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Expanded(
-                  child: _ActionIconButton(
-                    icon: const Icon(Icons.rotate_90_degrees_ccw_rounded),
-                    label: S.get('editor.rotate_left'),
-                    onTap: () => _mutate(
-                      () => _editState.turnQuarter(clockwise: false),
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: _ActionIconButton(
-                    icon: const Icon(Icons.rotate_90_degrees_cw_rounded),
-                    label: S.get('editor.rotate_right'),
-                    onTap: () => _mutate(
-                      () => _editState.turnQuarter(clockwise: true),
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: _ActionIconButton(
-                    icon: const Icon(Icons.flip_rounded),
-                    label: S.get('editor.flip_horizontal'),
-                    active: _flipH,
-                    onTap: () =>
-                        _mutate(() => _editState.mirror(horizontal: true)),
-                  ),
-                ),
-                Expanded(
-                  child: _ActionIconButton(
-                    icon: const RotatedBox(
-                      quarterTurns: 1,
-                      child: Icon(Icons.flip_rounded),
-                    ),
-                    label: S.get('editor.flip_vertical'),
-                    active: _flipV,
-                    onTap: () =>
-                        _mutate(() => _editState.mirror(horizontal: false)),
-                  ),
-                ),
+                for (final (index, id) in const [
+                  'left',
+                  'right',
+                  'horizontal',
+                  'vertical',
+                ].indexed) ...[
+                  if (index > 0) const SizedBox(width: 18),
+                  _turnButton(id),
+                ],
               ],
             ),
+            const SizedBox(height: 4),
             _slider(
               AdjustSliderItem(
                 label: S.get('editor.straighten'),
@@ -378,17 +434,17 @@ extension _EditorToolControls on _EditorPageState {
       case 'expand':
         return _itemPicker(
           [
-            _item(S.get('editor.expand_top'), _expandTop, 0, 0.5,
-                (v) => _expandTop = v,
+            _item(Icons.arrow_upward_rounded, S.get('editor.expand_top'),
+                _expandTop, 0, 0.5, (v) => _expandTop = v,
                 format: EditorSlider.percent),
-            _item(S.get('editor.expand_bottom'), _expandBottom, 0, 0.5,
-                (v) => _expandBottom = v,
+            _item(Icons.arrow_downward_rounded, S.get('editor.expand_bottom'),
+                _expandBottom, 0, 0.5, (v) => _expandBottom = v,
                 format: EditorSlider.percent),
-            _item(S.get('editor.expand_left'), _expandLeft, 0, 0.5,
-                (v) => _expandLeft = v,
+            _item(Icons.arrow_back_rounded, S.get('editor.expand_left'),
+                _expandLeft, 0, 0.5, (v) => _expandLeft = v,
                 format: EditorSlider.percent),
-            _item(S.get('editor.expand_right'), _expandRight, 0, 0.5,
-                (v) => _expandRight = v,
+            _item(Icons.arrow_forward_rounded, S.get('editor.expand_right'),
+                _expandRight, 0, 0.5, (v) => _expandRight = v,
                 format: EditorSlider.percent),
           ],
           trailing: [
@@ -423,9 +479,9 @@ extension _EditorToolControls on _EditorPageState {
                   Text(
                     '${S.get('editor.point')} $_selectivePointCount/$_maxSelectivePoints',
                     style: const TextStyle(
-                      fontSize: 13,
+                      fontSize: 15,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
+                      color: EditorColors.text,
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -439,8 +495,8 @@ extension _EditorToolControls on _EditorPageState {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textSecondary,
+                        fontSize: 13,
+                        color: EditorColors.textDim,
                       ),
                     ),
                   ),
@@ -461,14 +517,14 @@ extension _EditorToolControls on _EditorPageState {
               child: Opacity(
                 opacity: _selActive ? 1 : 0.35,
                 child: _itemPicker([
-                  _item(S.get('editor.brightness'), _selBright, -100, 100,
-                      (v) => _selBright = v),
-                  _item(S.get('editor.contrast'), _selContrast, -100, 100,
-                      (v) => _selContrast = v),
-                  _item(S.get('editor.saturation'), _selSat, -100, 100,
-                      (v) => _selSat = v),
-                  _item(S.get('editor.radius'), _selRadius, 0.1, 0.8,
-                      (v) => _selRadius = v,
+                  _item(Icons.light_mode_rounded, S.get('editor.brightness'),
+                      _selBright, -100, 100, (v) => _selBright = v),
+                  _item(Icons.contrast_rounded, S.get('editor.contrast'),
+                      _selContrast, -100, 100, (v) => _selContrast = v),
+                  _item(Icons.water_drop_outlined, S.get('editor.saturation'),
+                      _selSat, -100, 100, (v) => _selSat = v),
+                  _item(Icons.adjust_rounded, S.get('editor.radius'),
+                      _selRadius, 0.1, 0.8, (v) => _selRadius = v,
                       neutral: 0.3, format: EditorSlider.percent),
                 ]),
               ),
@@ -488,11 +544,26 @@ extension _EditorToolControls on _EditorPageState {
               ].join(' '),
             ),
             _itemPicker([
-              _item(S.get('editor.brightness'), _editState.skyBrightness, -100,
-                  100, (v) => _editState.skyBrightness = v),
-              _item(S.get('editor.saturation'), _editState.skySaturation, -100,
-                  100, (v) => _editState.skySaturation = v),
-              _item(S.get('editor.sky_warmth'), _editState.skyWarmth, -100, 100,
+              _item(
+                  Icons.light_mode_rounded,
+                  S.get('editor.brightness'),
+                  _editState.skyBrightness,
+                  -100,
+                  100,
+                  (v) => _editState.skyBrightness = v),
+              _item(
+                  Icons.water_drop_outlined,
+                  S.get('editor.saturation'),
+                  _editState.skySaturation,
+                  -100,
+                  100,
+                  (v) => _editState.skySaturation = v),
+              _item(
+                  Icons.thermostat_rounded,
+                  S.get('editor.sky_warmth'),
+                  _editState.skyWarmth,
+                  -100,
+                  100,
                   (v) => _editState.skyWarmth = v),
             ]),
           ],
@@ -513,9 +584,9 @@ extension _EditorToolControls on _EditorPageState {
                               .get('editor.heal_count')
                               .replaceAll('{n}', '${_healSpots.length}'),
                       style: const TextStyle(
-                        fontSize: 12,
+                        fontSize: 13,
                         height: 1.35,
-                        color: AppColors.textSecondary,
+                        color: EditorColors.textDim,
                       ),
                     ),
                   ),
@@ -607,15 +678,18 @@ extension _EditorToolControls on _EditorPageState {
         );
       case 'tilt_shift':
         return _itemPicker([
-          _item(S.get('editor.max_blur'), _tiltMaxBlur, 0, 20, (v) {
+          _item(Icons.blur_on_rounded, S.get('editor.max_blur'), _tiltMaxBlur,
+              0, 20, (v) {
             _tiltActive = v > 0;
             _tiltMaxBlur = v;
           }, neutral: 8),
-          _item(S.get('editor.focus_position'), _tiltFocusCenter, 0, 1, (v) {
+          _item(Icons.center_focus_strong_rounded,
+              S.get('editor.focus_position'), _tiltFocusCenter, 0, 1, (v) {
             _tiltActive = true;
             _tiltFocusCenter = v;
           }, neutral: 0.5, format: EditorSlider.percent),
-          _item(S.get('editor.band_width'), _tiltBandWidth, 0.1, 0.6, (v) {
+          _item(Icons.height_rounded, S.get('editor.band_width'),
+              _tiltBandWidth, 0.1, 0.6, (v) {
             _tiltActive = true;
             _tiltBandWidth = v;
           }, neutral: 0.3, format: EditorSlider.percent),
@@ -625,13 +699,13 @@ extension _EditorToolControls on _EditorPageState {
           mainAxisSize: MainAxisSize.min,
           children: [
             _hint(S.get('editor.lens_blur_hint')),
-            _slider(
-                _item(S.get('editor.focus_depth'), _lensFocusDepth, 0, 1, (v) {
+            _slider(_item(Icons.center_focus_strong_rounded,
+                S.get('editor.focus_depth'), _lensFocusDepth, 0, 1, (v) {
               _lensActive = _lensMaxRadius > 0;
               _lensFocusDepth = v;
             }, format: EditorSlider.percent)),
-            _slider(
-                _item(S.get('editor.blur_radius'), _lensMaxRadius, 0, 20, (v) {
+            _slider(_item(Icons.blur_on_rounded, S.get('editor.blur_radius'),
+                _lensMaxRadius, 0, 20, (v) {
               _lensActive = v > 0;
               _lensMaxRadius = v;
             }, neutral: 8)),

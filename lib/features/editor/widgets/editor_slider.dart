@@ -39,7 +39,7 @@ class EditorSlider extends StatelessWidget {
     this.showLabel = true,
   });
 
-  static const double height = 40;
+  static const double height = 48;
 
   static String percent(double value) => '${(value * 100).round()}%';
 
@@ -88,7 +88,7 @@ class EditorSlider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const active = AppColors.oceanFoam;
+    const active = EditorColors.accent;
     final changed = (value - _neutral).abs() > (max - min) * 0.001;
     final span = max - min;
     // 이름·막대·값을 하나로 묶어 화면 낭독기가 "노출, +0.5, 슬라이더"로 읽는다.
@@ -102,11 +102,11 @@ class EditorSlider extends StatelessWidget {
                 behavior: HitTestBehavior.opaque,
                 onDoubleTap: _reset,
                 child: SizedBox(
-                  width: icon == null ? 76 : 96,
+                  width: icon == null ? 84 : 108,
                   child: Row(
                     children: [
                       if (icon != null) ...[
-                        Icon(icon, size: 18, color: AppColors.textSecondary),
+                        Icon(icon, size: 22, color: EditorColors.textDim),
                         const SizedBox(width: 6),
                       ],
                       Expanded(
@@ -115,11 +115,10 @@ class EditorSlider extends StatelessWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontFamily: 'NotoSerif',
-                            fontSize: 13,
+                            fontSize: 15,
                             height: 1.2,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.textPrimary,
+                            color: EditorColors.text,
                           ),
                         ),
                       ),
@@ -132,15 +131,15 @@ class EditorSlider extends StatelessWidget {
                 height: height,
                 child: SliderTheme(
                   data: SliderThemeData(
-                    trackHeight: 3,
+                    trackHeight: 5,
                     activeTrackColor: active,
-                    inactiveTrackColor: AppColors.cloudMist,
-                    thumbColor: active,
+                    inactiveTrackColor: EditorColors.line,
+                    thumbColor: EditorColors.text,
                     overlayColor: active.withValues(alpha: 0.12),
                     thumbShape:
-                        const RoundSliderThumbShape(enabledThumbRadius: 9),
+                        const RoundSliderThumbShape(enabledThumbRadius: 13),
                     overlayShape:
-                        const RoundSliderOverlayShape(overlayRadius: 16),
+                        const RoundSliderOverlayShape(overlayRadius: 22),
                     trackShape: _OriginTrackShape(
                       _twoSided ? (_neutral - min) / span : 0,
                     ),
@@ -164,7 +163,7 @@ class EditorSlider extends StatelessWidget {
               onDoubleTap: _reset,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(
-                  minWidth: 44,
+                  minWidth: 48,
                   minHeight: height,
                 ),
                 child: Align(
@@ -174,13 +173,10 @@ class EditorSlider extends StatelessWidget {
                     _text,
                     textAlign: TextAlign.right,
                     style: TextStyle(
-                      fontFamily: 'NotoSerif',
-                      fontSize: 13,
+                      fontSize: 15,
                       fontWeight: FontWeight.w700,
                       fontFeatures: const [FontFeature.tabularFigures()],
-                      color: changed
-                          ? AppColors.textPrimary
-                          : AppColors.textTertiary,
+                      color: changed ? EditorColors.text : EditorColors.textDim,
                     ),
                   ),
                 ),
@@ -247,7 +243,7 @@ class _OriginTrackShape extends SliderTrackShape with BaseSliderTrackShape {
           Rect.fromCenter(
             center: Offset(start, track.center.dy),
             width: 2,
-            height: 9,
+            height: 13,
           ),
           const Radius.circular(1),
         ),

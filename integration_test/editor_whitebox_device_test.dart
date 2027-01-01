@@ -61,8 +61,8 @@ void main() {
       (tester) async {
     await pumpEditor(tester);
 
-    await _openFaves(tester);
-    await tester.tap(find.text('기본 보정').first);
+    await _openTools(tester);
+    await tester.tap(find.text('조절').first);
     await tester.pump();
     expect(find.byTooltip('적용'), findsOneWidget);
     expect(find.byTooltip('초기화'), findsOneWidget);
@@ -89,8 +89,8 @@ void main() {
       (tester) async {
     await pumpEditor(tester);
 
-    await _openFaves(tester);
-    await tester.tap(find.text('기본 보정').first);
+    await _openTools(tester);
+    await tester.tap(find.text('조절').first);
     await tester.pump();
     expect(find.byTooltip('적용'), findsOneWidget);
 
@@ -99,8 +99,8 @@ void main() {
     expect(find.byTooltip('적용'), findsNothing);
     expect(find.text('저장하지 않고 나갈까요?'), findsNothing);
 
-    await _openFaves(tester);
-    await tester.tap(find.text('기본 보정').first);
+    await _openTools(tester);
+    await tester.tap(find.text('조절').first);
     await tester.pump();
     tester.widget<Slider>(find.byType(Slider).first).onChanged!(1);
     await tester.pump();
@@ -119,8 +119,8 @@ void main() {
       (tester) async {
     await pumpEditor(tester);
 
-    await _openFaves(tester);
-    await tester.tap(find.text('크롭').first);
+    await _openTools(tester);
+    await tester.tap(find.text('자르기').first);
     await tester.pump();
     expect(find.text('자유'), findsOneWidget);
     expect(find.text('1:1'), findsOneWidget);
@@ -145,8 +145,8 @@ void main() {
       MaterialApp(home: EditorPage(imagePath: draftFixture.path)),
     );
     await tester.pumpAndSettle(const Duration(seconds: 5));
-    await _openFaves(tester);
-    await tester.tap(find.text('기본 보정').first);
+    await _openTools(tester);
+    await tester.tap(find.text('조절').first);
     await tester.pump();
 
     final exposure = find.byType(Slider).first;
@@ -166,8 +166,8 @@ void main() {
       MaterialApp(home: EditorPage(imagePath: draftFixture.path)),
     );
     await tester.pumpAndSettle(const Duration(seconds: 5));
-    await _openFaves(tester);
-    await tester.tap(find.text('기본 보정').first);
+    await _openTools(tester);
+    await tester.tap(find.text('조절').first);
     await tester.pump();
 
     expect(tester.widget<Slider>(find.byType(Slider).first).value, 1.25);
@@ -176,7 +176,7 @@ void main() {
 }
 
 /// 편집 화면은 필터 탭으로 열린다.
-Future<void> _openFaves(WidgetTester tester) async {
-  await tester.tap(find.text('자주 쓰는'));
+Future<void> _openTools(WidgetTester tester) async {
+  await tester.tap(find.text('도구'));
   await tester.pumpAndSettle();
 }

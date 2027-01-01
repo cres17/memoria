@@ -11,6 +11,9 @@ abstract class AppMotion {
   /// 아래 판이 바뀌거나 고른 것이 옮겨 갈 때.
   static const Duration panel = Duration(milliseconds: 180);
 
+  /// 홈에서 보정 전후의 경계선이 한쪽 끝에서 다른 쪽 끝까지 가는 시간.
+  static const Duration wipe = Duration(milliseconds: 1800);
+
   static const Curve easeOut = Cubic(0.23, 1, 0.32, 1);
 
   /// 눌린 단추의 크기.

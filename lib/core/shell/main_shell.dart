@@ -1,10 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/editor/utils/open_photo.dart';
 import '../l10n/strings.dart';
 import '../theme/app_colors.dart';
-import '../theme/app_motion.dart';
 import '../utils/platform_utils.dart';
 import '../widgets/pressable.dart';
 
@@ -16,7 +17,6 @@ class MainShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final location = GoRouterState.of(context).matchedLocation;
     return Scaffold(
-      extendBody: true,
       body: child,
       bottomNavigationBar: MainBottomBar(
         inFilters: location.startsWith('/filters'),
@@ -48,60 +48,58 @@ class MainBottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bottomPad = safeBottom(context);
-    return Container(
-      margin: EdgeInsets.fromLTRB(20, 0, 20, bottomPad > 0 ? bottomPad : 18),
-      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+    return DecoratedBox(
       decoration: const BoxDecoration(
         color: AppColors.cloudWhite,
-        borderRadius: BorderRadius.all(Radius.circular(32)),
-        boxShadow: [
-          BoxShadow(
-            color: Color(0x14032111),
-            blurRadius: 24,
-            offset: Offset(0, 8),
-          ),
-        ],
+        border: Border(top: BorderSide(color: AppColors.oceanNavy)),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: _NavItem(
-              icon: Icons.home_outlined,
-              selectedIcon: Icons.home_rounded,
-              label: S.get('nav.home'),
-              selected: !inFilters,
-              onTap: onHome,
-            ),
-          ),
-          Pressable(
-            key: const ValueKey('nav-pick-photo'),
-            label: S.get('nav.pick_photo'),
-            onTap: onEdit,
-            child: Container(
-              width: 56,
-              height: 56,
-              decoration: const BoxDecoration(
-                color: AppColors.oceanFoam,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.add_photo_alternate_rounded,
-                color: AppColors.cloudWhite,
-                size: 26,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          12,
+          6,
+          12,
+          math.max(safeBottom(context), 6),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: _NavItem(
+                icon: Icons.home_outlined,
+                selectedIcon: Icons.home_rounded,
+                label: S.get('nav.home'),
+                selected: !inFilters,
+                onTap: onHome,
               ),
             ),
-          ),
-          Expanded(
-            child: _NavItem(
-              icon: Icons.photo_filter_outlined,
-              selectedIcon: Icons.photo_filter_rounded,
-              label: S.get('nav.filters'),
-              selected: inFilters,
-              onTap: onFilters,
+            Pressable(
+              key: const ValueKey('nav-pick-photo'),
+              label: S.get('nav.pick_photo'),
+              onTap: onEdit,
+              child: Container(
+                width: 56,
+                height: 56,
+                decoration: const BoxDecoration(
+                  color: AppColors.ink,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.add_photo_alternate_rounded,
+                  color: AppColors.cloudWhite,
+                  size: 28,
+                ),
+              ),
             ),
-          ),
-        ],
+            Expanded(
+              child: _NavItem(
+                icon: Icons.animation_rounded,
+                selectedIcon: Icons.animation_rounded,
+                label: S.get('nav.filters'),
+                selected: inFilters,
+                onTap: onFilters,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -132,23 +130,15 @@ class _NavItem extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          AnimatedContainer(
-            duration: AppMotion.duration(context, AppMotion.panel),
-            curve: AppMotion.easeOut,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-            decoration: BoxDecoration(
-              color: selected ? AppColors.oceanBlue : Colors.transparent,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Icon(selected ? selectedIcon : icon, color: color, size: 24),
-          ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
+          Icon(selected ? selectedIcon : icon, color: color, size: 28),
+          const SizedBox(height: 2),
           Text(
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 12,
+              fontSize: 13,
               height: 1.3,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               color: color,

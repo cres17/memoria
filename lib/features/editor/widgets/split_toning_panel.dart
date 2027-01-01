@@ -95,10 +95,9 @@ class _ToneRow extends StatelessWidget {
               Text(
                 label,
                 style: const TextStyle(
-                  fontFamily: 'NotoSerif',
-                  fontSize: 13,
+                  fontSize: 15,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
+                  color: EditorColors.text,
                 ),
               ),
               EditorSlider(

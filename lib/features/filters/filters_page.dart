@@ -143,9 +143,7 @@ class _FiltersPageState extends State<FiltersPage> {
                         if (preset.brand == brand) preset,
                     ]),
                   ],
-                  SliverToBoxAdapter(
-                    child: SizedBox(height: safeBottom(context) + 116),
-                  ),
+                  const SliverToBoxAdapter(child: SizedBox(height: 24)),
                 ],
               ],
             ),
@@ -169,20 +167,10 @@ class _FiltersPageState extends State<FiltersPage> {
                 S.get('nav.filters'),
                 key: const ValueKey('filters-title'),
                 style: const TextStyle(
-                  fontFamily: 'Domine',
-                  fontSize: 30,
+                  fontSize: 32,
                   height: 1.2,
                   fontWeight: FontWeight.w700,
                   color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                S.get('filters.subtitle'),
-                style: const TextStyle(
-                  fontSize: 14,
-                  height: 1.4,
-                  color: AppColors.textSecondary,
                 ),
               ),
             ],
@@ -199,8 +187,7 @@ class _FiltersPageState extends State<FiltersPage> {
         child: Text(
           title,
           style: const TextStyle(
-            fontFamily: 'Domine',
-            fontSize: 18,
+            fontSize: 22,
             fontWeight: FontWeight.w700,
             color: AppColors.textPrimary,
           ),
@@ -250,15 +237,15 @@ class _FiltersPageState extends State<FiltersPage> {
                 ),
                 padding: EdgeInsets.zero,
                 icon: Container(
-                  width: 28,
-                  height: 28,
+                  width: 32,
+                  height: 32,
                   decoration: const BoxDecoration(
-                    color: Color(0x99032111),
+                    color: Color(0x991F1C1A),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
                     Icons.more_horiz_rounded,
-                    size: 18,
+                    size: 22,
                     color: AppColors.cloudWhite,
                   ),
                 ),
@@ -286,7 +273,7 @@ class _FiltersPageState extends State<FiltersPage> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontSize: 16,
+                  fontSize: 17,
                   fontWeight: FontWeight.w700,
                   color: AppColors.textPrimary,
                 ),
@@ -421,7 +408,7 @@ class _ToneTile extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontSize: 13,
+              fontSize: 15,
               height: 1.35,
               fontWeight: FontWeight.w600,
               color: AppColors.textPrimary,

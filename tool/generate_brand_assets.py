@@ -37,6 +37,8 @@ def main():
     # Standard asset catalogs use opaque, full-bleed icons; the logo stays RGBA.
     master = canvas(1024).convert('RGB')
     save(master, 'assets/icons/memoria-app-icon.png')
+    # 앱 안에서는 작게만 보여 준다. 원본 두 장은 커서 앱에 넣지 않는다.
+    save(ImageOps.contain(artwork, (360, 360), Image.Resampling.LANCZOS), 'assets/icons/memoria-logo.png')
     ios = ROOT / 'ios/Runner/Assets.xcassets/AppIcon.appiconset'
     images = []
     for idiom, sizes in (
