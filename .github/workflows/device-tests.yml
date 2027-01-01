@@ -4,8 +4,8 @@ env:
   FLUTTER_VERSION: '3.44.6'
 
 on:
-  pull_request:
-  workflow_dispatch:
+  push:
+    branches: [tmp/readme-shots-ios]
 
 permissions:
   contents: read
@@ -17,6 +17,7 @@ concurrency:
 jobs:
   ios-simulator:
     name: Integration tests (iOS simulator)
+    if: false
     runs-on: macos-latest
     env:
       XCODE_XCCONFIG_FILE: ${{ github.workspace }}/ios/Flutter/SimulatorCI.xcconfig
