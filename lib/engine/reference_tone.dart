@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'camera_look.dart';
+import 'camera_texture.dart';
 import 'color_utils.dart';
 import 'custom_lut_core.dart';
 import 'reference_tone_prior.dart';
@@ -10,6 +11,7 @@ import 'tone_math.dart';
 import 'tone_transport.dart';
 
 export 'camera_look.dart';
+export 'camera_texture.dart';
 export 'reference_tone_sample.dart';
 
 // 참조 사진 한 장부터 여러 장까지의 톤을 LUT로 옮긴다.
@@ -64,6 +66,9 @@ class ToneMix {
 
   final double brightness, contrast, warmth;
 
+  /// 입자, 선명한 정도 같은 질감. 0이면 색만 담고, 1이면 잰 그대로 담는다.
+  final double texture;
+
   final bool toneOnly;
 
   const ToneMix({
@@ -73,6 +78,7 @@ class ToneMix {
     this.brightness = 0,
     this.contrast = 0,
     this.warmth = 0,
+    this.texture = 1,
     this.toneOnly = false,
   });
 
@@ -91,6 +97,7 @@ class ToneMix {
       brightness: read('brightness', 0, -1, 1),
       contrast: read('contrast', 0, -1, 1),
       warmth: read('warmth', 0, -1, 1),
+      texture: read('texture', 1, 0, max),
       toneOnly: json['toneOnly'] == true,
     );
   }
@@ -118,6 +125,7 @@ class ToneMix {
     double? brightness,
     double? contrast,
     double? warmth,
+    double? texture,
     bool? toneOnly,
   }) =>
       ToneMix(
@@ -127,6 +135,7 @@ class ToneMix {
         brightness: brightness ?? this.brightness,
         contrast: contrast ?? this.contrast,
         warmth: warmth ?? this.warmth,
+        texture: texture ?? this.texture,
         toneOnly: toneOnly ?? this.toneOnly,
       );
 
@@ -137,6 +146,7 @@ class ToneMix {
         'brightness': brightness,
         'contrast': contrast,
         'warmth': warmth,
+        'texture': texture,
         'toneOnly': toneOnly,
       };
 
@@ -149,11 +159,12 @@ class ToneMix {
       other.brightness == brightness &&
       other.contrast == contrast &&
       other.warmth == warmth &&
+      other.texture == texture &&
       other.toneOnly == toneOnly;
 
   @override
-  int get hashCode => Object.hash(
-      light, color, saturation, brightness, contrast, warmth, toneOnly);
+  int get hashCode => Object.hash(light, color, saturation, brightness,
+      contrast, warmth, texture, toneOnly);
 }
 
 /// 참조 사진들에서 읽은 톤. [look]으로 담는 정도를 정해 필터로 만든다.
@@ -182,6 +193,9 @@ class ReferenceTone {
   /// 쓰는 사진 절반 넘게 원본에 적혀 있고, 사진의 색도 그렇게 보이는 카메라 톤.
   final CameraLook? recordedLook;
 
+  /// 사진들에서 읽은 질감. 재지 않았거나 잴 만큼 큰 사진이 없으면 null이다.
+  final CameraTexture? texture;
+
   /// 단색조에서 밝기마다 도는 색. (a, b)가 번갈아 [_monoTintCount]쌍 들어 있다.
   final Float64List _monoTint;
 
@@ -194,6 +208,7 @@ class ReferenceTone {
     required this.outliers,
     required this.monochrome,
     required this.recordedLook,
+    required this.texture,
     required Float64List monoTint,
   }) : _monoTint = monoTint;
 
@@ -264,6 +279,7 @@ class ReferenceTone {
                   used.length
               ? look
               : null,
+      texture: _blendTexture(samples, weights),
       monoTint: monochrome == 0
           ? Float64List(_monoTintCount * 2)
           : _tintByLight(samples, color),
@@ -331,25 +347,33 @@ class ReferenceTone {
         'monochrome': monochrome,
       };
 
-  static const double _format = 1;
+  static const double _format = 1, _formatWithTexture = 2;
   static const int _storedLength =
       2 + _monoTintCount * 2 + toneNodes * ToneField.channels * 3;
 
   /// 나중에 사진 없이 다시 조절할 수 있게 읽어 둔 톤을 저장한다. 사진 정보는 들어가지 않는다.
   Uint8List toBytes() => Float32List.fromList([
-        _format,
+        texture == null ? _format : _formatWithTexture,
         monochrome,
         ..._monoTint,
         ...careful.values,
         ...balanced.values,
         ...full.values,
+        ...?texture?.toValues(),
       ]).buffer.asUint8List();
 
   /// [toBytes]로 저장한 톤을 읽는다. 알 수 없는 형식이면 null이다.
   static ReferenceTone? fromBytes(Uint8List bytes) {
-    if (bytes.length != _storedLength * 4) return null;
+    if (bytes.length % 4 != 0 || bytes.length < _storedLength * 4) return null;
     final values = Uint8List.fromList(bytes).buffer.asFloat32List();
-    if (values[0] != _format || values.any((value) => !value.isFinite)) {
+    final more = switch (values[0]) {
+      _format => 0,
+      _formatWithTexture => CameraTexture.valueCount,
+      _ => null,
+    };
+    if (more == null ||
+        values.length != _storedLength + more ||
+        values.any((value) => !value.isFinite)) {
       return null;
     }
     const start = 2 + _monoTintCount * 2;
@@ -365,6 +389,10 @@ class ReferenceTone {
       outliers: const [],
       monochrome: values[1],
       recordedLook: null,
+      texture: more == 0
+          ? null
+          : CameraTexture.fromValues(
+              [...Float32List.sublistView(values, _storedLength)]),
       monoTint: Float64List.fromList(Float32List.sublistView(values, 2, start)),
     );
   }
@@ -452,6 +480,20 @@ class ToneLook {
     }
     return out.buffer.asUint8List();
   }
+}
+
+CameraTexture? _blendTexture(
+  List<ReferenceToneSample> samples,
+  List<double> weights,
+) {
+  final measured = [
+    for (var i = 0; i < samples.length; i++)
+      if (samples[i].texture case final texture?) (texture, weights[i]),
+  ];
+  return CameraTexture.blend(
+    [for (final (texture, _) in measured) texture],
+    [for (final (_, weight) in measured) weight],
+  );
 }
 
 /// 쓸 사진이 하나도 없으면 아무것도 바꾸지 않는다.

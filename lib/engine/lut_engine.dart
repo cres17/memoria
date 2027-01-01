@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import '../domain/models/adjust_params.dart';
+import 'camera_texture.dart';
 import 'color_utils.dart';
 import 'custom_lut_core.dart';
 import 'reference_blur.dart';
@@ -331,6 +332,11 @@ Iterable<ImageOperation> _imagePipelineSteps({
         if (image.numChannels == 4) pixel.a = inputPixel.a;
       }
     }
+  }
+
+  // 카메라의 질감은 색과 함께 필터가 정하는 것이라, 직접 올리는 효과보다 먼저 입힌다.
+  if (CameraTexture.attachedTo(lutBytes) case (final texture, final amount)) {
+    output = applyCameraTexture(output, texture, amount * intensity);
   }
 
   // Step 2: image-level effects

@@ -5,6 +5,7 @@ import 'package:image/image.dart' as img;
 
 import 'camera_look.dart';
 import 'color_utils.dart';
+import 'texture_meter.dart';
 import 'tone_math.dart';
 
 const int _maxSide = 160;
@@ -36,6 +37,9 @@ class ReferenceToneSample {
   /// 카메라가 원본 파일에 적어 둔 톤. 없으면 null이다.
   final CameraLook? recordedLook;
 
+  /// 입자, 선명한 정도 같은 질감. 색만 잴 때는 null이다.
+  final TextureReading? texture;
+
   late final List<double> features;
 
   /// 흑백·세피아 사진이면 1, 컬러 사진이면 0.
@@ -45,7 +49,7 @@ class ReferenceToneSample {
   late final Map<int, Float64List> cells;
 
   /// 다른 isolate로 넘길 때마다 다시 재지 않게 만들 때 모두 잰다.
-  ReferenceToneSample._(this.lab, this.recordedLook) {
+  ReferenceToneSample._(this.lab, this.recordedLook, this.texture) {
     features = _measureFeatures();
     monochrome = _measureMonochrome();
     cells = _measureCells();
@@ -54,6 +58,7 @@ class ReferenceToneSample {
   factory ReferenceToneSample.fromImage(
     img.Image image, {
     CameraLook? recordedLook,
+    TextureReading? texture,
   }) {
     final side = math.max(image.width, image.height);
     final small = side <= _maxSide
@@ -76,7 +81,7 @@ class ReferenceToneSample {
       lab[i++] = color.a;
       lab[i++] = color.b;
     }
-    return ReferenceToneSample._(lab, recordedLook);
+    return ReferenceToneSample._(lab, recordedLook, texture);
   }
 
   int get length => lab.length ~/ 3;

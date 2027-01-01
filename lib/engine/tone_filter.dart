@@ -66,7 +66,7 @@ Map<String, dynamic> createToneFilter(
     'presetId': id,
     'lutPath': lutPath,
     'thumbnailPath': thumbnailPath,
-    // 필름 입자는 참조 사진에서 믿을 만하게 잴 수 없어 넣지 않는다. 편집 화면에서 직접 올린다.
+    // 입자와 선명한 정도는 사용자가 만지는 보정값과 섞이지 않게 필터 파일에 담는다.
     'defaultParams': AdjustParams.zero.toJson(),
     'defaultIntensity': 1.0,
     'generatorType': recipe.generatorType,
@@ -123,9 +123,13 @@ FilterRecipe _bake(
     look.buildLut(),
     monochrome: look.monochrome >= 0.5,
   );
+  final texture = tone.texture;
+  final bytes = texture == null || mix.texture == 0
+      ? lut.bytes
+      : texture.attachTo(lut.bytes, mix.texture);
   // 쓰는 도중에 앱이 꺼져도 반쯤 써진 필터가 남지 않게 한다.
   File('$lutPath.tmp')
-    ..writeAsBytesSync(lut.bytes, flush: true)
+    ..writeAsBytesSync(bytes, flush: true)
     ..renameSync(lutPath);
   return FilterRecipe(
     lutDimension: customLutDim,

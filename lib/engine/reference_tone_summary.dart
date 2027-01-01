@@ -23,6 +23,9 @@ enum ToneTag {
   vivid,
   muted,
   moody,
+  grain,
+  gentle,
+  crisp,
   natural,
 }
 
@@ -42,13 +45,19 @@ const _around = [
 ];
 const _middleLights = [4, 5, 6, 7];
 
+/// 필름 입자로 보일 만한 세기(255단계 가운데)와, 눈에 띄게 부드럽거나 또렷한 정도(로그).
+const _grainStep = 2.5 / 255;
+const _edgeStep = 0.3;
+
 List<ToneTag> describeTone(ReferenceTone tone) {
   final field = tone.balanced;
+  final texture = _describeTexture(tone.texture);
   if (tone.monochrome >= 0.5) {
     return [
       tone.isTintedMonochrome ? ToneTag.sepia : ToneTag.mono,
-      ..._describeLight(field.neutralCurve),
-    ].take(3).toList();
+      ..._describeLight(field.neutralCurve).take(2),
+      ...texture,
+    ];
   }
 
   // 암부, 중간, 명부의 회색에 얹히는 색.
@@ -69,7 +78,26 @@ List<ToneTag> describeTone(ReferenceTone tone) {
     if (field.at(2, _a0, _b0, 2) < -_shadowTintStep && b > -_tintStep)
       ToneTag.moody,
   ]..sort((x, y) => x.index.compareTo(y.index));
-  return tags.isEmpty ? const [ToneTag.natural] : tags.take(4).toList();
+  return tags.isEmpty && texture.isEmpty
+      ? const [ToneTag.natural]
+      : [...tags.take(4), ...texture];
+}
+
+List<ToneTag> _describeTexture(CameraTexture? texture) {
+  if (texture == null) return const [];
+  // 화면에서 입자와 또렷함으로 보이는 크기.
+  const seen = [1, 2];
+  final edges = [
+    for (final i in seen)
+      if (texture.edge[i] case final edge?) math.log(edge),
+  ];
+  final edge =
+      edges.isEmpty ? 0.0 : edges.reduce((a, b) => a + b) / edges.length;
+  return [
+    if (seen.any((i) => texture.grain[i] > _grainStep)) ToneTag.grain,
+    if (edge < -_edgeStep) ToneTag.gentle,
+    if (edge > _edgeStep) ToneTag.crisp,
+  ];
 }
 
 /// 여러 색이 평균적으로 얼마나 진해지는지. 0.1이면 10% 진해진다.

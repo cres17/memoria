@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/error/error_handler.dart';
@@ -96,8 +97,29 @@ class _StripPhoto {
 
 // 화면 상태를 함께 붙잡으면 다른 isolate로 보낼 수 없어 바깥 함수로 둔다.
 Future<List<Uint8List>> _applyInBackground(
-        ToneLook look, List<Uint8List> photos) =>
-    Isolate.run(() => applyToneToAll(look, photos));
+  ToneLook look,
+  PhotoPixels photo,
+  List<Uint8List> strip,
+  CameraTexture? texture,
+  double amount,
+) =>
+    Isolate.run(() {
+      final out = applyToneToAll(look, [photo.rgba, ...strip]);
+      if (texture != null && amount > 0) {
+        // 띠의 작은 사진에서는 질감이 보이지 않아 크게 보는 사진에만 입힌다.
+        out[0] = applyCameraTexture(
+          img.Image.fromBytes(
+            width: photo.width,
+            height: photo.height,
+            bytes: out[0].buffer,
+            numChannels: 4,
+          ),
+          texture,
+          amount,
+        ).toUint8List();
+      }
+      return out;
+    });
 
 Future<ReferenceTone> _estimateInBackground(
         List<ReferenceToneSample> samples, List<ReferenceRole> roles) =>
@@ -256,10 +278,13 @@ class _ToneStudioPageState extends State<ToneStudioPage> {
         if (photo == null) return;
         final version = _photoVersion;
         final strip = [..._strip];
-        final outputs = await _applyInBackground(_tone.look(_mix), [
-          photo.rgba,
-          for (final item in strip) item.small.rgba,
-        ]);
+        final outputs = await _applyInBackground(
+          _tone.look(_mix),
+          photo,
+          [for (final item in strip) item.small.rgba],
+          _tone.texture,
+          _mix.texture,
+        );
         final images = [
           await photo.toImage(outputs.first),
           for (var i = 0; i < strip.length; i++)

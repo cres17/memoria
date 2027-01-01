@@ -192,6 +192,25 @@ scikit-image와 scikit-learn의 표본 사진, Wikimedia Commons의 공개 사�
 24장, 카메라와 휴대폰 180종으로 찍은 [metadata-extractor-images](https://github.com/drewnoakes/metadata-extractor-images)의
 사진이 188장이다. 색 프로필이 있는 사진은 sRGB로 바꿔 읽는다. 사진은 저장소에 넣지 않았다.
 
+### Camera Texture — 참조 사진의 입자와 선명한 정도
+
+색 표에 담을 수 없는 질감을 재는 작은 신경망을 학습한다. 깨끗한 사진에 흐림과 노이즈를 아는 만큼
+입히고 그 값을 맞히게 한다.
+
+```bash
+# 신경망(lib/engine/texture_net_data.dart)과 검증용 자료를 다시 만든다
+python ml_pipeline/56_fit_camera_texture.py --photos <긴 변 2900 이상인 카메라 원본 폴더> \
+  --leave-out leica --count 70 --cache <특징을 둘 파일.npz>
+
+# 배우지 않은 사진에서 정답과의 차이를 잰다
+python ml_pipeline/57_evaluate_camera_texture.py --photos <같은 폴더> --leave-out leica \
+  --cache <위의 파일.npz> [--noisy <PolyU 데이터의 OriginalImages>]
+```
+
+계산은 `camera_texture.py`에 있고 앱의 `lib/engine/texture_meter.dart`, `camera_texture.dart`와 같아야
+한다. 지금 신경망은 위의 metadata-extractor-images에서 긴 변이 2900 이상인 127장으로 배웠다.
+사진은 저장소에 넣지 않았다.
+
 ---
 
 ## 디렉토리 구조

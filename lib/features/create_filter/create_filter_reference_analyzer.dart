@@ -9,9 +9,13 @@ import '../../core/error/error_handler.dart';
 import '../../core/utils/photo_pixels.dart';
 import '../../engine/reference_tone.dart';
 import '../../engine/reference_tone_summary.dart';
+import '../../engine/texture_meter.dart';
 
 /// 참조 사진을 이 크기로 줄여 연다. 톤을 읽고 목록 그림을 만들기에 충분하다.
 const int _readSide = 640;
+
+/// 입자와 선명한 정도는 줄이면 사라지므로, 질감은 이 크기까지 원본 그대로 열어 잰다.
+const int _textureSide = 4000;
 const int _thumbnailSide = 480;
 
 /// 함께 고를 수 있는 참조 사진의 수. 카메라 톤은 장면이 다른 사진이 많을수록 정확해진다.
@@ -104,9 +108,17 @@ class FileCreateFilterReferenceAnalyzer
   Future<_Photo?> _open(String path) async {
     try {
       final file = await File(path).readAsBytes();
+      final texture = await _readTextureInBackground(
+        await PhotoPixels.decode(
+          file,
+          longestSide: _textureSide,
+          onlyByHalves: true,
+        ),
+      );
       return await _measureInBackground(
         await PhotoPixels.decode(file, longestSide: _readSide),
         CameraLook.recordedIn(file),
+        texture,
       );
     } catch (error, stackTrace) {
       ErrorLogger.log(
@@ -129,13 +141,24 @@ typedef _Blend = ({
 });
 
 // 호출한 쪽의 상태를 함께 붙잡으면 다른 isolate로 보낼 수 없어 바깥 함수로 둔다.
-Future<_Photo> _measureInBackground(PhotoPixels photo, CameraLook? recorded) =>
-    Isolate.run(() => _measure(photo, recorded));
+Future<TextureReading> _readTextureInBackground(PhotoPixels photo) =>
+    Isolate.run(() => readTexture(photo.rgba, photo.width, photo.height, 4));
+
+Future<_Photo> _measureInBackground(
+  PhotoPixels photo,
+  CameraLook? recorded,
+  TextureReading texture,
+) =>
+    Isolate.run(() => _measure(photo, recorded, texture));
 
 Future<_Blend> _blendInBackground(List<ReferenceToneSample> samples) =>
     Isolate.run(() => _blend(samples));
 
-_Photo _measure(PhotoPixels photo, CameraLook? recorded) {
+_Photo _measure(
+  PhotoPixels photo,
+  CameraLook? recorded,
+  TextureReading texture,
+) {
   final image = img.Image.fromBytes(
     width: photo.width,
     height: photo.height,
@@ -144,7 +167,11 @@ _Photo _measure(PhotoPixels photo, CameraLook? recorded) {
     numChannels: 4,
   );
   return (
-    sample: ReferenceToneSample.fromImage(image, recordedLook: recorded),
+    sample: ReferenceToneSample.fromImage(
+      image,
+      recordedLook: recorded,
+      texture: texture,
+    ),
     thumbnail: img.encodeJpg(
       img.copyResizeCropSquare(
         image,

@@ -43,6 +43,9 @@ String _toneLabel(ToneTag tag, String lang) {
     ToneTag.muted => ('색 옅게', 'Muted color'),
     ToneTag.tealOrange => ('청록과 주황', 'Teal & orange'),
     ToneTag.moody => ('푸른 그림자', 'Blue shadows'),
+    ToneTag.grain => ('필름 입자', 'Film grain'),
+    ToneTag.gentle => ('부드럽게', 'Gentle detail'),
+    ToneTag.crisp => ('또렷하게', 'Crisp detail'),
     ToneTag.natural => ('원본에 가깝게', 'Close to original'),
   };
   return lang == 'en' ? en : ko;

@@ -20,9 +20,13 @@ class PhotoPixels {
   });
 
   /// 긴 변이 [longestSide]를 넘지 않게 연다. 읽을 수 없는 파일이면 예외를 던진다.
+  ///
+  /// [onlyByHalves]면 2분의 1, 4분의 1처럼 반씩만 줄인다. 다른 비율로 줄이면 이웃한 화소가 섞여
+  /// 입자가 실제보다 옅어 보인다.
   static Future<PhotoPixels> decode(
     Uint8List bytes, {
     required int longestSide,
+    bool onlyByHalves = false,
   }) async {
     final (profile, file) = ColorProfile.detach(bytes);
     final codec = await ui.instantiateImageCodecWithSize(
@@ -30,6 +34,14 @@ class PhotoPixels {
       getTargetSize: (width, height) {
         if (width <= longestSide && height <= longestSide) {
           return ui.TargetImageSize(width: width, height: height);
+        }
+        if (onlyByHalves) {
+          var part = 2;
+          while (width > longestSide * part || height > longestSide * part) {
+            part *= 2;
+          }
+          return ui.TargetImageSize(
+              width: width ~/ part, height: height ~/ part);
         }
         return width > height
             ? ui.TargetImageSize(width: longestSide)

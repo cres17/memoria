@@ -3,7 +3,7 @@ part of 'tone_studio_page.dart';
 // 톤 맞추기 화면의 아래쪽: 담는 정도, 사진마다의 쓰임, 직접 조절.
 
 /// 탭을 바꿔도 위의 사진이 들썩이지 않게 높이를 같게 둔다.
-const double _panelHeight = 200;
+const double _panelHeight = 242;
 
 class _StudioPanel extends StatelessWidget {
   final _StudioTab tab;
@@ -75,6 +75,7 @@ class _StudioPanel extends StatelessWidget {
                     onMix: onMix,
                     isMono: isMono,
                     showsColor: !isMono || tone.isTintedMonochrome,
+                    showsTexture: tone.texture != null,
                   ),
                 _StudioTab.photos => _RoleControls(
                     paths: referencePaths,
@@ -182,6 +183,7 @@ class _AmountControls extends StatelessWidget {
   final ValueChanged<ToneMix> onMix;
   final bool isMono;
   final bool showsColor;
+  final bool showsTexture;
 
   const _AmountControls({
     required this.look,
@@ -189,6 +191,7 @@ class _AmountControls extends StatelessWidget {
     required this.onMix,
     required this.isMono,
     required this.showsColor,
+    required this.showsTexture,
   });
 
   @override
@@ -249,6 +252,13 @@ class _AmountControls extends StatelessWidget {
           value: mix.saturation,
           onChanged: (value) => onMix(mix.copyWith(saturation: value)),
         ),
+        if (showsTexture)
+          _LevelSlider(
+            id: 'texture',
+            label: S.get('tone.texture'),
+            value: mix.texture,
+            onChanged: (value) => onMix(mix.copyWith(texture: value)),
+          ),
       ],
     );
   }
