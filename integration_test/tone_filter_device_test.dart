@@ -9,6 +9,8 @@ import 'package:memoria/core/l10n/app_locale.dart';
 import 'package:memoria/core/l10n/strings.dart';
 import 'package:memoria/core/utils/photo_pixels.dart';
 import 'package:memoria/data/repositories/filter_repository_impl.dart';
+import 'package:memoria/domain/models/filter_preset.dart';
+import 'package:memoria/engine/filter_code.dart';
 import 'package:memoria/engine/reference_tone.dart';
 import 'package:memoria/engine/tone_filter.dart';
 import 'package:memoria/features/create_filter/create_filter_page.dart';
@@ -38,7 +40,7 @@ void main() {
     localeNotifier.value = const Locale('ko');
     final temp = await getTemporaryDirectory();
     final photos = [
-      for (final name in ['light', 'color', 'mine'])
+      for (final name in ['light', 'color'])
         File('${temp.path}/tone_$name.jpg'),
     ];
     final asset = await rootBundle.load('assets/images/summer_sapporo.jpg');
@@ -60,25 +62,33 @@ void main() {
       for (final preset in await repository.getCustomPresets()) preset.id,
     };
 
+    FilterPreset? returned;
     await tester.pumpWidget(MaterialApp(
-      home: CreateFilterPage(
-        recentPhotoSource: _Photos(photos),
-        repository: repository,
-        loadAdServices: false,
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () async =>
+              returned = await Navigator.of(context).push<FilterPreset>(
+            MaterialPageRoute(
+              builder: (_) => CreateFilterPage(
+                recentPhotoSource: _Photos(photos),
+                repository: repository,
+                loadAdServices: false,
+              ),
+            ),
+          ),
+          child: const Text('열기'),
+        ),
       ),
     ));
-    await _waitFor(tester, find.byKey(const ValueKey('recent-photo-2')));
-    // 마지막 사진은 고르지 않고, 톤을 입혀 볼 내 사진으로 남겨 둔다.
-    for (var i = 0; i < photos.length - 1; i++) {
+    await tester.tap(find.text('열기'));
+    await _waitFor(tester, find.byKey(const ValueKey('recent-photo-1')));
+    for (var i = 0; i < photos.length; i++) {
       final tile = find.byKey(ValueKey('recent-photo-$i'));
       await tester.ensureVisible(tile);
       await tester.pump();
       await tester.tap(tile);
       await tester.pump(const Duration(milliseconds: 200));
     }
-    await tester.enterText(find.byType(TextField), '기기 시험');
-    FocusManager.instance.primaryFocus?.unfocus();
-    await tester.pump(const Duration(milliseconds: 400));
 
     final opening = Stopwatch()..start();
     await tester.ensureVisible(find.text(S.get('tone.open')));
@@ -97,9 +107,15 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     final saving = Stopwatch()..start();
-    await tester.tap(find.text(S.get('create.btn_save')).last);
-    await _waitFor(tester, find.textContaining(S.get('create.success')));
+    await tester.tap(find.text(S.get('create.btn_make')).last);
+    await _waitFor(tester, find.text(S.get('create.made')));
     _report('tone_save', saving);
+    await tester.enterText(find.byKey(const ValueKey('filter-name')), '기기 시험');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.byKey(const ValueKey('filter-save')));
+    await _waitFor(tester, find.text('열기'));
+    expect(returned?.name, '기기 시험');
 
     final saved = (await repository.getCustomPresets())
         .singleWhere((preset) => !existing.contains(preset.id));
@@ -112,6 +128,16 @@ void main() {
     expect(mix, const ToneMix(light: 2, color: 2, saturation: 2));
 
     final before = await File(saved.lutPath).readAsBytes();
+    final sharing = Stopwatch()..start();
+    final code = encodeFilterCode(
+        name: saved.name, intensity: saved.defaultIntensity, lut: before)!;
+    _report('filter_code_write', sharing);
+    sharing.reset();
+    final shared = decodeFilterCode('이 필터 써 봐\n$code')!;
+    _report('filter_code_read', sharing);
+    expect(shared.name, '기기 시험');
+    expect(shared.lut.length, before.length);
+
     final updating = Stopwatch()..start();
     final updated =
         updateToneFilter(saved, tone, const ToneMix(light: 0.5, warmth: 1));

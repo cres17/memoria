@@ -73,7 +73,7 @@ void main() {
     await settle(tester, ms: 500);
     final grid = find.byKey(const ValueKey('editor-tools-grid'));
     final scrollable =
-        find.descendant(of: grid, matching: find.byType(Scrollable));
+        find.descendant(of: grid, matching: find.byType(Scrollable)).first;
     await tester.scrollUntilVisible(find.text(label), 120,
         scrollable: scrollable);
     final gesture = find.ancestor(
