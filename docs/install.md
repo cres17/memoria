@@ -41,11 +41,6 @@ Xcode가 있으면 저장소를 받아 `ios/Runner.xcworkspace`를 열고, **Sig
 
 ## 새 버전 만들기
 
-`pubspec.yaml`의 `version`을 올리고 같은 숫자로 태그를 밀면 [app-download.yml](../.github/workflows/app-download.yml)이 두 파일을 만들어 Releases에 올립니다.
-
-```bash
-git tag app-v1.0.1
-git push origin app-v1.0.1
-```
+`pubspec.yaml`의 `version`을 올려 main에 합치면 [app-download.yml](../.github/workflows/app-download.yml)이 두 파일을 만들고, 에뮬레이터에서 켜지는지 확인한 뒤 Releases에 올립니다. 이미 올린 버전이면 아무것도 하지 않습니다.
 
 안드로이드는 새 버전이 전 버전과 같은 키로 서명돼 있어야 덮어 설치할 수 있습니다. 저장소 시크릿에 `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`를 넣어 두면 그 키를 쓰고, 없으면 빌드마다 바뀌는 임시 키를 씁니다.

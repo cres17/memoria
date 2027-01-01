@@ -2,10 +2,10 @@ name: App Download (APK + IPA)
 
 # 휴대폰에서 바로 내려받을 수 있는 파일을 만들어 GitHub Releases에 올린다.
 #
-#   git tag app-v1.0.0 && git push origin app-v1.0.0
-#
-# 태그의 숫자는 pubspec.yaml의 version과 같아야 한다. 스토어용 서명 빌드
-# (android-release.yml, ios-release.yml)는 v*·release-* 태그를 쓰므로 겹치지 않는다.
+# main에 합친 pubspec.yaml의 version이 아직 릴리스에 없으면 만들어 올린다. 새 버전을 내려면
+# version을 올려 합치면 된다. 이미 올린 버전이면 아무것도 하지 않는다.
+# 스토어용 서명 빌드(android-release.yml, ios-release.yml)는 v*·release-* 태그를 쓰고
+# 여기서는 app-v* 태그를 쓰므로 겹치지 않는다.
 # 손으로 실행하면 파일만 만들고 릴리스는 올리지 않는다.
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
@@ -13,7 +13,7 @@ env:
 
 on:
   push:
-    tags: [ 'app-v*' ]
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:
@@ -23,8 +23,36 @@ concurrency:
   group: app-download-${{ github.ref }}
 
 jobs:
+  version:
+    name: Look for a new version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      released: ${{ steps.version.outputs.released }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compare with Releases
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="app-v$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' pubspec.yaml)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release list --limit 200 --json tagName --jq '.[].tagName' | grep -Fx "$tag"; then
+            echo "released=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "released=false" >> "$GITHUB_OUTPUT"
+          fi
+
   android:
     name: Build APK
+    needs: version
+    if: github.event_name == 'workflow_dispatch' || needs.version.outputs.released == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
@@ -35,15 +63,6 @@ jobs:
         with:
           lfs: true
           persist-credentials: false
-
-      - name: Check that the tag matches the app version
-        if: github.ref_type == 'tag'
-        run: |
-          version="$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' pubspec.yaml)"
-          if [ "app-v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::pubspec.yaml is $version but the tag is $GITHUB_REF_NAME"
-            exit 1
-          fi
 
       - name: Set up Java
         uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
@@ -152,6 +171,8 @@ jobs:
 
   ios:
     name: Build IPA
+    needs: version
+    if: github.event_name == 'workflow_dispatch' || needs.version.outputs.released == 'false'
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -194,8 +215,8 @@ jobs:
 
   publish:
     name: Publish to Releases
-    if: github.ref_type == 'tag'
-    needs: [ android, android-start, ios ]
+    if: github.event_name == 'push' && github.ref_name == 'main'
+    needs: [ version, android, android-start, ios ]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -216,14 +237,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SIGNING: ${{ needs.android.outputs.signing }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
           (cd out && sha256sum Memoria-Android.apk Memoria-iPhone.ipa > SHA256SUMS.txt)
-          sed "s/{tag}/$GITHUB_REF_NAME/g" docs/release-notes.md > notes.md
+          sed "s/{tag}/$TAG/g" docs/release-notes.md > notes.md
           if [ "$SIGNING" = temporary ]; then
             cat docs/release-notes-temporary-signing.md >> notes.md
           fi
-          gh release create "$GITHUB_REF_NAME" \
+          gh release create "$TAG" \
             out/Memoria-Android.apk out/Memoria-iPhone.ipa out/SHA256SUMS.txt \
-            --verify-tag --latest \
-            --title "Memoria ${GITHUB_REF_NAME#app-v}" \
+            --target "$GITHUB_SHA" --latest \
+            --title "Memoria ${TAG#app-v}" \
             --notes-file notes.md
