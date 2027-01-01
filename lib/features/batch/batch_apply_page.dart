@@ -562,6 +562,14 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
                   onPressed: _service.cancel,
                   child: Text(S.get('batch.stop')),
                 )
+              else if (_finished &&
+                  _results.every((r) => r.status == BatchItemStatus.done))
+                // 같은 사진을 한 번 더 저장할 일은 드물다. 다른 필터를 고르면 다시
+                // 저장 단추로 바뀐다.
+                FilledButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: Text(S.get('batch.close')),
+                )
               else
                 FilledButton(
                   onPressed: canStart ? _start : null,

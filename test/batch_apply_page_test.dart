@@ -42,7 +42,9 @@ void main() {
   });
 
   testWidgets('고른 필터와 그 기본 강도가 그대로 적용된다', (tester) async {
-    final service = _FakeBatchService(() async => const []);
+    final service = _FakeBatchService(
+      () async => const [BatchItemResult('/tmp/a.jpg', BatchItemStatus.done)],
+    );
     await tester.pumpWidget(MaterialApp(
       home: BatchApplyPage(
         service: service,
@@ -62,6 +64,12 @@ void main() {
     expect(service.look!.presetId, 'fuji_velvia');
     expect(service.look!.intensity, BuiltinPresets.fujiVelvia.defaultIntensity);
     expect(service.preset!.id, 'fuji_velvia');
+
+    // 다 저장했으면 같은 사진을 또 저장하는 대신 끝내는 단추가 나온다.
+    expect(find.text('완료'), findsOneWidget);
+    await tester.tap(find.text('Astia'));
+    await tester.pumpAndSettle();
+    expect(find.text('1장 저장하기'), findsOneWidget);
   });
 
   testWidgets('복사한 보정과 사진을 고르면 시작할 수 있다', (tester) async {

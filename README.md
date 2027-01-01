@@ -25,9 +25,28 @@
 
 2026년 3월부터 혼자 만들고 있습니다. 색 변환 모델도 직접 학습해 앱에 넣어 봤는데, 지금은 더 나은 방법을 찾아 필터 만들기에는 쓰지 않습니다. 까닭은 [문제 해결](#문제-해결) 4번에 적었습니다. iOS를 기준으로 만들고 Android 빌드도 함께 확인합니다.
 
-[화면](#화면) · [아키텍처](#아키텍처) · [문제 해결](#문제-해결) · [실행](#실행) · [자세한 설명](docs/how-it-works.md)
+[내려받기](#내려받기) · [화면](#화면) · [아키텍처](#아키텍처) · [문제 해결](#문제-해결) · [실행](#실행) · [자세한 설명](docs/how-it-works.md)
+
+## 내려받기
+
+<p align="center">
+  <a href="https://github.com/cres17/memoria/releases/latest/download/Memoria-Android.apk"><img src="https://img.shields.io/badge/Android-APK%20받기-092717?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="안드로이드 APK 받기" height="40"></a>
+  &nbsp;
+  <a href="https://github.com/cres17/memoria/releases/latest/download/Memoria-iPhone.ipa"><img src="https://img.shields.io/badge/iPhone-IPA%20받기-092717?style=for-the-badge&amp;logo=apple&amp;logoColor=white" alt="아이폰 IPA 받기" height="40"></a>
+</p>
+
+- **안드로이드:** 휴대폰에서 받아 누르면 설치됩니다. Android 7.0 이상에서 돌아갑니다.
+- **아이폰:** 애플이 스토어 밖의 앱을 눌러서 설치하게 두지 않아 컴퓨터가 한 번 필요합니다. 자기 Apple ID로 서명해 설치하고, 무료 계정이면 7일마다 다시 서명합니다. iOS 15.0 이상에서 돌아갑니다.
+
+누르는 순서와 설치가 막힐 때 할 일은 [설치 안내](docs/install.md)에 적었습니다.
 
 ## 화면
+
+<p align="center">
+  <img src="docs/readme/screens/flow.webp" width="100%" alt="홈에서 사진을 고르면 필터 탭이 열린 편집 화면으로 바로 가고, 저장하면 공유, 여러 장에 적용, 다른 사진 편집으로 이어진다. 오른쪽 아래는 방금 쓴 보정을 사진 세 장에 적용하는 화면">
+</p>
+
+홈에서 사진을 고르고, 필터를 누르고, 저장하면 끝입니다. 필터를 먼저 고르거나 좋아하는 사진의 톤부터 가져와도 같은 편집 화면으로 이어집니다. 화면을 만드는 기준은 [DESIGN.md](DESIGN.md)에 있습니다.
 
 <p align="center">
   <img src="docs/readme/screens/filters.webp" width="100%" alt="같은 전차 사진을 네 칸으로 나눠 원본, Classic Chrome, ACROS, Velvia 필터를 비교한 모습">
@@ -46,10 +65,10 @@
 </p>
 <p align="center">
   <img src="docs/readme/screens/compare.webp" width="49%" alt="가운데 선을 끌어 원본과 비교. 하코다테 고료카쿠 사진의 왼쪽은 원본, 오른쪽은 보정 후">
-  <img src="docs/readme/screens/strength.webp" width="49%" alt="내 사진으로 만든 미리보기를 보며 필터를 고르고 강도를 조절. Velvia를 85%로 입힌 모습">
+  <img src="docs/readme/screens/strength.webp" width="49%" alt="필터를 누르면 바로 적용되고, 내 사진으로 만든 미리보기를 보며 강도를 조절한다. Velvia를 85%로 입힌 모습">
 </p>
 
-Fuji 느낌 18종과 Leica 느낌 5종이 기본으로 들어 있습니다. 첫 번째 그림은 앱에서 필터를 하나씩 입힌 화면을, 두 번째 그림은 사진 한 장의 톤을 담는 정도만 바꾼 화면을 나란히 붙인 것입니다.
+Fuji 느낌 18종과 Leica 느낌 5종이 기본으로 들어 있습니다. 전차 사진은 앱에서 필터를 하나씩 입힌 화면을, 공원 사진은 사진 한 장의 톤을 담는 정도만 바꾼 화면을 나란히 붙인 것입니다.
 
 ## 아키텍처
 
@@ -175,6 +194,12 @@ static int lutFlatIndex(int r, int g, int b, int c, int dim) =>
 흐림은 보정값이 같아도 맞지 않았습니다. 반지름을 픽셀 수로 정해 두어, 1,100만 화소로 저장하면 흐림이 다섯 배쯤 좁아지고 화면에서 흐렸던 배경이 또렷하게 나왔습니다. 반지름을 화면 크기를 기준으로 정하고 사진 크기에 맞춰 넓혔습니다. 넓은 흐림은 원본에서 바로 계산하면 오래 걸려, 줄인 사진을 흐린 뒤 다시 키웁니다. 같은 사진으로 잰 화면과 저장본의 차이(0~255)는 틸트 시프트가 10.1에서 0.4로, 원형 초점 흐림이 13.7에서 0.9로 줄었습니다.
 
 iPhone 17에서 4K JPEG 저장에 2.5초가 걸립니다. Android 실제 휴대폰에서는 아직 재지 못했습니다. 측정 방법은 [품질과 속도 기록](docs/device-quality-performance-validation.md)에 있습니다.
+
+### 8. 배포용 앱만 켜자마자 꺼졌습니다
+
+GitHub에 올릴 APK를 만들어 에뮬레이터에 설치했더니 첫 화면도 뜨기 전에 꺼졌습니다. 테스트 800여 개와 기기 검사는 모두 통과한 뒤였는데, 전부 디버그 빌드로 돌고 있었습니다. 배포용 빌드는 R8이 쓰지 않는 코드를 지웁니다. AGP 9부터는 지키라고 적은 클래스도 기본 생성자는 지우도록 바뀌었고, 광고 SDK가 쓰는 WorkManager는 앱을 켤 때 그 생성자를 이름으로 찾습니다.
+
+생성자를 남기는 규칙을 넣고, 배포할 바로 그 파일을 에뮬레이터에 설치해 홈 화면이 뜨는 것을 본 뒤에만 Releases에 올리도록 했습니다.
 
 ## 실행
 
