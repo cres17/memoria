@@ -119,6 +119,7 @@ void main() {
       (tester) async {
     await pumpEditor(tester);
 
+    await _openFaves(tester);
     await tester.tap(find.text('크롭').first);
     await tester.pump();
     expect(find.text('자유'), findsOneWidget);
