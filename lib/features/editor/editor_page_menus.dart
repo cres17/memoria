@@ -264,7 +264,8 @@ extension _EditorPageMenus on _EditorPageState {
                               });
                             },
                             child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 180),
+                              duration:
+                                  AppMotion.duration(context, AppMotion.panel),
                               decoration: BoxDecoration(
                                 color:
                                     isFav ? Colors.white : AppColors.cloudVeil,
@@ -398,14 +399,17 @@ extension _EditorPageMenus on _EditorPageState {
         children: [
           // 좁은 화면·큰 글자에서 넘치지 않도록 각 탭이 남는 폭 안에서 줄어든다.
           Expanded(
-              child: _buildNavTabItem(_MainNavTab.style, S.get('editor.style'),
-                  Icons.style_outlined)),
+            child: _buildNavTabItem(_MainNavTab.style, S.get('editor.style'),
+                Icons.photo_filter_outlined),
+          ),
           Expanded(
-              child: _buildNavTabItem(_MainNavTab.tools, S.get('editor.tools'),
-                  Icons.grid_view_rounded)),
+            child: _buildNavTabItem(_MainNavTab.faves, S.get('editor.faves'),
+                Icons.star_outline_rounded),
+          ),
           Expanded(
-              child: _buildNavTabItem(_MainNavTab.export,
-                  S.get('editor.export'), Icons.ios_share_rounded)),
+            child: _buildNavTabItem(_MainNavTab.tools, S.get('editor.tools'),
+                Icons.grid_view_rounded),
+          ),
         ],
       ),
     );
@@ -413,121 +417,15 @@ extension _EditorPageMenus on _EditorPageState {
 
   Widget _buildNavTabItem(_MainNavTab tab, String label, IconData icon) {
     final active = _mainNavTab == tab;
-    return Semantics(
-      button: true,
-      selected: active,
+    return Pressable(
       label: label,
-      excludeSemantics: true,
-      onTap: () => _mutate(() => _mainNavTab = active ? null : tab),
-      child: _buildNavTabBody(tab, label, icon, active),
-    );
-  }
-
-  Widget _buildExportMenu() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Column(
-        children: [
-          _buildExportTile(
-            title: S.get('editor.save_to_photos'),
-            subtitle: S.get('editor.save_to_photos_sub'),
-            icon: Icons.save_alt_rounded,
-            onTap: () {
-              hapticLight();
-              _export();
-            },
-          ),
-          const SizedBox(height: 12),
-          _buildExportTile(
-            key: _shareButtonKey,
-            title: S.get('editor.share'),
-            subtitle: S.get('editor.share_sub'),
-            icon: Icons.share_rounded,
-            onTap: () {
-              hapticLight();
-              _export(share: true);
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildExportTile({
-    Key? key,
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      key: key,
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: Colors.black.withValues(alpha: 0.04),
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.02),
-              blurRadius: 4,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: const BoxDecoration(
-                color: AppColors.mintSoft,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                icon,
-                color: AppColors.oceanFoam,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontFamily: 'NotoSerif',
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      fontFamily: 'NotoSerif',
-                      fontSize: 12,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const Icon(
-              Icons.chevron_right_rounded,
-              color: AppColors.textSecondary,
-              size: 20,
-            ),
-          ],
-        ),
-      ),
+      selected: active,
+      onTap: () {
+        if (active) return;
+        hapticLight();
+        _mutate(() => _mainNavTab = tab);
+      },
+      child: _buildNavTabBody(label, icon, active),
     );
   }
 
@@ -540,69 +438,65 @@ extension _EditorPageMenus on _EditorPageState {
           _buildActiveToolControls(),
           _buildActiveToolBottomBar(),
         ] else ...[
-          if (_mainNavTab == null) ...[
-            _buildFavoriteToolsDock(),
-          ] else if (_mainNavTab == _MainNavTab.style) ...[
-            _buildFilterStrip(_selectPresetForPreview),
-            if (_showFavoriteTip)
-              Container(
-                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: AppColors.mintSoft,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.lightbulb_outline_rounded,
-                        color: AppColors.oceanFoam, size: 16),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        S.get('editor.favorite_tip'),
-                        style: const TextStyle(
-                          fontFamily: 'NotoSerif',
-                          fontSize: 12,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () {
-                        _mutate(() => _showFavoriteTip = false);
-                        _saveFavoriteTipDismissed();
-                      },
-                      style: TextButton.styleFrom(
-                        minimumSize: Size.zero,
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      child: Text(
-                        S.get('editor.got_it'),
-                        style: const TextStyle(
-                          fontFamily: 'NotoSerif',
-                          fontSize: 12,
-                          color: AppColors.oceanFoam,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ] else if (_mainNavTab == _MainNavTab.tools) ...[
-            _buildToolsGridView(),
-          ] else if (_mainNavTab == _MainNavTab.export) ...[
-            _buildExportMenu(),
-          ],
+          switch (_mainNavTab) {
+            _MainNavTab.style => _buildFilterTab(),
+            _MainNavTab.faves => _buildFavoriteToolsDock(),
+            _MainNavTab.tools => _buildToolsGridView(),
+          },
           _buildMainBottomNavigation(),
         ],
       ],
     );
   }
 
-  /// 필터 고르기와 강도. 스타일 탭과 필터 도구가 같은 모양을 쓴다.
-  Widget _buildFilterStrip(ValueChanged<FilterPreset?> onSelect) {
+  Widget _buildFilterTab() {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _buildFilterStrip(),
+        if (_showFavoriteTip)
+          Container(
+            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            padding: const EdgeInsets.only(left: 12),
+            decoration: BoxDecoration(
+              color: AppColors.mintSoft,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.lightbulb_outline_rounded,
+                    color: AppColors.oceanFoam, size: 16),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    S.get('editor.favorite_tip'),
+                    style: const TextStyle(
+                      fontFamily: 'NotoSerif',
+                      fontSize: 12,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: S.get('editor.got_it'),
+                  constraints:
+                      const BoxConstraints.tightFor(width: 48, height: 48),
+                  icon: const Icon(Icons.close_rounded,
+                      color: AppColors.textSecondary, size: 18),
+                  onPressed: () {
+                    _mutate(() => _showFavoriteTip = false);
+                    _saveFavoriteTipDismissed();
+                  },
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// 필터 고르기와 강도.
+  Widget _buildFilterStrip() {
     final preset = _selectedPreset;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -613,8 +507,11 @@ extension _EditorPageMenus on _EditorPageState {
           favoriteIds: _favoriteFilterIds,
           thumbnails: _filterThumbnails,
           onThumbnailNeeded: _requestFilterThumbnail,
-          onSelect: onSelect,
+          onSelect: (preset) => unawaited(_chooseFilter(preset)),
           onFavoriteToggle: _toggleFavorite,
+          onImportTone: kPhotoFilterGenerationEnabled
+              ? () => unawaited(_importTone())
+              : null,
         ),
         if (preset != null && preset.lutPath.isNotEmpty)
           IntensitySlider(
@@ -625,8 +522,10 @@ extension _EditorPageMenus on _EditorPageState {
               _liveIntensityNotifier.value = v;
               if (!_isSliding) _debouncedPreview();
             },
-            onChangeEnd: (_) =>
-                _isSliding ? _endLiveSliding() : _renderPreview(),
+            onChangeEnd: (_) {
+              _commitFilter();
+              _isSliding ? _endLiveSliding() : _renderPreview();
+            },
           ),
       ],
     );

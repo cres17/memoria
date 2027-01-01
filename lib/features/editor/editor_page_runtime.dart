@@ -122,6 +122,11 @@ extension _EditorRuntimeActions on _EditorPageState {
       _liveIntensityNotifier.value = _intensity;
       _preloadPresetLuts(presets);
       await _restoreDraft(presets);
+      // 필터를 먼저 고르고 들어온 편집도 저장하지 않고 나가면 묻고, 실행 취소로
+      // 원본까지 돌아갈 수 있어야 한다.
+      if (mounted && _history.operations.isEmpty && _selectedPreset != null) {
+        _commitFilter();
+      }
     } catch (error, stackTrace) {
       ErrorLogger.log(
         'Editor initialization degraded to built-in presets',
@@ -169,13 +174,58 @@ extension _EditorRuntimeActions on _EditorPageState {
     await _renderPreview();
   }
 
-  Future<void> _selectPresetForPreview(FilterPreset? preset) async {
-    // Filters are transactional like every other editing tool. Selecting one
-    // only changes the preview; the check in the bottom bar commits it.
-    if (!_isToolActive) {
-      _activateTool('filter', S.get('nav.filters'));
+  /// 필터는 누르는 즉시 적용된다. 따로 확인을 누르지 않고 바로 저장할 수 있고,
+  /// 마음에 들지 않으면 다른 필터나 원본을 누르면 된다.
+  Future<void> _chooseFilter(FilterPreset? preset) async {
+    _setComparePreviewVisible(false);
+    final before = _selectedPreset;
+    final selecting = _selectPreset(preset);
+    if (before != null || _selectedPreset != null) _commitFilter();
+    await selecting;
+  }
+
+  /// 이어서 고른 필터와 강도는 실행 취소 한 번으로 묶는다.
+  void _commitFilter() {
+    final browsing = !_history.canRedo &&
+        _history.activeOperation?.tool == EditToolType.filter &&
+        _hasUnsavedEdits;
+    _mutate(() {
+      if (browsing && _selectedPreset == null && !_hadFilterBefore) {
+        _history.dropLast();
+      } else {
+        _toolApplyController.apply(
+          toolId: 'filter',
+          snapshot: _currentEditorState(),
+          replaceLast: browsing,
+        );
+      }
+    });
+    _scheduleDraftSave();
+  }
+
+  /// 지금 고르고 있는 필터보다 앞선 기록에 이미 필터가 있었는지.
+  bool get _hadFilterBefore {
+    final previous = _history.cursor - 2;
+    return previous >= 0 && _history.operations[previous].presetId != null;
+  }
+
+  /// 다른 사진의 톤을 필터로 만들어 와서 이 사진에 바로 입힌다.
+  Future<void> _importTone() async {
+    hapticLight();
+    final created = await context.pushNamed<FilterPreset>(
+      'createFilter',
+      extra: true,
+    );
+    if (!mounted) return;
+    try {
+      final custom = await FilterRepositoryImpl().getCustomPresets();
+      if (!mounted) return;
+      _mutate(() => _allPresets = [...custom, ...BuiltinPresets.all]);
+    } catch (error, stackTrace) {
+      ErrorLogger.log(
+          'New filter list unavailable', error.runtimeType, stackTrace);
     }
-    await _selectPreset(preset);
+    if (created != null && mounted) await _chooseFilter(created);
   }
 
   void _debouncedPreview() {
@@ -1125,6 +1175,7 @@ extension _EditorRuntimeActions on _EditorPageState {
 
   Future<void> _export({bool share = false}) async {
     if (_exporting) return;
+    var saved = false;
     if (_adService != null) {
       await _adService!.show(FullScreenAdTrigger.applyOrExport);
     }
@@ -1140,7 +1191,7 @@ extension _EditorRuntimeActions on _EditorPageState {
       final result = await _mediaExportCoordinator.export(
         share: share,
         shareOrigin: () {
-          final box = _shareButtonKey.currentContext?.findRenderObject();
+          final box = _shareAnchorKey.currentContext?.findRenderObject();
           if (box is! RenderBox || !box.attached || !box.hasSize) return null;
           return box.localToGlobal(Offset.zero) & box.size;
         },
@@ -1168,14 +1219,7 @@ extension _EditorRuntimeActions on _EditorPageState {
         });
         _scheduleDraftSave();
         hapticMedium();
-        if (!share) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(S.get('editor.saved_to_gallery')),
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-        }
+        saved = !share;
       }
     } catch (error, stackTrace) {
       final failure = EditorExportFailure.fromError(error);
@@ -1206,6 +1250,29 @@ extension _EditorRuntimeActions on _EditorPageState {
           _exportProgress = 0;
         });
       }
+    }
+    if (saved && mounted) await _showAfterSave();
+  }
+
+  /// 저장은 대개 편집의 끝이다. 그다음에 할 만한 일을 바로 고르게 한다.
+  Future<void> _showAfterSave() async {
+    final next = await showModalBottomSheet<AfterSaveAction>(
+      context: context,
+      builder: (_) => AfterSaveSheet(
+        canApplyToMore: !RemoteConfigService.instance.current.batchDisabled,
+      ),
+    );
+    if (!mounted) return;
+    switch (next) {
+      case AfterSaveAction.share:
+        await _export(share: true);
+      case AfterSaveAction.applyToMore:
+        EditorLookClipboard.value = _editState.captureLook();
+        context.pushNamed('batchApply', extra: true);
+      case AfterSaveAction.another:
+        await pickPhotoAndEdit(context, replace: true);
+      case null:
+        break;
     }
   }
 
@@ -1758,6 +1825,15 @@ extension _EditorRuntimeActions on _EditorPageState {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
+              leading: Icon(shareIcon(), color: AppColors.textOnDark),
+              title: Text(S.get('editor.share'),
+                  style: const TextStyle(color: AppColors.textOnDark)),
+              onTap: () {
+                Navigator.pop(ctx);
+                _export(share: true);
+              },
+            ),
+            ListTile(
               leading: Icon(Icons.vertical_split_rounded,
                   color: _splitCompare
                       ? AppColors.accentMark
@@ -2070,98 +2146,74 @@ extension _EditorRuntimeActions on _EditorPageState {
 
   Widget _buildToolTile(EditorToolDefinition tool) {
     final modified = _isToolModified(tool.id);
-    return Semantics(
-      button: true,
+    return Pressable(
       label: tool.label,
       value: modified ? S.get('editor.changed') : null,
-      excludeSemantics: true,
-      onTap: () => _activateTool(tool.id, tool.label),
-      child: GestureDetector(
-        onTap: () {
-          hapticLight();
-          _activateTool(tool.id, tool.label);
-        },
-        behavior: HitTestBehavior.opaque,
-        child: SizedBox.expand(
-          key: ValueKey('editor-tool-${tool.id}'),
-          child: Stack(
-            children: [
-              // 이름이 한 줄이든 두 줄이든 아이콘은 같은 높이에 둔다.
-              Align(
-                alignment: Alignment.topCenter,
-                child: Column(
-                  children: [
-                    const SizedBox(height: 4),
-                    Icon(
-                      tool.icon,
-                      size: 24,
-                      color: AppColors.textPrimary,
-                    ),
-                    const SizedBox(height: 6),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: ToolLabel(tool.label),
-                    ),
-                  ],
-                ),
+      onTap: () {
+        hapticLight();
+        _activateTool(tool.id, tool.label);
+      },
+      child: SizedBox.expand(
+        key: ValueKey('editor-tool-${tool.id}'),
+        child: Stack(
+          children: [
+            // 이름이 한 줄이든 두 줄이든 아이콘은 같은 높이에 둔다.
+            Align(
+              alignment: Alignment.topCenter,
+              child: Column(
+                children: [
+                  const SizedBox(height: 4),
+                  Icon(
+                    tool.icon,
+                    size: 24,
+                    color: AppColors.textPrimary,
+                  ),
+                  const SizedBox(height: 6),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: ToolLabel(tool.label),
+                  ),
+                ],
               ),
-              if (modified)
-                Positioned(top: 0, right: 14, child: _modifiedDot()),
-            ],
-          ),
+            ),
+            if (modified) Positioned(top: 0, right: 14, child: _modifiedDot()),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildNavTabBody(
-      _MainNavTab tab, String label, IconData icon, bool active) {
-    return GestureDetector(
-      onTap: () {
-        hapticLight();
-        _mutate(() {
-          if (_mainNavTab == tab) {
-            _mainNavTab = null;
-          } else {
-            _mainNavTab = tab;
-          }
-        });
-      },
-      behavior: HitTestBehavior.opaque,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          height: 40,
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: active ? AppColors.oceanBlue : Colors.transparent,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  icon,
-                  size: 20,
-                  color: active ? AppColors.oceanFoam : AppColors.textSecondary,
+  Widget _buildNavTabBody(String label, IconData icon, bool active) {
+    final color = active ? AppColors.oceanFoam : AppColors.textSecondary;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+      child: AnimatedContainer(
+        duration: AppMotion.duration(context, AppMotion.panel),
+        curve: AppMotion.easeOut,
+        height: 40,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: active ? AppColors.oceanBlue : Colors.transparent,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 20, color: color),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontFamily: 'NotoSerif',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: color,
                 ),
-                const SizedBox(width: 6),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: 'NotoSerif',
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color:
-                        active ? AppColors.oceanFoam : AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

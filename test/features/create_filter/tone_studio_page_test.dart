@@ -151,6 +151,8 @@ void main() {
     await waitFor(tester, () => find.text('75%').evaluate().length == 1);
 
     await tester.tap(find.text('필터 생성'));
+    // 바꾼 쓰임의 계산이 끝나야 닫힌다.
+    await waitFor(tester, () => result() != null);
     await tester.pumpAndSettle();
     expect(result()!.roles,
         [ReferenceRole.off, ReferenceRole.even, ReferenceRole.lead]);

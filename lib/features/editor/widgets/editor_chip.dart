@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/utils/platform_utils.dart';
 
-/// 편집 도구가 함께 쓰는 선택 칩. 눌리는 높이는 44, 보이는 높이는 34다.
+/// 편집 도구가 함께 쓰는 선택 칩. 눌리는 높이는 48, 보이는 높이는 34다.
 class EditorChip extends StatelessWidget {
   final String label;
   final IconData? icon;
@@ -26,7 +27,7 @@ class EditorChip extends StatelessWidget {
     required this.onTap,
   });
 
-  static const double height = 44;
+  static const double height = 48;
 
   @override
   Widget build(BuildContext context) {
@@ -46,9 +47,9 @@ class EditorChip extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: press,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 5),
+          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 7),
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
+            duration: AppMotion.duration(context, AppMotion.panel),
             padding: const EdgeInsets.symmetric(horizontal: 13),
             alignment: Alignment.center,
             decoration: BoxDecoration(

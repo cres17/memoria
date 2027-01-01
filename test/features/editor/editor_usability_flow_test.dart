@@ -6,8 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:memoria/features/editor/editor_geometry.dart';
 import 'package:memoria/features/editor/editor_page.dart';
+import 'package:memoria/features/editor/widgets/filter_strip.dart';
 import 'package:memoria/features/editor/widgets/photo_zoom_area.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/editor_tabs.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -32,6 +35,7 @@ void main() {
   });
 
   Future<void> pumpEditor(WidgetTester tester) async {
+    withoutMotion(tester);
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -54,7 +58,10 @@ void main() {
   /// 첫 미리보기가 화면에 올라올 때까지 기다린다.
   Future<void> waitForPhoto(WidgetTester tester) async {
     final photo = find.byWidgetPredicate(
-      (widget) => widget is Image && widget.image is MemoryImage,
+      (widget) =>
+          widget is Image &&
+          widget.image is MemoryImage &&
+          widget.fit == BoxFit.contain,
     );
     for (var i = 0; i < 40 && photo.evaluate().isEmpty; i++) {
       await settle(tester, 1);
@@ -229,8 +236,31 @@ void main() {
     expect(find.textContaining('지울 잡티나 작은 물체'), findsOneWidget);
   });
 
+  Future<Map<String, dynamic>> savedDraft(WidgetTester tester) async {
+    await tester.pump(const Duration(milliseconds: 700));
+    final preferences = await SharedPreferences.getInstance();
+    final key = preferences
+        .getKeys()
+        .singleWhere((name) => name.startsWith('editor.draft.'));
+    return jsonDecode(preferences.getString(key)!) as Map<String, dynamic>;
+  }
+
+  List<dynamic> operations(Map<String, dynamic> draft) =>
+      (draft['editSession'] as Map<String, dynamic>)['ops'] as List<dynamic>;
+
+  String? presetOf(Map<String, dynamic> draft) =>
+      (draft['snapshot'] as Map<String, dynamic>)['presetId'] as String?;
+
+  bool canUndo(WidgetTester tester) =>
+      tester
+          .widgetList<IconButton>(find.byType(IconButton))
+          .singleWhere((button) => button.tooltip == '실행 취소')
+          .onPressed !=
+      null;
+
   testWidgets('필터를 골라도 먼저 맞춘 노출이 남고, 필터를 빼도 그대로다', (tester) async {
     await pumpEditor(tester);
+    await openFaves(tester);
     await tester.tap(find.text('기본 보정').first);
     await tester.pump();
     tester.widget<Slider>(find.byType(Slider).first).onChanged!(1);
@@ -238,26 +268,92 @@ void main() {
     await tester.tap(find.byTooltip('적용'));
     await tester.pump();
 
-    await tester.tap(find.text('스타일'));
+    await tester.tap(find.text('필터'));
     await tester.pump();
     await tester.tap(find.text('Provia'));
     await tester.pump();
-    await tester.tap(find.byTooltip('초기화'));
-    await tester.pump();
-    await tester.tap(find.text('Provia'));
-    await tester.pump();
-    await tester.tap(find.byTooltip('적용'));
+    await tester.tap(find.text('원본'));
     await tester.pump();
 
-    await tester.tap(find.text('스타일'));
-    await tester.pump();
+    await openFaves(tester);
     await tester.tap(find.text('기본 보정').first);
     await tester.pump();
     expect(tester.widget<Slider>(find.byType(Slider).first).value, 1);
   });
 
+  testWidgets('편집은 필터 탭으로 열리고, 필터는 누르는 즉시 적용된다', (tester) async {
+    await pumpEditor(tester);
+    expect(find.text('Provia'), findsOneWidget);
+    expect(find.byTooltip('사진 앱에 저장'), findsOneWidget);
+    expect(canUndo(tester), isFalse);
+
+    await tester.tap(find.text('Provia'));
+    await tester.pump();
+
+    // 확인을 따로 누르지 않아도 저장 단추가 그대로 있고 되돌릴 수 있다.
+    expect(find.byTooltip('적용'), findsNothing);
+    expect(find.byTooltip('사진 앱에 저장'), findsOneWidget);
+    expect(canUndo(tester), isTrue);
+    expect(presetOf(await savedDraft(tester)), 'fuji_provia');
+  });
+
+  testWidgets('필터를 여러 개 눌러 봐도 실행 취소 한 번이면 처음으로 돌아간다', (tester) async {
+    await pumpEditor(tester);
+    for (final name in ['Provia', 'Velvia', 'Astia']) {
+      await tester.tap(find.text(name));
+      await tester.pump();
+    }
+    var draft = await savedDraft(tester);
+    expect(presetOf(draft), 'fuji_astia');
+    expect(operations(draft), hasLength(1));
+
+    await tester.tap(find.byTooltip('실행 취소'));
+    await tester.pump();
+    expect(canUndo(tester), isFalse);
+    draft = await savedDraft(tester);
+    expect(presetOf(draft), isNull);
+
+    // 골랐다가 원본으로 되돌리면 한 일이 없으므로 나갈 때 묻지 않는다.
+    await tester.drag(find.byType(FilterStrip), const Offset(600, 0));
+    await tester.pump();
+    await tester.tap(find.text('Provia'));
+    await tester.pump();
+    await tester.tap(find.text('원본'));
+    await tester.pump();
+    expect(canUndo(tester), isFalse);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.text('저장하지 않고 나갈까요?'), findsNothing);
+  });
+
+  testWidgets('필터를 먼저 고르고 들어오면 입혀진 채로 열리고 원본까지 되돌릴 수 있다', (tester) async {
+    withoutMotion(tester);
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(
+      home: EditorPage(
+        imagePath: imageFile.path,
+        initialPresetId: 'leica_chocolate',
+      ),
+    ));
+    for (var i = 0; i < 40 && find.text('Chocolate').evaluate().isEmpty; i++) {
+      await settle(tester, 1);
+    }
+
+    // 목록 끝에 있는 필터도 고른 채로 화면 안에 들어와 있다.
+    final tile = tester.getRect(find.text('Chocolate'));
+    expect(tile.left, greaterThanOrEqualTo(0));
+    expect(tile.right, lessThanOrEqualTo(390));
+    expect(canUndo(tester), isTrue);
+
+    await tester.tap(find.byTooltip('실행 취소'));
+    await tester.pump();
+    expect(presetOf(await savedDraft(tester)), isNull);
+  });
+
   testWidgets('90도로 돌리고 뒤집은 것이 저장된다', (tester) async {
     await pumpEditor(tester);
+    await openFaves(tester);
     await tester.tap(find.text('회전').first);
     await tester.pump();
     await tester.tap(find.text('오른쪽 90°'));
@@ -280,6 +376,7 @@ void main() {
 
   testWidgets('두 손가락으로 확대하고, 길게 누르면 원본이 보인다', (tester) async {
     await pumpEditor(tester);
+    await openFaves(tester);
     await waitForPhoto(tester);
     final center = photoRect(tester).center;
 
@@ -321,6 +418,7 @@ void main() {
 
   for (final scale in [1.0, 1.3]) {
     testWidgets('좁은 화면(320dp, 글자 ${scale}배)에서 도구 타일이 넘치지 않는다', (tester) async {
+      withoutMotion(tester);
       await tester.binding.setSurfaceSize(const Size(320, 640));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
@@ -357,6 +455,8 @@ void main() {
         label: '도구',
         isButton: true,
         hasTapAction: true,
+        hasEnabledState: true,
+        isEnabled: true,
         hasSelectedState: true,
         isSelected: false,
       ),
@@ -368,6 +468,8 @@ void main() {
         label: '도구',
         isButton: true,
         hasTapAction: true,
+        hasEnabledState: true,
+        isEnabled: true,
         hasSelectedState: true,
         isSelected: true,
       ),

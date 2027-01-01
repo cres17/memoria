@@ -10,6 +10,7 @@ import '../../core/error/error_handler.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_motion.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../data/repositories/filter_repository_impl.dart';
 import '../../domain/models/adjust_params.dart';
@@ -21,6 +22,7 @@ import '../../engine/reference_tone_summary.dart';
 import '../../engine/tone_filter.dart';
 import '../../monetization/feature_flags_service.dart';
 import '../../monetization/fullscreen_ad_service.dart';
+import '../editor/utils/open_photo.dart';
 import 'create_filter_reference_analyzer.dart';
 import 'create_filter_services.dart';
 import 'tone_studio_page.dart';
@@ -44,6 +46,9 @@ class CreateFilterPage extends StatefulWidget {
   final CreateFilterReferenceAnalyzer? referenceAnalyzer;
   final bool loadAdServices;
 
+  /// 편집하던 사진이 있으면 다시 고르게 하지 않고, 만든 필터를 들고 돌아간다.
+  final bool returnFilter;
+
   const CreateFilterPage({
     super.key,
     this.generator,
@@ -52,6 +57,7 @@ class CreateFilterPage extends StatefulWidget {
     this.previewRenderer,
     this.referenceAnalyzer,
     this.loadAdServices = true,
+    this.returnFilter = false,
   });
 
   @override
@@ -87,6 +93,7 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
   String _suggestedName = '';
 
   final _nameCtrl = TextEditingController();
+  final _scroll = ScrollController();
   FullScreenAdService? _adService;
   late final CreateFilterGenerator _generator;
   late final RecentPhotoSource _recentPhotoSource;
@@ -124,6 +131,7 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
   void dispose() {
     _analysisRunId++;
     _nameCtrl.dispose();
+    _scroll.dispose();
     unawaited(_generator.cancel());
     super.dispose();
   }
@@ -228,6 +236,7 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
     if (_generating) return;
     hapticLight();
     if (_mode == _CreateFilterMode.style) {
+      final first = _styleImagePaths.isEmpty;
       final selected = List<String>.from(_styleImagePaths);
       if (selected.contains(path)) {
         selected.remove(path);
@@ -241,6 +250,7 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
         _styleImagePaths = selected;
         _analyzeStyles(selected);
       });
+      if (first) _showRecentPhotosAbovePanel();
       return;
     }
 
@@ -252,6 +262,24 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
         _afterImagePath = path;
       }
       _analyzeStyles([_afterImagePath ?? _beforeImagePath!]);
+    });
+  }
+
+  /// 첫 사진을 고르면 아래에서 판이 올라와 최근 사진 줄을 가린다. 이어서 더 고를 수
+  /// 있게 줄을 판 바로 위로 올린다.
+  void _showRecentPhotosAbovePanel() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final end = _scroll.position.maxScrollExtent;
+      if (AppMotion.reduced(context)) {
+        _scroll.jumpTo(end);
+      } else {
+        _scroll.animateTo(
+          end,
+          duration: AppMotion.panel,
+          curve: AppMotion.easeOut,
+        );
+      }
     });
   }
 
@@ -662,6 +690,9 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
         sourcePath: sourcePath,
         sampleAfterPath: sampleAfterPath,
         referenceGuidance: referenceGuidance,
+        editLabel: S.get(
+          widget.returnFilter ? 'editor.apply_here' : 'create.btn_edit_now',
+        ),
         onReselect: referenceGuidance == null
             ? null
             : () => Navigator.of(context).pop('reselect'),
@@ -674,13 +705,11 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
         if (!mounted) return;
         if (action == 'reselect') return;
         if (action == 'apply') {
-          final xFile =
-              await ImagePicker().pickImage(source: ImageSource.gallery);
-          if (!mounted || xFile == null) return;
-          context.pushNamed('editor', extra: {
-            'imagePath': xFile.path,
-            'presetId': preset.id,
-          });
+          if (widget.returnFilter) {
+            context.pop(preset);
+            return;
+          }
+          await pickPhotoAndEdit(context, presetId: preset.id, replace: true);
           return;
         }
         context.pop();
@@ -708,6 +737,11 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
             if (_afterImagePath != null) _afterImagePath!,
           ]
         : _styleImagePaths;
+    // 사진을 고르기 전에는 이름이나 톤을 정할 수 없다. 고르기만 남겨 둔다.
+    final showControls = _generating ||
+        (isPairMode
+            ? _beforeImagePath != null && _afterImagePath != null
+            : stagePaths.isNotEmpty);
     final selectedRecentAssetIds = <String>[];
     for (final path in stagePaths) {
       for (final entry in _resolvedRecentPhotoPaths.entries) {
@@ -784,11 +818,16 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
               _Header(onBack: context.pop),
               Expanded(
                 child: SingleChildScrollView(
+                  controller: _scroll,
                   padding: EdgeInsets.fromLTRB(
                     24,
                     8,
                     24,
-                    _analysisState == _AnalysisState.none ? 280 : 390,
+                    !showControls
+                        ? safeBottom(context) + 32
+                        : _analysisState == _AnalysisState.none
+                            ? 280
+                            : 390,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -860,34 +899,33 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
               ),
             ],
           ),
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: _ControlPanel(
-              nameCtrl: _nameCtrl,
-              generating: _generating,
-              progress: _progress,
-              stageMsg: _stageMsg,
-              palette: _palette,
-              tags: _tags,
-              cameraLook: _cameraLook,
-              analysisState: _analysisState,
-              outlierCount: _outlierCount,
-              unreadableCount: _unreadableCount,
-              createLabel: S.get(
-                _openingStudio
-                    ? 'create.analyzing'
-                    : isPairMode
-                        ? 'create.btn_save'
-                        : 'tone.open',
+          if (showControls)
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: _ControlPanel(
+                nameCtrl: _nameCtrl,
+                generating: _generating,
+                progress: _progress,
+                stageMsg: _stageMsg,
+                palette: _palette,
+                tags: _tags,
+                cameraLook: _cameraLook,
+                analysisState: _analysisState,
+                outlierCount: _outlierCount,
+                unreadableCount: _unreadableCount,
+                createLabel: S.get(
+                  _openingStudio
+                      ? 'create.analyzing'
+                      : isPairMode
+                          ? 'create.btn_save'
+                          : 'tone.open',
+                ),
+                pickLabel: S.get('create.btn_repick'),
+                onPick: _pickReferenceImage,
+                onGenerate: _openingStudio ? null : _generate,
+                onCancel: _cancelGeneration,
               ),
-              pickLabel: isPairMode
-                  ? S.get('create.btn_select')
-                  : S.get('create.btn_image'),
-              onPick: _pickReferenceImage,
-              onGenerate: _openingStudio ? null : _generate,
-              onCancel: _cancelGeneration,
             ),
-          ),
         ],
       ),
     );

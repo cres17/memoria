@@ -1,8 +1,6 @@
-import 'dart:io';
 import 'dart:isolate';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 import '../../core/l10n/app_locale.dart';
 import '../../core/l10n/strings.dart';
 import '../../core/error/error_handler.dart';
@@ -10,6 +8,8 @@ import '../../core/services/media_permission_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../core/widgets/app_dialog.dart';
+import '../../core/widgets/filter_tile.dart';
+import '../../core/widgets/pressable.dart';
 import '../../data/repositories/filter_repository_impl.dart';
 import '../../domain/models/filter_preset.dart';
 import '../../engine/reference_tone.dart';
@@ -17,10 +17,11 @@ import '../../engine/tone_filter.dart';
 import '../../monetization/banner_ad_widget.dart';
 import '../../monetization/feature_flags_service.dart';
 import '../create_filter/create_filter_page.dart'
-    show kPhotoFilterGenerationEnabled, kPhotoFilterGenerationIsBeta;
+    show kPhotoFilterGenerationEnabled;
 import '../create_filter/create_filter_services.dart'
     show PhotoManagerRecentPhotoSource;
 import '../create_filter/tone_studio_page.dart';
+import '../editor/utils/open_photo.dart';
 
 // 화면 상태를 함께 붙잡으면 다른 isolate로 보낼 수 없어 바깥 함수로 둔다.
 Future<FilterPreset> _updateInBackground(
@@ -77,9 +78,6 @@ class _FiltersPageState extends State<FiltersPage> {
     }
   }
 
-  List<FilterPreset> get _builtinPresets =>
-      BuiltinPresets.all.where((p) => p.id != 'original').toList();
-
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<Locale>(
@@ -131,30 +129,22 @@ class _FiltersPageState extends State<FiltersPage> {
                     ),
                   )
                 else ...[
-                  _buildSectionTitle(
-                    S.get('filters.custom'),
-                    top: 0,
+                  _buildSectionTitle(S.get('filters.custom')),
+                  _buildGrid(
+                    _customPresets,
+                    leading: kPhotoFilterGenerationEnabled
+                        ? _ToneTile(onTap: _openCreateFilter)
+                        : null,
                   ),
-                  if (_customPresets.isEmpty)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(28, 0, 28, 14),
-                        child: Text(
-                          S.get('filters.custom_empty'),
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
-                            fontSize: 15,
-                          ),
-                        ),
-                      ),
-                    )
-                  else
-                    _buildCustomGrid(),
-                  _buildSectionTitle(S.get('filters.builtin'), top: 16),
-                  _buildPresetGrid(
-                    presets: _builtinPresets,
-                    startIndex: 0,
-                    addBottomPadding: true,
+                  for (final brand in FilterBrand.values) ...[
+                    _buildSectionTitle(brand.wordmark),
+                    _buildGrid([
+                      for (final preset in BuiltinPresets.all)
+                        if (preset.brand == brand) preset,
+                    ]),
+                  ],
+                  SliverToBoxAdapter(
+                    child: SizedBox(height: safeBottom(context) + 116),
                   ),
                 ],
               ],
@@ -171,132 +161,46 @@ class _FiltersPageState extends State<FiltersPage> {
       child: SafeArea(
         bottom: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          child: Container(
-            key: const ValueKey('filters-hero'),
-            padding: const EdgeInsets.fromLTRB(22, 18, 22, 24),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [AppColors.mintSoft, AppColors.mintMist],
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                S.get('nav.filters'),
+                key: const ValueKey('filters-title'),
+                style: const TextStyle(
+                  fontFamily: 'Domine',
+                  fontSize: 30,
+                  height: 1.2,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
               ),
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: Colors.white),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x16032111),
-                  blurRadius: 26,
-                  offset: Offset(0, 12),
+              const SizedBox(height: 4),
+              Text(
+                S.get('filters.subtitle'),
+                style: const TextStyle(
+                  fontSize: 14,
+                  height: 1.4,
+                  color: AppColors.textSecondary,
                 ),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.auto_awesome_rounded,
-                        color: AppColors.oceanFoam, size: 19),
-                    const SizedBox(width: 8),
-                    const Text(
-                      'Memoria',
-                      style: TextStyle(
-                        fontFamily: 'Domine',
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.oceanFoam,
-                      ),
-                    ),
-                    const Spacer(),
-                    if (kPhotoFilterGenerationEnabled)
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (kPhotoFilterGenerationIsBeta) ...[
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.oceanBlue,
-                                borderRadius: BorderRadius.circular(99),
-                              ),
-                              child: const Text(
-                                'BETA',
-                                style: TextStyle(
-                                  color: AppColors.oceanFoam,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 0.7,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 7),
-                          ],
-                          SizedBox(
-                            key: const ValueKey('create-filter-plus'),
-                            width: 42,
-                            height: 42,
-                            child: IconButton.filled(
-                              tooltip: kPhotoFilterGenerationIsBeta
-                                  ? '${S.get('filters.new')} · BETA'
-                                  : S.get('filters.new'),
-                              onPressed: _openCreateFilter,
-                              icon: const Icon(Icons.add_rounded, size: 23),
-                              style: IconButton.styleFrom(
-                                backgroundColor: AppColors.oceanFoam,
-                                foregroundColor: Colors.white,
-                                shadowColor: const Color(0x33032111),
-                                elevation: 5,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                Text(
-                  S.get('filters.title'),
-                  key: const ValueKey('filters-collection-title'),
-                  style: const TextStyle(
-                    fontFamily: 'Domine',
-                    fontSize: 34,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.oceanFoam,
-                    height: 1.08,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  _loading
-                      ? S.get('filters.loading')
-                      : S.get('filters.subtitle'),
-                  style: const TextStyle(
-                    fontSize: 14,
-                    height: 1.4,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  SliverToBoxAdapter _buildSectionTitle(String title, {double top = 2}) {
+  Widget _buildSectionTitle(String title) {
     return SliverToBoxAdapter(
       child: Padding(
-        padding: EdgeInsets.fromLTRB(28, top, 28, 12),
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
         child: Text(
           title,
           style: const TextStyle(
             fontFamily: 'Domine',
-            fontSize: 20,
+            fontSize: 18,
             fontWeight: FontWeight.w700,
             color: AppColors.textPrimary,
           ),
@@ -305,82 +209,122 @@ class _FiltersPageState extends State<FiltersPage> {
     );
   }
 
-  SliverPadding _buildPresetGrid({
-    required List<FilterPreset> presets,
-    required int startIndex,
-    bool addBottomPadding = false,
-  }) {
+  /// 세 칸짜리 필터 격자. [leading]이 있으면 첫 칸에 놓는다.
+  Widget _buildGrid(List<FilterPreset> presets, {Widget? leading}) {
+    const gap = 12.0;
+    const columns = 3;
     return SliverPadding(
-      padding: EdgeInsets.fromLTRB(
-        28,
-        0,
-        28,
-        addBottomPadding ? safeBottom(context) + 116 : 0,
-      ),
-      sliver: SliverGrid(
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          mainAxisSpacing: 18,
-          crossAxisSpacing: 22,
-          childAspectRatio: 1,
-        ),
-        delegate: SliverChildBuilderDelegate(
-          (context, index) {
-            final preset = presets[index];
-            return _FilterCard(
-              preset: preset,
-              index: startIndex + index,
-              onTap: () => _openFilter(preset),
-              onDelete: preset.isCustom ? () => _deletePreset(preset.id) : null,
-            );
-          },
-          childCount: presets.length,
-        ),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      sliver: SliverLayoutBuilder(
+        builder: (context, constraints) {
+          final width =
+              (constraints.crossAxisExtent - gap * (columns - 1)) / columns;
+          final offset = leading == null ? 0 : 1;
+          return SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              mainAxisSpacing: 14,
+              crossAxisSpacing: gap,
+              mainAxisExtent: FilterTile.heightFor(context, width),
+            ),
+            itemCount: presets.length + offset,
+            itemBuilder: (context, index) =>
+                index < offset ? leading! : _buildTile(presets[index - offset]),
+          );
+        },
       ),
     );
   }
 
-  SliverPadding _buildCustomGrid() {
-    return SliverPadding(
-      padding: const EdgeInsets.fromLTRB(28, 0, 28, 0),
-      sliver: SliverGrid(
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          mainAxisSpacing: 18,
-          crossAxisSpacing: 22,
-          childAspectRatio: 1,
-        ),
-        delegate: SliverChildBuilderDelegate(
-          (context, index) {
-            final preset = _customPresets[index];
-            return _FilterCard(
-              preset: preset,
-              index: _builtinPresets.length + index,
-              onTap: () => _openFilter(preset),
-              onAdjust:
-                  canReopenTone(preset) ? () => _adjustTone(preset) : null,
-              onDelete: () => _deletePreset(preset.id),
-            );
-          },
-          childCount: _customPresets.length,
+  Widget _buildTile(FilterPreset preset) => FilterTile(
+        key: ValueKey('filter-${preset.id}'),
+        preset: preset,
+        onTap: () => pickPhotoAndEdit(context, presetId: preset.id),
+        onLongPress: preset.isCustom ? () => _showOwnFilterMenu(preset) : null,
+        action: preset.isCustom
+            ? IconButton(
+                tooltip: S.get('filters.more'),
+                constraints: const BoxConstraints.tightFor(
+                  width: 48,
+                  height: 48,
+                ),
+                padding: EdgeInsets.zero,
+                icon: Container(
+                  width: 28,
+                  height: 28,
+                  decoration: const BoxDecoration(
+                    color: Color(0x99032111),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.more_horiz_rounded,
+                    size: 18,
+                    color: AppColors.cloudWhite,
+                  ),
+                ),
+                onPressed: () => _showOwnFilterMenu(preset),
+              )
+            : null,
+      );
+
+  /// 작은 칸 안에 단추를 여러 개 겹치지 않도록 내 필터에서 할 일을 모아 보여 준다.
+  Future<void> _showOwnFilterMenu(FilterPreset preset) async {
+    hapticLight();
+    final choice = await showModalBottomSheet<_OwnFilterAction>(
+      context: context,
+      // 아래 메뉴까지 함께 덮는다.
+      useRootNavigator: true,
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+              child: Text(
+                preset.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+            if (canReopenTone(preset))
+              ListTile(
+                leading: const Icon(Icons.tune_rounded),
+                title: Text(S.get('tone.reopen')),
+                onTap: () =>
+                    Navigator.pop(sheetContext, _OwnFilterAction.adjust),
+              ),
+            ListTile(
+              iconColor: AppColors.accentError,
+              textColor: AppColors.accentError,
+              leading: const Icon(Icons.delete_outline_rounded),
+              title: Text(S.get('filters.delete_title')),
+              onTap: () => Navigator.pop(sheetContext, _OwnFilterAction.delete),
+            ),
+            const SizedBox(height: 8),
+          ],
         ),
       ),
     );
+    if (!mounted) return;
+    switch (choice) {
+      case _OwnFilterAction.adjust:
+        await _adjustTone(preset);
+      case _OwnFilterAction.delete:
+        await _deletePreset(preset.id);
+      case null:
+        break;
+    }
   }
 
   void _openCreateFilter() {
     hapticMedium();
     context.pushNamed('createFilter').then((_) => _load());
-  }
-
-  Future<void> _openFilter(FilterPreset preset) async {
-    hapticLight();
-    final xFile = await ImagePicker().pickImage(source: ImageSource.gallery);
-    if (xFile == null || !mounted) return;
-    context.pushNamed('editor', extra: {
-      'imagePath': xFile.path,
-      'presetId': preset.id,
-    });
   }
 
   /// 사진으로 만든 필터는 참조 사진이 없어도 담는 정도를 다시 고를 수 있다.
@@ -440,149 +384,51 @@ class _FiltersPageState extends State<FiltersPage> {
   }
 }
 
-class _FilterCard extends StatelessWidget {
-  final FilterPreset preset;
-  final int index;
+enum _OwnFilterAction { adjust, delete }
+
+/// 내가 만든 필터 자리의 첫 칸. 아직 만든 필터가 없을 때도 이 칸이 안내를 맡는다.
+class _ToneTile extends StatelessWidget {
   final VoidCallback onTap;
-  final VoidCallback? onAdjust;
-  final VoidCallback? onDelete;
 
-  const _FilterCard({
-    required this.preset,
-    required this.index,
-    required this.onTap,
-    this.onAdjust,
-    this.onDelete,
-  });
-
-  static const _fallbackFrames = [
-    'assets/frames/hp_frame_00_medium.jpg',
-    'assets/frames/hp_frame_04_medium.jpg',
-    'assets/frames/hp_frame_07_medium.jpg',
-    'assets/frames/hp_frame_10_medium.jpg',
-    'assets/frames/hp_frame_02_medium.jpg',
-    'assets/frames/hp_frame_11_medium.jpg',
-  ];
+  const _ToneTile({required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return Pressable(
+      key: const ValueKey('create-filter-plus'),
+      label: S.get('home.tone'),
       onTap: onTap,
-      onLongPress: onDelete,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            _thumbnail(),
-            const DecoratedBox(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AspectRatio(
+            aspectRatio: 1,
+            child: DecoratedBox(
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.transparent, Color(0xCC000000)],
-                ),
+                color: AppColors.oceanBlue,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: const Icon(
+                Icons.colorize_rounded,
+                size: 30,
+                color: AppColors.oceanFoam,
               ),
             ),
-            Positioned(
-              left: 14,
-              right: 14,
-              bottom: 14,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: AppColors.cloudWhite.withValues(alpha: 0.22),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: AppColors.cloudWhite.withValues(alpha: 0.18),
-                      ),
-                    ),
-                    child: Text(
-                      preset.isCustom
-                          ? 'CUSTOM'
-                          : (preset.brand?.wordmark ?? 'TONE'),
-                      style: const TextStyle(
-                        color: AppColors.cloudWhite,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.8,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    preset.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontFamily: 'Domine',
-                      color: AppColors.cloudWhite,
-                      fontSize: 23,
-                      height: 1.05,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            S.get('home.tone'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 13,
+              height: 1.35,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textPrimary,
             ),
-            Positioned(
-              top: 8,
-              right: 8,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (onAdjust != null)
-                    _iconButton(
-                        Icons.tune_rounded, S.get('tone.reopen'), onAdjust),
-                  if (onDelete != null)
-                    _iconButton(Icons.delete_outline_rounded,
-                        S.get('filters.delete_title'), onDelete),
-                ],
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
-    );
-  }
-
-  Widget _iconButton(IconData icon, String label, VoidCallback? onPressed) {
-    return IconButton.filledTonal(
-      tooltip: label,
-      style: IconButton.styleFrom(
-        backgroundColor: Colors.black.withValues(alpha: 0.28),
-        foregroundColor: AppColors.cloudWhite,
-      ),
-      icon: Icon(icon, size: 18),
-      onPressed: onPressed,
-    );
-  }
-
-  Widget _thumbnail() {
-    final path = preset.thumbnailPath;
-    if (path.startsWith('assets/')) {
-      return Image.asset(path, fit: BoxFit.cover, errorBuilder: (_, __, ___) {
-        return _fallback();
-      });
-    }
-    if (path.isNotEmpty && !path.startsWith('assets/')) {
-      return Image.file(File(path), fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) {
-        return _fallback();
-      });
-    }
-    return _fallback();
-  }
-
-  Widget _fallback() {
-    return Image.asset(
-      _fallbackFrames[index % _fallbackFrames.length],
-      fit: BoxFit.cover,
-      errorBuilder: (_, __, ___) => Container(color: AppColors.oceanNavy),
     );
   }
 }

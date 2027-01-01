@@ -84,9 +84,10 @@ void main() {
         findsOneWidget);
     expect(find.byKey(const ValueKey('create-filter-glass-mode-toggle')),
         findsOneWidget);
+    // 사진을 고르기 전에는 이름 칸이나 톤 맞추기 단추를 보여 주지 않는다.
     expect(find.byKey(const ValueKey('create-filter-glass-controls')),
-        findsOneWidget);
-    expect(find.byType(BackdropFilter), findsAtLeastNWidgets(3));
+        findsNothing);
+    expect(find.text('사진 고르기'), findsOneWidget);
     expect(find.text('무드 스타일'), findsOneWidget);
     expect(find.text('사진에서 색감 추출'), findsOneWidget);
     expect(find.text('보정 레시피'), findsOneWidget);
@@ -133,7 +134,9 @@ void main() {
     await tester.ensureVisible(firstPhoto);
     await tester.pump();
     await tester.tap(firstPhoto);
+    // 아래에서 올라온 판에 가리지 않도록 최근 사진 줄이 위로 올라온다.
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     final secondPhoto = find.byKey(const ValueKey('recent-photo-1'));
     await tester.tap(secondPhoto);
     await tester.pump();
@@ -203,7 +206,6 @@ void main() {
 
     await tester.tap(find.text('보정 레시피'));
     await tester.pump();
-    expect(find.text('선택'), findsOneWidget);
     expect(find.text('보정 전 · 원본'), findsOneWidget);
     expect(find.text('보정 후 · 편집본'), findsOneWidget);
     final firstPhoto = find.byKey(const ValueKey('recent-photo-0'));

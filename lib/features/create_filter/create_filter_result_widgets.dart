@@ -120,23 +120,21 @@ class _ControlPanel extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: OutlinedButton.icon(
+                      child: OutlinedButton(
                         onPressed: generating ? onCancel : onPick,
-                        icon: Icon(generating
-                            ? Icons.close_rounded
-                            : Icons.photo_library_outlined),
-                        label: Text(generating
-                            ? (localeNotifier.value.languageCode == 'en'
-                                ? 'Cancel'
-                                : '취소')
-                            : pickLabel),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppColors.oceanFoam,
                           side: const BorderSide(color: AppColors.cloudMist),
                           minimumSize: const Size.fromHeight(52),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(26),
                           ),
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                              generating ? S.get('common.cancel') : pickLabel),
                         ),
                       ),
                     ),
@@ -307,7 +305,7 @@ class _AnalysisSummary extends StatelessWidget {
             const SizedBox(height: 13),
             AnimatedOpacity(
               opacity: reading ? 0.45 : 1,
-              duration: const Duration(milliseconds: 160),
+              duration: AppMotion.duration(context, AppMotion.panel),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -492,6 +490,7 @@ class _SuccessSheet extends StatelessWidget {
   final String? sourcePath;
   final String? sampleAfterPath;
   final String? referenceGuidance;
+  final String editLabel;
   final VoidCallback? onReselect;
   final Future<void> Function() onEditNow;
 
@@ -500,6 +499,7 @@ class _SuccessSheet extends StatelessWidget {
     required this.sourcePath,
     required this.sampleAfterPath,
     this.referenceGuidance,
+    required this.editLabel,
     this.onReselect,
     required this.onEditNow,
   });
@@ -594,7 +594,7 @@ class _SuccessSheet extends StatelessWidget {
               child: FilledButton.icon(
                 onPressed: onEditNow,
                 icon: const Icon(Icons.photo_library_outlined, size: 18),
-                label: Text(S.get('create.btn_edit_now')),
+                label: Text(editLabel),
               ),
             ),
             if (onReselect != null) ...[

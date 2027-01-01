@@ -75,8 +75,8 @@ void main() {
         home: EditorPage(imagePath: fixture.path),
       ));
       await tester.pumpAndSettle(const Duration(seconds: 5));
-      await tester.tap(find.text('내보내기').first);
-      await tester.pump();
+      await tester.tap(find.byTooltip('더보기'));
+      await tester.pumpAndSettle();
       // ignore: avoid_print
       print('IOS_SHARE_READY: Complete Save to Files; cancellation fails.');
       await tester.tap(find.text('다른 앱으로 공유'));

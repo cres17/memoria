@@ -3,20 +3,27 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 import '../../core/l10n/app_locale.dart';
+import '../../core/l10n/keep_words.dart';
 import '../../core/l10n/strings.dart';
 import '../../core/error/error_handler.dart';
 import '../../core/remote_config/remote_config.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/platform_utils.dart';
+import '../../core/widgets/filter_tile.dart';
+import '../../core/widgets/pressable.dart';
+import '../../data/repositories/filter_repository_impl.dart';
+import '../../domain/models/filter_preset.dart';
 import '../../monetization/banner_ad_widget.dart';
 import '../../monetization/feature_flags_service.dart';
-import '../editor/editor_draft_store.dart';
-import '../editor/utils/raw_pick.dart';
 import '../create_filter/create_filter_page.dart'
-    show kPhotoFilterGenerationEnabled, kPhotoFilterGenerationIsBeta;
+    show kPhotoFilterGenerationEnabled;
+import '../editor/editor_draft_store.dart';
+import '../editor/utils/open_photo.dart';
 
+/// 첫 화면. 할 수 있는 일 세 가지와 필터가 스크롤 없이 한눈에 들어온다.
+///
+/// 무엇을 누르든 다음 화면은 사진 고르기이거나 편집이다. 설명만 하는 칸은 없다.
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -28,19 +35,38 @@ class _HomePageState extends State<HomePage> {
   FeatureFlagsService? _flags;
   final _drafts = EditorDraftStore();
   EditorDraftSummary? _resumable;
+  List<FilterPreset> _ownFilters = const [];
 
   @override
   void initState() {
     super.initState();
     _loadFlags();
     _loadResumable();
-    EditorDraftStore.closed.addListener(_loadResumable);
+    _loadOwnFilters();
+    EditorDraftStore.closed.addListener(_refresh);
   }
 
   @override
   void dispose() {
-    EditorDraftStore.closed.removeListener(_loadResumable);
+    EditorDraftStore.closed.removeListener(_refresh);
     super.dispose();
+  }
+
+  /// 편집 화면을 닫으면 이어서 할 편집과 그 사이 만든 필터를 다시 읽는다.
+  void _refresh() {
+    _loadResumable();
+    _loadOwnFilters();
+  }
+
+  Future<void> _loadOwnFilters() async {
+    try {
+      final presets = await FilterRepositoryImpl().getCustomPresets();
+      if (mounted) setState(() => _ownFilters = presets);
+    } catch (error, stackTrace) {
+      // 내 필터를 못 읽어도 기본 필터로 시작할 수 있다.
+      ErrorLogger.log(
+          'Home filters unavailable', error.runtimeType, stackTrace);
+    }
   }
 
   Future<void> _loadResumable() async {
@@ -87,22 +113,11 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _pickImage({String? presetId}) async {
+  Future<void> _openToneImport() async {
     hapticMedium();
-    final xFile = await ImagePicker().pickImage(source: ImageSource.gallery);
-    if (xFile == null || !mounted) return;
-    final photoPath = await resolvePickedPhotoPath(context, xFile.path);
-    if (photoPath != null && mounted) {
-      context.pushNamed(
-        'editor',
-        extra: presetId == null
-            ? photoPath
-            : <String, String?>{'imagePath': photoPath, 'presetId': presetId},
-      );
-    }
+    await context.pushNamed('createFilter');
+    await _loadOwnFilters();
   }
-
-  Future<void> _openFeaturedLook() => _pickImage(presetId: 'morning');
 
   @override
   Widget build(BuildContext context) {
@@ -121,11 +136,10 @@ class _HomePageState extends State<HomePage> {
             child: CustomScrollView(
               slivers: [
                 _buildAppBar(),
-                SliverToBoxAdapter(child: _buildHero()),
-                SliverToBoxAdapter(child: _buildFeatureImage()),
-                SliverToBoxAdapter(child: _buildQuickCards()),
+                SliverToBoxAdapter(child: _buildActions()),
+                SliverToBoxAdapter(child: _buildFilters()),
                 SliverToBoxAdapter(
-                  child: SizedBox(height: safeBottom(context) + 100),
+                  child: SizedBox(height: safeBottom(context) + 104),
                 ),
               ],
             ),
@@ -177,65 +191,15 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildHero() {
+  Widget _buildActions() {
+    final summary = _resumable;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 36, 24, 22),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            decoration: BoxDecoration(
-              color: AppColors.oceanBlue.withValues(alpha: 0.72),
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.auto_awesome_rounded,
-                  color: AppColors.oceanMist,
-                  size: 15,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  S.get('app.tagline'),
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.oceanMist,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 26),
-          Text(
-            S.get('home.headline'),
-            style: const TextStyle(
-              fontFamily: 'Domine',
-              fontSize: 34,
-              height: 1.12,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 26),
-          Text(
-            S.get('home.subtitle'),
-            style: const TextStyle(
-              fontSize: 17,
-              height: 1.55,
-              color: AppColors.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 34),
-          FilledButton.icon(
-            onPressed: () => _pickImage(),
-            icon: const Icon(Icons.add_a_photo_outlined),
-            label: Text(S.get('home.cta')),
-          ),
-          if (_resumable case final summary?) ...[
+          _StartCard(onTap: () => pickPhotoAndEdit(context)),
+          if (summary != null) ...[
             const SizedBox(height: 12),
             _ResumeCard(
               summary: summary,
@@ -243,97 +207,186 @@ class _HomePageState extends State<HomePage> {
               onDismiss: () => unawaited(_dismissResumable(summary)),
             ),
           ],
-          if (!RemoteConfigService.instance.current.batchDisabled) ...[
-            const SizedBox(height: 8),
-            TextButton.icon(
-              onPressed: () => context.pushNamed('batchApply'),
-              icon: const Icon(Icons.photo_library_outlined),
-              label: const Text('여러 장에 같은 보정 적용'),
+          const SizedBox(height: 12),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (kPhotoFilterGenerationEnabled)
+                  Expanded(
+                    child: _ActionCard(
+                      icon: Icons.colorize_rounded,
+                      title: S.get('home.tone'),
+                      body: S.get('home.tone_body'),
+                      onTap: _openToneImport,
+                    ),
+                  ),
+                if (!RemoteConfigService.instance.current.batchDisabled) ...[
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _ActionCard(
+                      icon: Icons.photo_library_outlined,
+                      title: S.get('home.batch'),
+                      body: S.get('home.batch_body'),
+                      onTap: () {
+                        hapticMedium();
+                        context.pushNamed('batchApply', extra: true);
+                      },
+                    ),
+                  ),
+                ],
+              ],
             ),
-          ],
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildFeatureImage() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      child: GestureDetector(
-        onTap: _openFeaturedLook,
-        child: Container(
-          height: 328,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(32),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x1A032111),
-                blurRadius: 28,
-                offset: Offset(0, 14),
+  /// 필터를 먼저 고르고 사진을 고르는 길. 내가 만든 필터가 앞에 온다.
+  Widget _buildFilters() {
+    final presets = [
+      ..._ownFilters,
+      ...BuiltinPresets.all.where((preset) => preset.id != 'original'),
+    ];
+    const tile = 92.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 8, 0),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  S.get('home.filters'),
+                  style: const TextStyle(
+                    fontFamily: 'Domine',
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () => context.go('/filters'),
+                child: Text(S.get('home.filters_all')),
               ),
             ],
           ),
+        ),
+        SizedBox(
+          height: FilterTile.heightFor(context, tile),
+          child: ListView.separated(
+            key: const ValueKey('home-filters'),
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            itemCount: presets.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 10),
+            itemBuilder: (context, index) => SizedBox(
+              width: tile,
+              child: FilterTile(
+                preset: presets[index],
+                onTap: () =>
+                    pickPhotoAndEdit(context, presetId: presets[index].id),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 사진을 골라 편집을 시작하는 가장 큰 칸.
+class _StartCard extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _StartCard({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    // 작은 휴대폰에서도 아래의 필터까지 첫 화면에 들어오게 높이를 맞춘다.
+    final height = (MediaQuery.sizeOf(context).height * 0.275).clamp(168, 240);
+    return Pressable(
+      key: const ValueKey('home-start'),
+      label: S.get('home.start'),
+      onTap: onTap,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(28),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: height.toDouble()),
           child: Stack(
+            alignment: Alignment.bottomLeft,
             children: [
               Positioned.fill(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(32),
-                  child: Image.asset(
-                    'assets/images/summer_sapporo.jpg',
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      color: AppColors.cloudVeil,
-                      child: const Icon(
-                        Icons.photo_outlined,
-                        size: 48,
-                        color: AppColors.textTertiary,
-                      ),
-                    ),
-                  ),
+                child: Image.asset(
+                  'assets/images/summer_sapporo.jpg',
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) =>
+                      const ColoredBox(color: AppColors.oceanTeal),
                 ),
               ),
-              Positioned.fill(
+              const Positioned.fill(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(32),
-                    gradient: const LinearGradient(
+                    gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [Colors.transparent, Color(0x99000000)],
+                      stops: [0.3, 1],
+                      colors: [Color(0x00032111), Color(0xE6032111)],
                     ),
                   ),
                 ),
               ),
-              Positioned(
-                left: 26,
-                bottom: 26,
-                right: 80,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(22, 64, 18, 20),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    _Pill(
-                      icon: Icons.circle,
-                      label: S.get('home.location'),
-                      light: true,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            S.get('home.start'),
+                            style: const TextStyle(
+                              fontFamily: 'Domine',
+                              fontSize: 30,
+                              height: 1.2,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.cloudWhite,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            keepWords(S.get('home.start_body')),
+                            style: const TextStyle(
+                              fontSize: 14,
+                              height: 1.4,
+                              color: AppColors.cloudWhite,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 12),
-                    Text(
-                      S.get('home.photo_title'),
-                      style: const TextStyle(
-                        fontFamily: 'Domine',
-                        fontSize: 25,
-                        height: 1.15,
-                        fontWeight: FontWeight.w700,
+                    const SizedBox(width: 12),
+                    Container(
+                      width: 52,
+                      height: 52,
+                      decoration: const BoxDecoration(
                         color: AppColors.cloudWhite,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.add_photo_alternate_rounded,
+                        size: 26,
+                        color: AppColors.oceanFoam,
                       ),
                     ),
                   ],
                 ),
-              ),
-              Positioned(
-                right: 20,
-                top: 20,
-                child: _FeaturedEditButton(onTap: _openFeaturedLook),
               ),
             ],
           ),
@@ -341,30 +394,59 @@ class _HomePageState extends State<HomePage> {
       ),
     );
   }
+}
 
-  Widget _buildQuickCards() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-      child: Column(
-        children: [
-          _InfoCard(
-            icon: Icons.filter_vintage_rounded,
-            title: S.get('home.card_tones'),
-            body: S.get('home.card_tones_body'),
-            onTap: () => context.go('/filters'),
-          ),
-          if (kPhotoFilterGenerationEnabled) ...[
-            const SizedBox(height: 16),
-            _InfoCard(
-              icon: Icons.auto_awesome_rounded,
-              title: S.get('home.card_ai'),
-              body: S.get('home.card_ai_body'),
-              badge: kPhotoFilterGenerationIsBeta ? 'BETA' : null,
-              tinted: true,
-              onTap: () => context.pushNamed('createFilter'),
+/// 아이콘과 이름, 한 줄 설명으로 된 작은 칸.
+class _ActionCard extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String body;
+  final VoidCallback onTap;
+
+  const _ActionCard({
+    required this.icon,
+    required this.title,
+    required this.body,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Pressable(
+      label: title,
+      value: body,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppColors.mintSoft,
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: AppColors.oceanFoam, size: 26),
+            const SizedBox(height: 12),
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 16,
+                height: 1.3,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              keepWords(body),
+              style: const TextStyle(
+                fontSize: 13,
+                height: 1.4,
+                color: AppColors.textSecondary,
+              ),
             ),
           ],
-        ],
+        ),
       ),
     );
   }
@@ -441,186 +523,6 @@ class _ResumeCard extends StatelessWidget {
                 icon: const Icon(Icons.close_rounded, size: 20),
                 color: AppColors.textTertiary,
                 onPressed: onDismiss,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _InfoCard extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String body;
-  final bool tinted;
-  final String? badge;
-  final VoidCallback onTap;
-
-  const _InfoCard({
-    required this.icon,
-    required this.title,
-    required this.body,
-    required this.onTap,
-    this.tinted = false,
-    this.badge,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(30),
-        decoration: BoxDecoration(
-          color: tinted ? AppColors.oceanBlue : AppColors.cloudWhite,
-          borderRadius: BorderRadius.circular(32),
-          border: Border.all(color: AppColors.cloudVeil),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x0F032111),
-              blurRadius: 22,
-              offset: Offset(0, 10),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 58,
-              height: 58,
-              decoration: BoxDecoration(
-                color: AppColors.oceanFoam.withValues(alpha: 0.08),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, color: AppColors.oceanFoam, size: 26),
-            ),
-            const SizedBox(height: 24),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    style: const TextStyle(
-                      fontFamily: 'Domine',
-                      fontSize: 24,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ),
-                if (badge != null)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.oceanFoam,
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                    child: Text(
-                      badge!,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.8,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-              body,
-              style: const TextStyle(
-                fontSize: 16,
-                height: 1.55,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Pill extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool light;
-
-  const _Pill({required this.icon, required this.label, this.light = false});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-      decoration: BoxDecoration(
-        color: light
-            ? AppColors.cloudWhite.withValues(alpha: 0.22)
-            : AppColors.oceanBlue,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            icon,
-            size: 9,
-            color: light ? AppColors.accentGlow : AppColors.oceanFoam,
-          ),
-          const SizedBox(width: 8),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: light ? AppColors.cloudWhite : AppColors.oceanFoam,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _FeaturedEditButton extends StatelessWidget {
-  final VoidCallback onTap;
-
-  const _FeaturedEditButton({required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.cloudWhite.withValues(alpha: 0.9),
-      borderRadius: BorderRadius.circular(999),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.auto_fix_high_rounded,
-                size: 18,
-                color: AppColors.oceanFoam,
-              ),
-              const SizedBox(width: 7),
-              Text(
-                S.get('home.photo_edit'),
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.oceanFoam,
-                ),
               ),
             ],
           ),

@@ -476,7 +476,9 @@ class _ImageStage extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: AspectRatio(
-        aspectRatio: 4 / 5,
+        // 아래의 최근 사진까지 한 화면에 보이게 낮게 둔다. 고른 뒤에도 같은 높이라
+        // 사진을 이어서 누르는 동안 줄이 손가락 아래에서 움직이지 않는다.
+        aspectRatio: 4 / 3,
         child: Container(
           width: double.infinity,
           decoration: BoxDecoration(
@@ -508,64 +510,65 @@ class _ImageStage extends StatelessWidget {
                     ),
                   ),
                 ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 22,
-                  child: Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 22, vertical: 12),
-                      decoration: BoxDecoration(
-                        color: generating
-                            ? AppColors.cloudWhite.withValues(alpha: 0.96)
-                            : AppColors.cloudWhite.withValues(alpha: 0.92),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: AppColors.cloudMist),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (generating) ...[
-                            Text(
-                              S.get('create.analyzing'),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.6,
-                                color: AppColors.textPrimary,
+                if (imagePaths.isNotEmpty || generating)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 22,
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 22, vertical: 12),
+                        decoration: BoxDecoration(
+                          color: generating
+                              ? AppColors.cloudWhite.withValues(alpha: 0.96)
+                              : AppColors.cloudWhite.withValues(alpha: 0.92),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: AppColors.cloudMist),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (generating) ...[
+                              Text(
+                                S.get('create.analyzing'),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.6,
+                                  color: AppColors.textPrimary,
+                                ),
                               ),
-                            ),
-                          ] else ...[
-                            Icon(
-                              imagePaths.isEmpty
-                                  ? Icons.add_photo_alternate_outlined
-                                  : Icons.compare_rounded,
-                              color: AppColors.oceanFoam,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 10),
-                            Text(
-                              pairMode
-                                  ? (imagePaths.isEmpty
-                                      ? S.get('create.pair_select')
-                                      : imagePaths.length == 1
-                                          ? S.get('create.before')
-                                          : S.get('create.pair_ready'))
-                                  : (imagePaths.isEmpty
-                                      ? S.get('create.select')
-                                      : '${S.get('create.ready')} (${imagePaths.length})'),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 2.0,
-                                color: AppColors.textPrimary,
+                            ] else ...[
+                              Icon(
+                                imagePaths.isEmpty
+                                    ? Icons.add_photo_alternate_outlined
+                                    : Icons.compare_rounded,
+                                color: AppColors.oceanFoam,
+                                size: 20,
                               ),
-                            ),
+                              const SizedBox(width: 10),
+                              Text(
+                                pairMode
+                                    ? (imagePaths.isEmpty
+                                        ? S.get('create.pair_select')
+                                        : imagePaths.length == 1
+                                            ? S.get('create.before')
+                                            : S.get('create.pair_ready'))
+                                    : (imagePaths.isEmpty
+                                        ? S.get('create.select')
+                                        : '${S.get('create.ready')} (${imagePaths.length})'),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 2.0,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
                   ),
-                ),
                 if (!generating && imagePaths.isEmpty)
                   Positioned.fill(
                     child: Center(

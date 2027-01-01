@@ -74,13 +74,15 @@ final appRouter = GoRouter(
       redirect: (context, state) =>
           RemoteConfigService.instance.current.batchDisabled ? '/' : null,
       pageBuilder: (context, state) =>
-          _adaptivePage(state, const BatchApplyPage()),
+          _adaptivePage(state, BatchApplyPage(openPicker: state.extra == true)),
     ),
     GoRoute(
       path: '/create-filter',
       name: 'createFilter',
       pageBuilder: (context, state) =>
-          _adaptivePage(state, const CreateFilterPage()),
+          // 편집 화면에서 열면 만든 필터를 돌려받아 그 사진에 바로 입힌다.
+          _adaptivePage(
+              state, CreateFilterPage(returnFilter: state.extra == true)),
     ),
     GoRoute(
       path: '/settings',

@@ -1,6 +1,5 @@
 part of 'editor_page.dart';
 
-const _editorBackground = Color(0xFF111411);
 const _cropTouchMargin = 18.0;
 
 extension _EditorPageShell on _EditorPageState {
@@ -13,7 +12,7 @@ extension _EditorPageShell on _EditorPageState {
         if (!didPop) _handleEditorBack();
       },
       child: Scaffold(
-        backgroundColor: _editorBackground,
+        backgroundColor: AppColors.editorBackground,
         body: Stack(
           children: [
             Column(
@@ -38,7 +37,7 @@ extension _EditorPageShell on _EditorPageState {
 
   Widget _buildEmptyScaffold(BuildContext context) {
     return Scaffold(
-      backgroundColor: _editorBackground,
+      backgroundColor: AppColors.editorBackground,
       body: SafeArea(
         child: Column(
           children: [
@@ -109,6 +108,7 @@ extension _EditorPageShell on _EditorPageState {
           const Spacer(),
           _buildCompareButton(onDark: true),
           _EditorIconButton(
+            key: _shareAnchorKey,
             icon: Icons.more_horiz_rounded,
             tooltip: S.get('editor.more'),
             onTap: _showLookMenu,
@@ -116,6 +116,7 @@ extension _EditorPageShell on _EditorPageState {
           _EditorIconButton(
             icon: Icons.save_alt_rounded,
             tooltip: S.get('editor.save_to_photos'),
+            primary: true,
             onTap: () {
               hapticLight();
               _export();
@@ -124,23 +125,6 @@ extension _EditorPageShell on _EditorPageState {
         ],
       ),
     );
-  }
-
-  Future<void> _pickImageFromEmpty() async {
-    if (_pickingEmptyImage) return;
-    _pickingEmptyImage = true;
-    try {
-      final xFile = await ImagePicker().pickImage(source: ImageSource.gallery);
-      if (xFile != null && mounted) {
-        final photoPath = await resolvePickedPhotoPath(context, xFile.path);
-        if (photoPath != null && mounted) {
-          context.pop();
-          context.pushNamed('editor', extra: photoPath);
-        }
-      }
-    } finally {
-      _pickingEmptyImage = false;
-    }
   }
 
   /// 지금 화면에 보이는 사진의 크기. 손가락 위치를 사진 좌표로 바꿀 때 쓴다.
@@ -198,7 +182,7 @@ extension _EditorPageShell on _EditorPageState {
             ),
             const SizedBox(height: 18),
             FilledButton.icon(
-              onPressed: _pickImageFromEmpty,
+              onPressed: () => pickPhotoAndEdit(context, replace: true),
               icon: const Icon(Icons.add_photo_alternate_outlined, size: 19),
               label: Text(S.get('editor.select_photo')),
               style: FilledButton.styleFrom(
@@ -597,7 +581,18 @@ extension _EditorPageShell on _EditorPageState {
         color: AppColors.cloudSilk,
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
-      child: SafeArea(top: false, child: _buildBottomPanelContent()),
+      child: SafeArea(
+        top: false,
+        // 탭이나 도구를 바꿀 때 사진 크기가 갑자기 튀지 않게 판의 높이를 잇는다.
+        child: AppMotion.reduced(context)
+            ? _buildBottomPanelContent()
+            : AnimatedSize(
+                duration: AppMotion.panel,
+                curve: AppMotion.easeOut,
+                alignment: Alignment.topCenter,
+                child: _buildBottomPanelContent(),
+              ),
+      ),
     );
   }
 

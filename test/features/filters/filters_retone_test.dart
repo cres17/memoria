@@ -74,7 +74,10 @@ void main() {
         .single;
     final lut = File(before.lutPath).readAsBytesSync();
 
-    await tester.tap(find.byTooltip('톤 다시 맞추기'));
+    await tester.tap(find.byTooltip('필터 관리'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('톤 다시 맞추기'));
+    await tester.pumpAndSettle();
     await waitFor(() => find.byType(ToneStudioPage).evaluate().isNotEmpty);
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.text('사진 그대로'));

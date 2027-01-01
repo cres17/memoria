@@ -61,6 +61,7 @@ void main() {
       (tester) async {
     await pumpEditor(tester);
 
+    await _openFaves(tester);
     await tester.tap(find.text('기본 보정').first);
     await tester.pump();
     expect(find.byTooltip('적용'), findsOneWidget);
@@ -88,6 +89,7 @@ void main() {
       (tester) async {
     await pumpEditor(tester);
 
+    await _openFaves(tester);
     await tester.tap(find.text('기본 보정').first);
     await tester.pump();
     expect(find.byTooltip('적용'), findsOneWidget);
@@ -97,6 +99,7 @@ void main() {
     expect(find.byTooltip('적용'), findsNothing);
     expect(find.text('저장하지 않고 나갈까요?'), findsNothing);
 
+    await _openFaves(tester);
     await tester.tap(find.text('기본 보정').first);
     await tester.pump();
     tester.widget<Slider>(find.byType(Slider).first).onChanged!(1);
@@ -141,6 +144,7 @@ void main() {
       MaterialApp(home: EditorPage(imagePath: draftFixture.path)),
     );
     await tester.pumpAndSettle(const Duration(seconds: 5));
+    await _openFaves(tester);
     await tester.tap(find.text('기본 보정').first);
     await tester.pump();
 
@@ -161,10 +165,17 @@ void main() {
       MaterialApp(home: EditorPage(imagePath: draftFixture.path)),
     );
     await tester.pumpAndSettle(const Duration(seconds: 5));
+    await _openFaves(tester);
     await tester.tap(find.text('기본 보정').first);
     await tester.pump();
 
     expect(tester.widget<Slider>(find.byType(Slider).first).value, 1.25);
     completed.add('WB-DRAFT-01');
   });
+}
+
+/// 편집 화면은 필터 탭으로 열린다.
+Future<void> _openFaves(WidgetTester tester) async {
+  await tester.tap(find.text('자주 쓰는'));
+  await tester.pumpAndSettle();
 }

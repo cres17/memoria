@@ -7,6 +7,8 @@ import 'package:memoria/features/editor/editor_page.dart';
 import 'package:memoria/features/editor/editor_tool_catalog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/editor_tabs.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -24,6 +26,7 @@ void main() {
   testWidgets('every catalog tool opens production controls and can cancel',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
+    withoutMotion(tester);
     final image = img.Image(width: 32, height: 24);
     for (var y = 0; y < image.height; y++) {
       for (var x = 0; x < image.width; x++) {

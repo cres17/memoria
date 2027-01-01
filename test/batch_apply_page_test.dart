@@ -18,13 +18,50 @@ void main() {
     EditorLookClipboard.value = null;
   });
 
-  testWidgets('복사한 보정이 없으면 안내를 보여 주고 시작 버튼이 꺼져 있다', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: BatchApplyPage()));
-    await tester.pump(const Duration(milliseconds: 200));
+  VoidCallback? start(WidgetTester tester) =>
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed;
 
-    expect(find.textContaining('편집 화면에서 보정을 복사하거나'), findsOneWidget);
-    final start = tester.widget<FilledButton>(find.byType(FilledButton));
-    expect(start.onPressed, isNull);
+  testWidgets('복사한 보정이 없어도 이 화면에서 필터를 골라 시작할 수 있다', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: BatchApplyPage(
+        pickPhotos: () async => ['/tmp/a.jpg', '/tmp/b.jpg'],
+        loadCustomPresets: () async => const [],
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(start(tester), isNull);
+
+    await tester.tap(find.text('사진 여러 장 고르기'));
+    await tester.pump();
+    expect(start(tester), isNull, reason: '보정을 아직 고르지 않았다');
+
+    await tester.tap(find.text('Provia'));
+    await tester.pumpAndSettle();
+    expect(start(tester), isNotNull);
+    expect(find.text('2장 저장하기'), findsOneWidget);
+  });
+
+  testWidgets('고른 필터와 그 기본 강도가 그대로 적용된다', (tester) async {
+    final service = _FakeBatchService(() async => const []);
+    await tester.pumpWidget(MaterialApp(
+      home: BatchApplyPage(
+        service: service,
+        openPicker: true,
+        pickPhotos: () async => ['/tmp/a.jpg'],
+        loadCustomPresets: () async => const [],
+      ),
+    ));
+    await tester.pumpAndSettle();
+    // 홈에서 오면 사진 고르기가 바로 열린다.
+    expect(find.textContaining('1장 선택됨'), findsOneWidget);
+
+    await tester.tap(find.text('Velvia'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(FilledButton));
+    await tester.pumpAndSettle();
+    expect(service.look!.presetId, 'fuji_velvia');
+    expect(service.look!.intensity, BuiltinPresets.fujiVelvia.defaultIntensity);
+    expect(service.preset!.id, 'fuji_velvia');
   });
 
   testWidgets('복사한 보정과 사진을 고르면 시작할 수 있다', (tester) async {
@@ -38,16 +75,16 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.text('방금 복사한 보정'), findsOneWidget);
-    await tester.tap(find.textContaining('사진 여러 장 고르기'));
+    await tester.tap(find.text('사진 여러 장 고르기'));
     await tester.pump();
 
     expect(find.textContaining('2장 선택됨'), findsOneWidget);
-    expect(find.text('a.jpg'), findsOneWidget);
-    final start = tester.widget<FilledButton>(find.byType(FilledButton));
-    expect(start.onPressed, isNotNull);
+    expect(find.bySemanticsLabel('a.jpg, 대기'), findsOneWidget);
+    expect(start(tester), isNotNull);
   });
 
-  Future<void> openAndPick(WidgetTester tester, BatchApplyService? service) async {
+  Future<void> openAndPick(
+      WidgetTester tester, BatchApplyService? service) async {
     await tester.pumpWidget(MaterialApp(
       home: Builder(
         builder: (context) => TextButton(
@@ -65,7 +102,7 @@ void main() {
     ));
     await tester.tap(find.text('열기'));
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('사진 여러 장 고르기'));
+    await tester.tap(find.text('사진 여러 장 고르기'));
     await tester.pump();
   }
 
@@ -77,8 +114,7 @@ void main() {
     await openAndPick(tester, null);
 
     expect(find.textContaining('필터를 찾을 수 없어요'), findsOneWidget);
-    final start = tester.widget<FilledButton>(find.byType(FilledButton));
-    expect(start.onPressed, isNull);
+    expect(start(tester), isNull);
   });
 
   testWidgets('시작하지 못하면 진행 중에 멈추지 않고 다시 시도할 수 있다', (tester) async {
@@ -93,8 +129,7 @@ void main() {
 
     expect(find.textContaining('적용하지 못했어요'), findsOneWidget);
     expect(find.text('중단'), findsNothing);
-    final start = tester.widget<FilledButton>(find.byType(FilledButton));
-    expect(start.onPressed, isNotNull);
+    expect(start(tester), isNotNull);
   });
 
   testWidgets('적용 중에 나가려면 확인하고, 나가면 남은 작업을 멈춘다', (tester) async {
@@ -128,6 +163,8 @@ class _FakeBatchService extends BatchApplyService {
 
   final Future<List<BatchItemResult>> Function() _run;
   bool cancelled = false;
+  EditorLook? look;
+  FilterPreset? preset;
 
   @override
   Future<void> cancel() async => cancelled = true;
@@ -139,6 +176,9 @@ class _FakeBatchService extends BatchApplyService {
     required FilterPreset? preset,
     required void Function(int index, BatchItemResult result) onItem,
     void Function(int index, double progress)? onProgress,
-  }) =>
-      _run();
+  }) {
+    this.look = look;
+    this.preset = preset;
+    return _run();
+  }
 }

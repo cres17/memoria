@@ -63,7 +63,6 @@ class _SettingsPageState extends State<SettingsPage> {
           filterIndex:
               widget.filterIndexRecovery ?? FilterIndexRecoveryService(),
         );
-    setStatusBarForDark();
     _loadSettings();
   }
 
@@ -113,12 +112,6 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       );
     }
-  }
-
-  @override
-  void dispose() {
-    setStatusBarForLight();
-    super.dispose();
   }
 
   Future<void> _clearCache() async {

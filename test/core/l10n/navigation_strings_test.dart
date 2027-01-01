@@ -14,15 +14,15 @@ void main() {
 
     localeNotifier.value = const Locale('ko');
     expect(
-      ['nav.home', 'nav.create_beta', 'nav.edit', 'nav.filters'].map(S.get),
-      ['홈', '필터 제작 베타', '편집', '필터'],
+      ['nav.home', 'nav.pick_photo', 'nav.filters'].map(S.get),
+      ['홈', '사진 골라 편집', '필터'],
     );
     expect(editorToolCatalog.first.label, '기본 보정');
 
     localeNotifier.value = const Locale('en');
     expect(
-      ['nav.home', 'nav.create_beta', 'nav.edit', 'nav.filters'].map(S.get),
-      ['Home', 'Create beta', 'Edit', 'Filters'],
+      ['nav.home', 'nav.pick_photo', 'nav.filters'].map(S.get),
+      ['Home', 'Choose a photo to edit', 'Filters'],
     );
     expect(editorToolCatalog.first.label, 'Adjust');
   });

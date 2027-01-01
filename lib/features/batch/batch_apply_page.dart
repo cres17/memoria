@@ -1,30 +1,52 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show Uint8List, compute;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:image_picker/image_picker.dart';
 import 'package:memoria/core/error/error_handler.dart';
+import 'package:memoria/core/l10n/keep_words.dart';
+import 'package:memoria/core/l10n/strings.dart';
 import 'package:memoria/core/theme/app_colors.dart';
 import 'package:memoria/core/widgets/app_dialog.dart';
+import 'package:memoria/core/widgets/pressable.dart';
 import 'package:memoria/data/repositories/custom_adjustment_repository.dart';
 import 'package:memoria/data/repositories/filter_repository_impl.dart';
 import 'package:memoria/domain/models/custom_adjustment.dart';
 import 'package:memoria/domain/models/editor_look.dart';
 import 'package:memoria/domain/models/filter_preset.dart';
 import 'package:memoria/features/batch/batch_apply_service.dart';
+import 'package:memoria/engine/lut_engine.dart';
+import 'package:memoria/engine/photo_decode.dart';
+import 'package:memoria/features/editor/editor_filter_thumbnails.dart';
 import 'package:memoria/features/editor/editor_look_clipboard.dart';
+import 'package:memoria/features/editor/widgets/editor_chip.dart';
+import 'package:memoria/features/editor/widgets/filter_strip.dart';
 
-/// 복사한 보정이나 저장한 조정을 여러 장에 한 번에 적용해 갤러리에 저장한다.
+String _fileName(String path) => path.split(RegExp(r'[\\/]')).last;
+
+/// 첫 사진을 줄여 필터 견본에 쓸 화소로 만든다. 읽을 수 없으면 null이다.
+Uint8List? _readSample(String path) {
+  final photo = decodePhoto(File(path).readAsBytesSync());
+  return photo == null ? null : filterThumbnailSample(photo);
+}
+
+/// 사진을 여러 장 고르고 필터나 복사한 보정을 하나 골라 모두 저장한다.
 class BatchApplyPage extends StatefulWidget {
   final BatchApplyService? service;
   final Future<List<String>> Function()? pickPhotos;
   final Future<List<FilterPreset>> Function()? loadCustomPresets;
+
+  /// 열자마자 사진 고르기를 띄울지. 홈이나 저장한 뒤에서 오면 할 일이 정해져 있다.
+  final bool openPicker;
 
   const BatchApplyPage({
     super.key,
     this.service,
     this.pickPhotos,
     this.loadCustomPresets,
+    this.openPicker = false,
   });
 
   @override
@@ -44,7 +66,12 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
   bool _sourcesLoaded = false;
   String? _startError;
   double _itemProgress = 0;
-  int _currentIndex = -1;
+
+  Uint8List? _samplePixels;
+  final Map<String, Uint8List> _thumbnails = {};
+  final Set<String> _requestedThumbnails = {};
+  Future<void> _thumbnailQueue = Future<void>.value();
+  int _sampleRun = 0;
 
   @override
   void initState() {
@@ -52,6 +79,9 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
     _copied = EditorLookClipboard.value;
     if (_copied == null) _sourceKey = '';
     _loadSources();
+    if (widget.openPicker) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _pick());
+    }
   }
 
   @override
@@ -70,9 +100,6 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
       setState(() {
         _saved = saved;
         _presets = [...custom, ...BuiltinPresets.all];
-        if (_sourceKey.isEmpty && saved.isNotEmpty) {
-          _sourceKey = 'saved:${saved.first.id}';
-        }
       });
     } catch (error, stackTrace) {
       ErrorLogger.log(
@@ -100,7 +127,79 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
         if (adj.id == id) return adj.look ?? EditorLook(params: adj.params);
       }
     }
+    final preset = _selectedFilter;
+    return preset == null
+        ? null
+        : EditorLook(
+            params: preset.params,
+            presetId: preset.id,
+            intensity: preset.defaultIntensity,
+          );
+  }
+
+  static const _filterPrefix = 'filter:';
+
+  FilterPreset? get _selectedFilter {
+    if (!_sourceKey.startsWith(_filterPrefix)) return null;
+    final id = _sourceKey.substring(_filterPrefix.length);
+    for (final preset in _presets) {
+      if (preset.id == id) return preset;
+    }
     return null;
+  }
+
+  void _select(String key) {
+    if (_running) return;
+    setState(() {
+      _sourceKey = key;
+      _startError = null;
+      _finished = false;
+    });
+  }
+
+  /// 고른 사진 가운데 첫 장에 필터를 입힌 견본을 만든다.
+  Future<void> _prepareSample(String path) async {
+    final run = ++_sampleRun;
+    setState(() {
+      _samplePixels = null;
+      _thumbnails.clear();
+      _requestedThumbnails.clear();
+    });
+    try {
+      final pixels = await compute(_readSample, path);
+      if (!mounted || run != _sampleRun) return;
+      setState(() => _samplePixels = pixels);
+    } catch (error, stackTrace) {
+      // 견본이 없어도 들어 있는 견본 사진을 보고 고를 수 있다.
+      ErrorLogger.log(
+          'Batch sample unavailable', error.runtimeType, stackTrace);
+    }
+  }
+
+  void _requestThumbnail(FilterPreset preset) {
+    final pixels = _samplePixels;
+    if (pixels == null || !_requestedThumbnails.add(preset.id)) return;
+    final run = _sampleRun;
+    _thumbnailQueue = _thumbnailQueue.then((_) async {
+      if (!mounted || run != _sampleRun) return;
+      try {
+        final bytes = await compute(
+          renderFilterThumbnail,
+          EditorFilterThumbnailRequest(
+            rgba: pixels,
+            size: filterThumbnailSize,
+            params: preset.params,
+            lutBytes: await loadLutBytes(preset.lutPath),
+            intensity: preset.defaultIntensity,
+          ),
+        );
+        if (!mounted || run != _sampleRun) return;
+        setState(() => _thumbnails[preset.id] = bytes);
+      } catch (error, stackTrace) {
+        ErrorLogger.log('Batch filter thumbnail unavailable', error.runtimeType,
+            stackTrace);
+      }
+    });
   }
 
   FilterPreset? _presetOf(EditorLook look) {
@@ -115,11 +214,23 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
   Future<void> _pick() async {
     if (_running) return;
     List<String> picked;
-    if (widget.pickPhotos != null) {
-      picked = await widget.pickPhotos!();
-    } else {
-      final files = await ImagePicker().pickMultiImage();
-      picked = files.map((f) => f.path).toList();
+    try {
+      if (widget.pickPhotos != null) {
+        picked = await widget.pickPhotos!();
+      } else {
+        final files = await ImagePicker().pickMultiImage();
+        picked = files.map((f) => f.path).toList();
+      }
+    } on PlatformException catch (error, stackTrace) {
+      ErrorLogger.log('Photo picker unavailable', error.code, stackTrace);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(S.get('photo.pick_failed')),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
     }
     if (!mounted || picked.isEmpty) return;
     setState(() {
@@ -130,6 +241,7 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
       ];
       _finished = false;
     });
+    await _prepareSample(picked.first);
   }
 
   Future<void> _start() async {
@@ -139,7 +251,6 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
       _running = true;
       _finished = false;
       _startError = null;
-      _currentIndex = 0;
       _itemProgress = 0;
       _results = [
         for (final path in _paths)
@@ -156,7 +267,6 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
         onItem: (index, result) {
           if (!mounted) return;
           setState(() {
-            _currentIndex = index;
             _itemProgress = 0;
             _results[index] = result;
           });
@@ -170,7 +280,7 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
       startError = _missingFilterMessage;
     } catch (error, stackTrace) {
       ErrorLogger.log('Batch apply stopped', error.runtimeType, stackTrace);
-      startError = '적용하지 못했어요. 잠시 후 다시 시도해 주세요.';
+      startError = S.get('batch.error');
     }
     if (!mounted) return;
     setState(() {
@@ -181,15 +291,15 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
     });
   }
 
-  static const _missingFilterMessage = '이 보정에 쓴 필터를 찾을 수 없어요. 다른 보정을 골라 주세요.';
+  String get _missingFilterMessage => S.get('batch.filter_missing');
 
   Future<void> _confirmLeave() async {
     final leave = await showAppConfirm(
       context,
-      title: '적용을 중단할까요?',
-      body: '이미 저장한 사진은 갤러리에 남고, 남은 사진에는 적용하지 않아요.',
-      cancelLabel: '계속 적용',
-      confirmLabel: '중단하고 나가기',
+      title: S.get('batch.leave_title'),
+      body: S.get('batch.leave_body'),
+      cancelLabel: S.get('batch.leave_keep'),
+      confirmLabel: S.get('batch.leave_stop'),
     );
     if (!leave || !mounted) return;
     await _service.cancel();
@@ -225,102 +335,249 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
         : (completed + (_running ? _itemProgress : 0)) / _paths.length;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('여러 장에 보정 적용')),
+      appBar: AppBar(title: Text(S.get('batch.title'))),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: const EdgeInsets.only(top: 4, bottom: 24),
         children: [
-          const _SectionTitle('1. 적용할 보정'),
-          if (_copied == null && _saved.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
-              child: Text(
-                '편집 화면에서 보정을 복사하거나 조정을 저장하면 여기에서 고를 수 있어요.',
-                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-              ),
-            ),
-          RadioGroup<String>(
-            groupValue: _sourceKey,
-            onChanged: (value) {
-              if (_running || value == null) return;
-              setState(() {
-                _sourceKey = value;
-                _startError = null;
-              });
+          _SectionTitle(S.get('batch.photos')),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: _paths.isEmpty ? _buildEmptyPhotos() : _buildPhotoGrid(),
+          ),
+          const SizedBox(height: 12),
+          _SectionTitle(S.get('batch.look')),
+          if (_copied != null || _saved.isNotEmpty) _buildLookChips(),
+          FilterStrip(
+            presets: [
+              for (final preset in _presets)
+                if (preset.id != BuiltinPresets.original.id) preset,
+            ],
+            selectedId: _selectedFilter?.id,
+            thumbnails: _thumbnails,
+            onThumbnailNeeded: _requestThumbnail,
+            onSelect: (preset) {
+              if (preset != null) _select('$_filterPrefix${preset.id}');
             },
-            child: Column(
-              children: [
-                if (_copied != null)
-                  const RadioListTile<String>(
-                    value: 'copied',
-                    title: Text('방금 복사한 보정'),
-                    subtitle: Text('기본 보정·필터·효과'),
-                  ),
-                for (final adj in _saved)
-                  RadioListTile<String>(
-                    value: 'saved:${adj.id}',
-                    title: Text(adj.name),
-                    subtitle: Text(
-                        adj.look == null ? '기본 보정값만 저장된 프리셋' : '기본 보정·필터·효과'),
-                  ),
-              ],
-            ),
           ),
-          const Padding(
-            padding: EdgeInsets.only(top: 4, bottom: 8),
-            child: Text(
-              '크롭, 부분 보정 위치, 지우개, 텍스트, 인물 보정은 사진마다 달라서 일괄 적용에서 제외돼요.',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-            ),
-          ),
-          const SizedBox(height: 8),
-          const _SectionTitle('2. 사진'),
-          OutlinedButton.icon(
-            onPressed: _running ? null : _pick,
-            icon: const Icon(Icons.photo_library_outlined),
-            label: Text(_paths.isEmpty
-                ? '사진 여러 장 고르기'
-                : '${_paths.length}장 선택됨 · 다시 고르기'),
-          ),
-          for (var i = 0; i < _results.length; i++)
-            _ResultTile(
-              result: _results[i],
-              active: _running && i == _currentIndex,
-            ),
-          const SizedBox(height: 16),
-          if (_running || _finished) ...[
-            LinearProgressIndicator(value: overall.clamp(0.0, 1.0)),
-            const SizedBox(height: 8),
-            Text(
-              _running
-                  ? '$completed/${_paths.length}장 처리 중'
-                  : '완료 ${_count(BatchItemStatus.done)}장 · 실패 ${_count(BatchItemStatus.failed)}장'
-                      '${_count(BatchItemStatus.cancelled) > 0 ? ' · 취소 ${_count(BatchItemStatus.cancelled)}장' : ''}',
-              style: const TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-          ],
-          if (notice != null)
+          if (look != null && _selectedFilter == null)
             Padding(
-              padding: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
               child: Text(
-                notice,
-                style: TextStyle(
+                keepWords(S.get('batch.scope')),
+                semanticsLabel: S.get('batch.scope'),
+                style: const TextStyle(
                   fontSize: 13,
-                  color: Theme.of(context).colorScheme.error,
+                  height: 1.45,
+                  color: AppColors.textSecondary,
                 ),
               ),
             ),
-          if (_running)
-            OutlinedButton(
-              onPressed: _service.cancel,
-              child: const Text('중단'),
-            )
-          else
-            FilledButton(
-              onPressed: canStart ? _start : null,
-              child: Text(_finished ? '다시 적용' : '적용하고 갤러리에 저장'),
-            ),
+          for (final result in _results)
+            if (result.message case final message?)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                child: Text(
+                  '${_fileName(result.path)}: $message',
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    height: 1.4,
+                    color: AppColors.accentError,
+                  ),
+                ),
+              ),
         ],
+      ),
+      bottomNavigationBar: _buildBottomBar(
+        canStart: canStart,
+        notice: notice,
+        completed: completed,
+        overall: overall,
+      ),
+    );
+  }
+
+  Widget _buildEmptyPhotos() {
+    return Pressable(
+      label: S.get('batch.pick'),
+      onTap: _pick,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
+        decoration: BoxDecoration(
+          color: AppColors.mintSoft,
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: Column(
+          children: [
+            const Icon(
+              Icons.photo_library_outlined,
+              size: 32,
+              color: AppColors.oceanFoam,
+            ),
+            const SizedBox(height: 10),
+            Text(
+              S.get('batch.pick'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              S.get('batch.photos_empty'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 13,
+                height: 1.4,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPhotoGrid() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.zero,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 4,
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+          ),
+          itemCount: _results.length,
+          itemBuilder: (context, index) => _PhotoTile(result: _results[index]),
+        ),
+        TextButton.icon(
+          onPressed: _running ? null : _pick,
+          icon: const Icon(Icons.photo_library_outlined, size: 20),
+          label: Text(
+            S.get('batch.repick').replaceAll('{n}', '${_paths.length}'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildLookChips() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: SizedBox(
+        height: EditorChip.height,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 17),
+          children: [
+            if (_copied != null)
+              EditorChip(
+                label: S.get('batch.copied'),
+                icon: Icons.copy_rounded,
+                selected: _sourceKey == 'copied',
+                onTap: () => _select('copied'),
+              ),
+            for (final adjustment in _saved)
+              EditorChip(
+                label: adjustment.name,
+                icon: Icons.bookmark_outline_rounded,
+                selected: _sourceKey == 'saved:${adjustment.id}',
+                onTap: () => _select('saved:${adjustment.id}'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 시작 단추와 진행 상황은 사진이 많아도 늘 손 닿는 아래에 있다.
+  Widget _buildBottomBar({
+    required bool canStart,
+    required String? notice,
+    required int completed,
+    required double overall,
+  }) {
+    final cancelled = _count(BatchItemStatus.cancelled);
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: AppColors.cloudWhite,
+        border: Border(top: BorderSide(color: AppColors.cloudVeil)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_running || _finished) ...[
+                LinearProgressIndicator(value: overall.clamp(0.0, 1.0)),
+                const SizedBox(height: 8),
+                Text(
+                  _running
+                      ? S
+                          .get('batch.running')
+                          .replaceAll('{done}', '$completed')
+                          .replaceAll('{all}', '${_paths.length}')
+                      : S
+                              .get('batch.finished')
+                              .replaceAll(
+                                  '{done}', '${_count(BatchItemStatus.done)}')
+                              .replaceAll('{failed}',
+                                  '${_count(BatchItemStatus.failed)}') +
+                          (cancelled == 0
+                              ? ''
+                              : S
+                                  .get('batch.cancelled')
+                                  .replaceAll('{n}', '$cancelled')),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (notice != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    notice,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      height: 1.4,
+                      color: AppColors.accentError,
+                    ),
+                  ),
+                ),
+              if (_running)
+                OutlinedButton(
+                  onPressed: _service.cancel,
+                  child: Text(S.get('batch.stop')),
+                )
+              else
+                FilledButton(
+                  onPressed: canStart ? _start : null,
+                  child: Text(
+                    _finished
+                        ? S.get('batch.again')
+                        : _paths.isEmpty
+                            ? S.get('batch.start_empty')
+                            : S
+                                .get('batch.start')
+                                .replaceAll('{n}', '${_paths.length}'),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -333,81 +590,87 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 8, bottom: 4),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 10),
         child: Text(
           text,
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+          ),
         ),
       );
 }
 
-class _ResultTile extends StatelessWidget {
+/// 사진 한 장과 그 사진의 진행 상태.
+class _PhotoTile extends StatelessWidget {
   final BatchItemResult result;
-  final bool active;
 
-  const _ResultTile({required this.result, required this.active});
+  const _PhotoTile({required this.result});
 
   @override
   Widget build(BuildContext context) {
     final (icon, color, label) = switch (result.status) {
-      BatchItemStatus.pending => (
-          Icons.schedule_rounded,
-          AppColors.textTertiary,
-          '대기'
-        ),
+      BatchItemStatus.pending => (null, null, S.get('batch.item_pending')),
       BatchItemStatus.running => (
           Icons.autorenew_rounded,
           AppColors.accentMark,
-          '처리 중'
+          S.get('batch.item_running'),
         ),
       BatchItemStatus.done => (
           Icons.check_circle_rounded,
           AppColors.accentMark,
-          '저장됨'
+          S.get('batch.item_done'),
         ),
       BatchItemStatus.failed => (
           Icons.error_rounded,
           AppColors.accentError,
-          '실패'
+          S.get('batch.item_failed'),
         ),
       BatchItemStatus.cancelled => (
           Icons.block_rounded,
-          AppColors.textTertiary,
-          '취소'
+          AppColors.textSecondary,
+          S.get('batch.item_cancelled'),
         ),
     };
-    return ListTile(
-      dense: true,
-      contentPadding: EdgeInsets.zero,
-      leading: ClipRRect(
-        borderRadius: BorderRadius.circular(6),
-        child: SizedBox(
-          width: 44,
-          height: 44,
-          child: Image.file(
-            File(result.path),
-            fit: BoxFit.cover,
-            cacheWidth: 120,
-            errorBuilder: (_, __, ___) => const Icon(Icons.image_outlined),
-          ),
+    return Semantics(
+      image: true,
+      label: '${_fileName(result.path)}, $label',
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.file(
+              File(result.path),
+              fit: BoxFit.cover,
+              cacheWidth: 240,
+              excludeFromSemantics: true,
+              errorBuilder: (_, __, ___) => const ColoredBox(
+                color: AppColors.cloudVeil,
+                child: Icon(
+                  Icons.image_outlined,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ),
+            if (icon != null)
+              Positioned(
+                right: 6,
+                bottom: 6,
+                child: DecoratedBox(
+                  decoration: const BoxDecoration(
+                    color: AppColors.cloudWhite,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(2),
+                    child: Icon(icon, size: 20, color: color),
+                  ),
+                ),
+              ),
+          ],
         ),
-      ),
-      title: Text(
-        result.path.split(RegExp(r'[\\/]')).last,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 13),
-      ),
-      subtitle: result.message == null
-          ? null
-          : Text(result.message!, maxLines: 2, overflow: TextOverflow.ellipsis),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, color: color, size: 18),
-          const SizedBox(width: 4),
-          Text(label, style: const TextStyle(fontSize: 12)),
-        ],
       ),
     );
   }

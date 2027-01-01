@@ -10,6 +10,7 @@ import 'core/error/error_handler.dart';
 import 'core/startup/app_startup.dart';
 import 'core/remote_config/remote_config.dart';
 import 'core/theme/app_colors.dart';
+import 'core/theme/system_bars.dart';
 import 'ai/ai_manager.dart';
 import 'engine/gpu_image_view.dart';
 
@@ -104,14 +105,7 @@ Future<void> _initializeAfterFirstFrame() async {
         ]),
       ),
       StartupTask('system_ui', () async {
-        SystemChrome.setSystemUIOverlayStyle(
-          const SystemUiOverlayStyle(
-            statusBarColor: Colors.transparent,
-            statusBarIconBrightness: Brightness.dark,
-            systemNavigationBarColor: Colors.transparent,
-            systemNavigationBarIconBrightness: Brightness.dark,
-          ),
-        );
+        SystemChrome.setSystemUIOverlayStyle(systemBarsOnLight);
         await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
       }),
     ],

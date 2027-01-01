@@ -26,6 +26,9 @@ abstract class AppColors {
   static const Color cloudMist = Color(0xFFC2C8C1);
   static const Color cloudShadow = Color(0xFF727972);
 
+  /// 편집하는 사진 둘레. 사진의 밝기를 잘못 느끼지 않도록 색이 거의 없는 검정이다.
+  static const Color editorBackground = Color(0xFF111411);
+
   static const Color accentPrimary = Color(0xFF092717);
   static const Color accentSecondary = Color(0xFF203D2B);
   static const Color accentGlow = Color(0xFFC9EBD2);

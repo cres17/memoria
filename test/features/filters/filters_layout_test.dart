@@ -35,26 +35,34 @@ void main() {
     }
   });
 
-  testWidgets('Gallery hero separates Memoria and collection title',
-      (tester) async {
+  testWidgets('내 필터의 첫 칸은 톤 가져오기이고, 기본 필터는 상표별로 모인다', (tester) async {
     tester.view.physicalSize = const Size(430, 932);
     tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.reset);
 
     await tester.pumpWidget(const MaterialApp(home: FiltersPage()));
-    await tester.pump();
-    await tester.pumpAndSettle();
+    // 저장한 필터를 파일에서 읽는 동안은 실제 시간이 흘러야 한다.
+    for (var i = 0; i < 30 && find.text('Provia').evaluate().isEmpty; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 60)));
+      await tester.pump();
+    }
 
-    final brand = find.text('Memoria');
-    final title = find.byKey(const ValueKey('filters-collection-title'));
-    expect(brand, findsOneWidget);
-    expect(title, findsOneWidget);
-    expect(
-        tester.getBottomLeft(brand).dy, lessThan(tester.getTopLeft(title).dy));
+    final tone = find.byKey(const ValueKey('create-filter-plus'));
+    expect(tone, findsOneWidget);
+    expect(tester.getSize(tone).width, greaterThanOrEqualTo(48));
+    expect(tester.getTopLeft(find.text('내가 만든 필터')).dy,
+        lessThan(tester.getTopLeft(tone).dy));
 
-    final plus = find.byKey(const ValueKey('create-filter-plus'));
-    expect(plus, findsOneWidget);
-    expect(tester.getSize(plus), const Size(42, 42));
+    // 상표는 묶음 제목 하나로만 보이고, 칸마다 되풀이하지 않는다.
+    expect(find.text('FUJIFILM'), findsOneWidget);
+    final provia = find.text('Provia');
+    expect(provia, findsOneWidget);
+    expect(tester.getTopLeft(find.text('FUJIFILM')).dy,
+        lessThan(tester.getTopLeft(provia).dy));
+
+    await tester.scrollUntilVisible(find.text('LEICA'), 200,
+        scrollable: find.byType(Scrollable).first);
+    expect(find.text('LEICA'), findsOneWidget);
   });
 }

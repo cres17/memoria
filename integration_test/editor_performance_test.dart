@@ -56,6 +56,8 @@ void main() {
     );
     await tester.pumpAndSettle(const Duration(seconds: 5));
 
+    await tester.tap(find.text('자주 쓰는'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('기본 보정').first);
     await tester.pump();
     final exposure = find.byType(Slider).first;
@@ -121,14 +123,16 @@ void main() {
     );
     await tester.pumpAndSettle(const Duration(seconds: 5));
 
+    await tester.tap(find.text('자주 쓰는'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('기본 보정').first);
     await tester.pump();
     await _setExposure(tester, find.byType(Slider).first, 0.8);
     await tester.tap(find.byTooltip('적용'));
     await tester.pump();
 
-    await tester.tap(find.text('내보내기').first);
-    await tester.pump();
+    await tester.tap(find.byTooltip('더보기'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('다른 앱으로 공유'));
     await tester.pump();
     expect(find.text('공유 준비 중...'), findsOneWidget);

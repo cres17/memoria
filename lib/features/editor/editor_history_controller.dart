@@ -29,6 +29,22 @@ class EditorHistoryController {
     _cursor = _operations.length;
   }
 
+  /// 마지막 기록을 [operation]으로 바꿔 넣는다. 필터를 이것저것 눌러 보는 동안
+  /// 실행 취소가 그 수만큼 쌓이지 않게 한다.
+  void replaceLast(EditOperation operation) {
+    if (!canUndo) return apply(operation);
+    _operations =
+        List.unmodifiable([..._operations.take(_cursor - 1), operation]);
+    _cursor = _operations.length;
+  }
+
+  /// 마지막 기록을 지운다. 골랐던 필터를 다시 빼서 한 일이 없어졌을 때 쓴다.
+  void dropLast() {
+    if (!canUndo) return;
+    _operations = List.unmodifiable(_operations.take(_cursor - 1));
+    _cursor = _operations.length;
+  }
+
   /// Moves to the previous committed snapshot and returns it, or null when
   /// the editor returns to its pristine state.
   EditOperation? undo() {

@@ -3,7 +3,9 @@ import 'package:memoria/ai/models/sky_segmenter.dart';
 import 'package:memoria/domain/models/editor_look.dart';
 import 'package:memoria/features/editor/editor_look_clipboard.dart';
 import 'package:memoria/core/remote_config/remote_config.dart';
-import 'package:memoria/features/editor/utils/raw_pick.dart';
+import 'package:memoria/features/create_filter/create_filter_page.dart'
+    show kPhotoFilterGenerationEnabled;
+import 'package:memoria/features/editor/utils/open_photo.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -20,7 +22,9 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:memoria/core/l10n/strings.dart';
 import 'package:memoria/core/theme/app_colors.dart';
+import 'package:memoria/core/theme/app_motion.dart';
 import 'package:memoria/core/theme/app_theme.dart';
+import 'package:memoria/core/theme/system_bars.dart';
 import 'package:memoria/core/utils/platform_utils.dart';
 import 'package:memoria/engine/gpu_image_view.dart';
 import 'package:memoria/data/repositories/custom_adjustment_repository.dart';
@@ -64,6 +68,7 @@ import 'package:memoria/engine/white_balance.dart';
 import 'package:memoria/monetization/feature_flags_service.dart';
 import 'package:memoria/monetization/fullscreen_ad_service.dart';
 import 'widgets/adjust_slider.dart';
+import 'widgets/after_save_sheet.dart';
 import 'widgets/curve_editor.dart';
 import 'widgets/editor_chip.dart';
 import 'widgets/editor_slider.dart';
@@ -84,6 +89,7 @@ import 'widgets/focus_overlay_widget.dart';
 import 'package:memoria/features/editor/utils/text_rasterizer.dart';
 import 'package:memoria/core/error/error_handler.dart';
 import 'package:memoria/core/widgets/app_dialog.dart';
+import 'package:memoria/core/widgets/pressable.dart';
 
 part 'editor_page_history.dart';
 part 'editor_page_controls.dart';
@@ -92,7 +98,8 @@ part 'editor_page_runtime.dart';
 part 'editor_page_shell.dart';
 part 'editor_page_widgets.dart';
 
-enum _MainNavTab { style, tools, export }
+/// 아래쪽 세 탭. 언제나 하나가 골라져 있어 지금 무엇을 보는지 헷갈리지 않는다.
+enum _MainNavTab { style, faves, tools }
 
 enum _LocalSubTab { selective, dodgeBurn, tiltShift, lensBlur }
 
@@ -100,7 +107,7 @@ enum _LocalSubTab { selective, dodgeBurn, tiltShift, lensBlur }
 /// history. Keeping it together prevents the page shell from accumulating a
 /// second, unrelated collection of mutable fields alongside editor data.
 class _EditorUiState {
-  _MainNavTab? mainNavTab;
+  _MainNavTab mainNavTab = _MainNavTab.style;
   bool isSliding = false;
   bool slideGestureActive = false;
   int adjustIndex = 0;
@@ -114,7 +121,6 @@ class _EditorUiState {
   bool processingPreview = false;
   bool previewPending = false;
   bool showComparePreview = false;
-  bool pickingEmptyImage = false;
   bool pickingBlendImage = false;
   List<String> favoriteToolIds = [
     'tune',
@@ -143,8 +149,8 @@ class _EditorPageState extends State<EditorPage> {
   final _toolTransaction = EditorToolTransactionController();
   final _toolResetController = const EditorToolResetController();
 
-  _MainNavTab? get _mainNavTab => _uiState.mainNavTab;
-  set _mainNavTab(_MainNavTab? value) => _uiState.mainNavTab = value;
+  _MainNavTab get _mainNavTab => _uiState.mainNavTab;
+  set _mainNavTab(_MainNavTab value) => _uiState.mainNavTab = value;
   bool get _isToolActive => _toolTransaction.isActive;
   String? get _activeToolName => _toolTransaction.activeToolName;
   String? get _activeToolId => _toolTransaction.activeToolId;
@@ -170,8 +176,6 @@ class _EditorPageState extends State<EditorPage> {
   set _previewPending(bool value) => _uiState.previewPending = value;
   bool get _showComparePreview => _uiState.showComparePreview;
   set _showComparePreview(bool value) => _uiState.showComparePreview = value;
-  bool get _pickingEmptyImage => _uiState.pickingEmptyImage;
-  set _pickingEmptyImage(bool value) => _uiState.pickingEmptyImage = value;
   bool get _pickingBlendImage => _uiState.pickingBlendImage;
   set _pickingBlendImage(bool value) => _uiState.pickingBlendImage = value;
   List<String> get _favoriteToolIds => _uiState.favoriteToolIds;
@@ -321,7 +325,10 @@ class _EditorPageState extends State<EditorPage> {
 
   final EditorMediaExportCoordinator _mediaExportCoordinator =
       EditorMediaExportCoordinator();
-  final GlobalKey _shareButtonKey = GlobalKey();
+
+  /// 아이패드에서 공유 창이 가리킬 자리. 공유는 더보기와 저장한 뒤의 화면에서
+  /// 시작하므로 늘 떠 있는 더보기 단추를 쓴다.
+  final GlobalKey _shareAnchorKey = GlobalKey();
   double _textGestureStartSize = 32.0;
   double _textGestureStartRotation = 0.0;
 
@@ -433,7 +440,6 @@ class _EditorPageState extends State<EditorPage> {
         .then((_) => _onAiModelChanged()));
     _allPresets = BuiltinPresets.all;
     _loadEditorState();
-    setStatusBarForDark();
   }
 
   @override
@@ -459,17 +465,13 @@ class _EditorPageState extends State<EditorPage> {
     // _gpuCurve1D?.dispose()
     // _gpuLumCurve?.dispose()
     // _transformCtrl.dispose()
-    setStatusBarForLight();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      // 어두운 화면이라 시계·배터리 표시는 밝게 둔다.
-      value: SystemUiOverlayStyle.light.copyWith(
-        statusBarColor: Colors.transparent,
-      ),
+      value: systemBarsOnPhoto,
       child: Theme(
         data: AppTheme.dark,
         child: _buildScaffold(context),

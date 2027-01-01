@@ -23,6 +23,7 @@ class EditorToolApplyController {
   EditOperation apply({
     required String? toolId,
     required EditorStateSnapshot snapshot,
+    bool replaceLast = false,
   }) {
     final appliedAt = _clock();
     final operation = snapshot.toOperation(
@@ -30,7 +31,11 @@ class EditorToolApplyController {
       tool: editorHistoryToolFor(toolId),
       appliedAt: appliedAt,
     );
-    history.apply(operation);
+    if (replaceLast) {
+      history.replaceLast(operation);
+    } else {
+      history.apply(operation);
+    }
     return operation;
   }
 }

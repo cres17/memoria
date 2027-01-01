@@ -40,23 +40,6 @@ Future<void> hapticHeavy() async {
   }
 }
 
-/// Status bar brightness helper — call inside initState or didChangeDependencies
-void setStatusBarForDark() {
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.light,
-    statusBarBrightness: Brightness.dark,
-  ));
-}
-
-void setStatusBarForLight() {
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.dark,
-    statusBarBrightness: Brightness.light,
-  ));
-}
-
 /// Safe bottom padding accounting for gesture nav bar
 double safeBottom(BuildContext context) =>
     MediaQuery.of(context).padding.bottom;

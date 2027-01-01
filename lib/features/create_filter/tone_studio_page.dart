@@ -12,6 +12,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/error/error_handler.dart';
 import '../../core/l10n/strings.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_motion.dart';
 import '../../core/utils/photo_pixels.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../engine/reference_tone.dart';

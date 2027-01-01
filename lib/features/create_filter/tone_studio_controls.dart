@@ -146,7 +146,7 @@ class _Tabs extends StatelessWidget {
                       ),
                       const SizedBox(height: 5),
                       AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
+                        duration: AppMotion.duration(context, AppMotion.panel),
                         width: tab == selected ? 22 : 0,
                         height: 3,
                         decoration: BoxDecoration(

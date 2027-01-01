@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'app_colors.dart';
+import 'system_bars.dart';
 
 class AppTheme {
   static ThemeData get dark => _buildDark();
@@ -28,7 +28,7 @@ class AppTheme {
         backgroundColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
-        systemOverlayStyle: SystemUiOverlayStyle.light,
+        systemOverlayStyle: systemBarsOnPhoto,
         iconTheme: IconThemeData(color: AppColors.textOnDark),
         titleTextStyle: TextStyle(
           fontFamily: 'Domine',
@@ -179,7 +179,7 @@ class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0.5,
         shadowColor: AppColors.cloudMist,
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
+        systemOverlayStyle: systemBarsOnLight,
         iconTheme: IconThemeData(color: AppColors.textPrimary),
         titleTextStyle: TextStyle(
           fontFamily: 'Domine',

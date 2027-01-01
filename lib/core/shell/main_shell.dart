@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../../features/create_filter/create_filter_page.dart'
-    show kPhotoFilterGenerationEnabled, kPhotoFilterGenerationIsBeta;
+
+import '../../features/editor/utils/open_photo.dart';
 import '../l10n/strings.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_motion.dart';
 import '../utils/platform_utils.dart';
+import '../widgets/pressable.dart';
 
 class MainShell extends StatelessWidget {
   final Widget child;
@@ -13,31 +15,43 @@ class MainShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final location = GoRouterState.of(context).matchedLocation;
-    final navIndex = _navIndex(location);
-
     return Scaffold(
       extendBody: true,
       body: child,
-      bottomNavigationBar: _BottomNav(currentIndex: navIndex),
+      bottomNavigationBar: MainBottomBar(
+        inFilters: location.startsWith('/filters'),
+        onHome: () => context.go('/'),
+        onFilters: () => context.go('/filters'),
+        onEdit: () => pickPhotoAndEdit(context),
+      ),
     );
-  }
-
-  int _navIndex(String location) {
-    if (location.startsWith('/filters')) return 3;
-    return 0;
   }
 }
 
-class _BottomNav extends StatelessWidget {
-  final int currentIndex;
-  const _BottomNav({required this.currentIndex});
+/// 화면을 옮기는 단추 둘과, 그 사이에서 사진을 바로 고르는 단추 하나.
+///
+/// 편집은 화면이 아니라 동작이라 가운데에 따로 두고, 누르면 빈 편집 화면을 거치지
+/// 않고 사진 고르기가 열린다.
+class MainBottomBar extends StatelessWidget {
+  final bool inFilters;
+  final VoidCallback onHome;
+  final VoidCallback onFilters;
+  final VoidCallback onEdit;
+
+  const MainBottomBar({
+    super.key,
+    required this.inFilters,
+    required this.onHome,
+    required this.onFilters,
+    required this.onEdit,
+  });
 
   @override
   Widget build(BuildContext context) {
     final bottomPad = safeBottom(context);
-    final navBottom = bottomPad > 0 ? bottomPad : 18.0;
     return Container(
-      margin: EdgeInsets.fromLTRB(20, 0, 20, navBottom),
+      margin: EdgeInsets.fromLTRB(20, 0, 20, bottomPad > 0 ? bottomPad : 18),
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
       decoration: const BoxDecoration(
         color: AppColors.cloudWhite,
         borderRadius: BorderRadius.all(Radius.circular(32)),
@@ -49,49 +63,45 @@ class _BottomNav extends StatelessWidget {
           ),
         ],
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            _NavItem(
+      child: Row(
+        children: [
+          Expanded(
+            child: _NavItem(
               icon: Icons.home_outlined,
               selectedIcon: Icons.home_rounded,
               label: S.get('nav.home'),
-              selected: currentIndex == 0,
-              onTap: () => context.go('/'),
+              selected: !inFilters,
+              onTap: onHome,
             ),
-            if (kPhotoFilterGenerationEnabled)
-              _NavItem(
-                icon: Icons.add_circle_outline_rounded,
-                selectedIcon: Icons.add_circle_rounded,
-                label: S.get(
-                  kPhotoFilterGenerationIsBeta
-                      ? 'nav.create_beta'
-                      : 'nav.create',
-                ),
-                selected: currentIndex == 1,
-                onTap: () => context.pushNamed('createFilter'),
+          ),
+          Pressable(
+            key: const ValueKey('nav-pick-photo'),
+            label: S.get('nav.pick_photo'),
+            onTap: onEdit,
+            child: Container(
+              width: 56,
+              height: 56,
+              decoration: const BoxDecoration(
+                color: AppColors.oceanFoam,
+                shape: BoxShape.circle,
               ),
-            _NavItem(
-              icon: Icons.tune_outlined,
-              selectedIcon: Icons.tune_rounded,
-              label: S.get('nav.edit'),
-              selected: currentIndex == 2,
-              onTap: () {
-                hapticMedium();
-                context.pushNamed('editor');
-              },
+              child: const Icon(
+                Icons.add_photo_alternate_rounded,
+                color: AppColors.cloudWhite,
+                size: 26,
+              ),
             ),
-            _NavItem(
-              icon: Icons.photo_library_outlined,
-              selectedIcon: Icons.photo_library_rounded,
+          ),
+          Expanded(
+            child: _NavItem(
+              icon: Icons.photo_filter_outlined,
+              selectedIcon: Icons.photo_filter_rounded,
               label: S.get('nav.filters'),
-              selected: currentIndex == 3,
-              onTap: () => context.go('/filters'),
+              selected: inFilters,
+              onTap: onFilters,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -114,46 +124,37 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      container: true,
-      button: true,
-      selected: selected,
+    final color = selected ? AppColors.oceanFoam : AppColors.textSecondary;
+    return Pressable(
       label: label,
+      selected: selected,
       onTap: onTap,
-      child: GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: ExcludeSemantics(
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedContainer(
+            duration: AppMotion.duration(context, AppMotion.panel),
+            curve: AppMotion.easeOut,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
             decoration: BoxDecoration(
               color: selected ? AppColors.oceanBlue : Colors.transparent,
-              borderRadius: BorderRadius.circular(28),
+              borderRadius: BorderRadius.circular(20),
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  selected ? selectedIcon : icon,
-                  color: selected ? AppColors.oceanFoam : AppColors.cloudShadow,
-                  size: 24,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    letterSpacing: 1.2,
-                    color:
-                        selected ? AppColors.oceanFoam : AppColors.cloudShadow,
-                  ),
-                ),
-              ],
+            child: Icon(selected ? selectedIcon : icon, color: color, size: 24),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.3,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: color,
             ),
           ),
-        ),
+        ],
       ),
     );
   }

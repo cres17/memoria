@@ -7,11 +7,16 @@ class _EditorIconButton extends StatelessWidget {
   final VoidCallback onTap;
   final bool enabled;
 
+  /// 이 줄에서 하나뿐인 마무리 단추. 초록 바탕으로 눈에 띄게 한다.
+  final bool primary;
+
   const _EditorIconButton({
+    super.key,
     required this.icon,
     required this.tooltip,
     required this.onTap,
     this.enabled = true,
+    this.primary = false,
   });
 
   @override
@@ -30,7 +35,17 @@ class _EditorIconButton extends StatelessWidget {
         color: Colors.white,
         disabledColor: Colors.white38,
         onPressed: enabled ? onTap : null,
-        icon: Icon(icon),
+        icon: primary
+            ? Container(
+                width: 36,
+                height: 36,
+                decoration: const BoxDecoration(
+                  color: AppColors.accentOnDark,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, size: 21, color: AppColors.oceanFoam),
+              )
+            : Icon(icon),
       ),
     );
   }
@@ -56,71 +71,63 @@ class _DockButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = subtle ? AppColors.textTertiary : AppColors.textPrimary;
-    void press() {
-      hapticLight();
-      onTap();
-    }
-
-    return Semantics(
-      button: true,
+    final color = subtle ? AppColors.textSecondary : AppColors.textPrimary;
+    return Pressable(
       label: label,
       value: changed ? S.get('editor.changed') : null,
-      excludeSemantics: true,
-      onTap: press,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: press,
-        child: SizedBox(
-          width: 68,
-          child: Column(
-            children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: subtle ? Colors.transparent : Colors.white,
-                  borderRadius: BorderRadius.circular(15),
-                  border: Border.all(color: AppColors.oceanNavy),
-                ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Icon(icon, size: 24, color: color),
-                    if (changed)
-                      Positioned(
-                        top: 6,
-                        right: 6,
-                        child: Container(
-                          width: 8,
-                          height: 8,
-                          decoration: const BoxDecoration(
-                            color: AppColors.accentMark,
-                            shape: BoxShape.circle,
-                          ),
+      onTap: () {
+        hapticLight();
+        onTap();
+      },
+      child: SizedBox(
+        width: 68,
+        child: Column(
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: subtle ? Colors.transparent : Colors.white,
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(color: AppColors.oceanNavy),
+              ),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Icon(icon, size: 24, color: color),
+                  if (changed)
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: Container(
+                        width: 8,
+                        height: 8,
+                        decoration: const BoxDecoration(
+                          color: AppColors.accentMark,
+                          shape: BoxShape.circle,
                         ),
                       ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 4),
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.topCenter,
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      fontFamily: 'NotoSerif',
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: color,
                     ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 4),
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.topCenter,
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: 'NotoSerif',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: color,
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -293,7 +300,7 @@ class _SubTabBtn extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
+        duration: AppMotion.duration(context, AppMotion.panel),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(
           color: selected ? AppColors.oceanFoam : AppColors.oceanNavy,
@@ -543,7 +550,7 @@ class _EffectChipState extends State<_EffectChip> {
     return GestureDetector(
       onTap: widget.onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
+        duration: AppMotion.duration(context, AppMotion.panel),
         width: 84,
         decoration: BoxDecoration(
           color: AppColors.cloudWhite,
@@ -1001,7 +1008,7 @@ class _CreativePanelState extends State<_CreativePanel> {
                 widget.onFrameIndex(-1);
               },
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
+                duration: AppMotion.duration(context, AppMotion.panel),
                 width: 64,
                 margin: const EdgeInsets.only(right: 8),
                 decoration: BoxDecoration(
@@ -1029,7 +1036,7 @@ class _CreativePanelState extends State<_CreativePanel> {
               widget.onFrameIndex(idx);
             },
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
+              duration: AppMotion.duration(context, AppMotion.panel),
               width: 64,
               margin: const EdgeInsets.only(right: 8),
               decoration: BoxDecoration(
@@ -1120,7 +1127,8 @@ class _CreativePanelState extends State<_CreativePanel> {
                           widget.onTextFontFamily(font);
                         },
                         child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 150),
+                          duration:
+                              AppMotion.duration(context, AppMotion.panel),
                           margin: const EdgeInsets.only(right: 6),
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 4),

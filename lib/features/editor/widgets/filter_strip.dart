@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 import '../../../core/theme/app_colors.dart';
 import '../../../core/l10n/strings.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/utils/platform_utils.dart';
+import '../../../core/widgets/pressable.dart';
 import '../../../domain/models/filter_preset.dart';
 import 'editor_slider.dart';
 
-class FilterStrip extends StatelessWidget {
+class FilterStrip extends StatefulWidget {
   final List<FilterPreset> presets;
   final String? selectedId;
   final ValueChanged<FilterPreset?> onSelect;
@@ -22,6 +24,9 @@ class FilterStrip extends StatelessWidget {
   final ValueChanged<FilterPreset>? onThumbnailNeeded;
   final ValueChanged<String>? onFavoriteToggle;
 
+  /// 주면 맨 앞에 '톤 가져오기' 칸을 둔다.
+  final VoidCallback? onImportTone;
+
   const FilterStrip({
     super.key,
     required this.presets,
@@ -31,21 +36,86 @@ class FilterStrip extends StatelessWidget {
     this.thumbnails = const {},
     this.onThumbnailNeeded,
     this.onFavoriteToggle,
+    this.onImportTone,
   });
+
+  static const _originalId = 'original';
+
+  @override
+  State<FilterStrip> createState() => _FilterStripState();
+}
+
+class _FilterStripState extends State<FilterStrip> {
+  static const _tileWidth = 72.0;
+  static const _tileGap = 10.0;
+  static const _sidePadding = 16.0;
+
+  final _scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _revealSelected(animate: false);
+  }
+
+  @override
+  void didUpdateWidget(FilterStrip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selectedId != widget.selectedId ||
+        oldWidget.presets.length != widget.presets.length) {
+      _revealSelected(animate: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// 홈에서 고르고 들어온 필터나 방금 만든 필터가 화면 밖에 있으면 데려온다.
+  void _revealSelected({required bool animate}) {
+    final id = widget.selectedId;
+    if (id == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final index = _ordered.indexWhere((preset) => preset.id == id);
+      if (index < 0) return;
+      final position = _scroll.position;
+      final start = _sidePadding + (index + _leading) * (_tileWidth + _tileGap);
+      final visible = start >= position.pixels &&
+          start + _tileWidth <= position.pixels + position.viewportDimension;
+      if (visible) return;
+      final target = (start - (position.viewportDimension - _tileWidth) / 2)
+          .clamp(0.0, position.maxScrollExtent);
+      if (animate && !AppMotion.reduced(context)) {
+        _scroll.animateTo(
+          target,
+          duration: AppMotion.panel,
+          curve: AppMotion.easeOut,
+        );
+      } else {
+        _scroll.jumpTo(target);
+      }
+    });
+  }
+
+  int get _leading => widget.onImportTone == null ? 0 : 1;
 
   /// 원본, 즐겨찾기, 나머지 순서.
   List<FilterPreset> get _ordered {
-    final favorites = favoriteIds ?? const <String>{};
+    final presets = widget.presets;
+    final favorites = widget.favoriteIds ?? const <String>{};
     return [
-      ...presets.where((preset) => preset.id == _originalId),
+      ...presets.where((preset) => preset.id == FilterStrip._originalId),
       ...presets.where((preset) =>
-          preset.id != _originalId && favorites.contains(preset.id)),
+          preset.id != FilterStrip._originalId &&
+          favorites.contains(preset.id)),
       ...presets.where((preset) =>
-          preset.id != _originalId && !favorites.contains(preset.id)),
+          preset.id != FilterStrip._originalId &&
+          !favorites.contains(preset.id)),
     ];
   }
-
-  static const _originalId = 'original';
 
   @override
   Widget build(BuildContext context) {
@@ -53,72 +123,111 @@ class FilterStrip extends StatelessWidget {
     return SizedBox(
       height: 100,
       child: ListView.builder(
+        controller: _scroll,
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: presets.length,
-        itemBuilder: (ctx, i) {
-          final preset = presets[i];
-          final selected = preset.id == (selectedId ?? _originalId);
-          onThumbnailNeeded?.call(preset);
-          final isFavorite = favoriteIds?.contains(preset.id) ?? false;
-
-          return GestureDetector(
-            onTap: () {
-              hapticLight();
-              onSelect(selected ? null : preset);
-            },
-            onLongPress: () {
-              if (onFavoriteToggle != null) {
-                hapticLight();
-                onFavoriteToggle!(preset.id);
-              }
-            },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              margin: const EdgeInsets.only(right: 10, top: 4, bottom: 4),
-              width: 72,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: selected ? AppColors.oceanFoam : Colors.transparent,
-                  width: 2.5,
-                ),
-              ),
-              child: Column(
-                children: [
-                  Expanded(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: _FilterThumbnail(
-                        preset: preset,
-                        bytes: thumbnails[preset.id],
-                        selected: selected,
-                        isFavorite: isFavorite,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    preset.id == _originalId
-                        ? S.get('tone.original')
-                        : preset.name,
-                    style: TextStyle(
-                      fontFamily: 'NotoSerif',
-                      fontSize: 12,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                      color: selected
-                          ? AppColors.oceanFoam
-                          : AppColors.textSecondary,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            ),
-          );
+        padding: const EdgeInsets.symmetric(horizontal: _sidePadding),
+        itemCount: presets.length + _leading,
+        itemBuilder: (context, index) {
+          if (index < _leading) return _importTile();
+          return _presetTile(presets[index - _leading]);
         },
+      ),
+    );
+  }
+
+  Widget _importTile() {
+    return Pressable(
+      key: const ValueKey('filter-import-tone'),
+      label: S.get('home.tone'),
+      onTap: widget.onImportTone,
+      child: _tile(
+        selected: false,
+        name: S.get('home.tone'),
+        child: const ColoredBox(
+          color: AppColors.oceanBlue,
+          child: Icon(
+            Icons.colorize_rounded,
+            color: AppColors.oceanFoam,
+            size: 26,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _presetTile(FilterPreset preset) {
+    final original = preset.id == FilterStrip._originalId;
+    final selected =
+        preset.id == (widget.selectedId ?? FilterStrip._originalId);
+    final favorite = widget.favoriteIds?.contains(preset.id) ?? false;
+    final name = original ? S.get('tone.original') : preset.name;
+    widget.onThumbnailNeeded?.call(preset);
+    return Pressable(
+      label: name,
+      selected: selected,
+      onTap: () {
+        hapticLight();
+        widget.onSelect(selected ? null : preset);
+      },
+      onLongPress: widget.onFavoriteToggle == null || original
+          ? null
+          : () {
+              hapticLight();
+              widget.onFavoriteToggle!(preset.id);
+            },
+      child: _tile(
+        selected: selected,
+        name: name,
+        child: _FilterThumbnail(
+          preset: preset,
+          bytes: widget.thumbnails[preset.id],
+          selected: selected,
+          isFavorite: favorite,
+        ),
+      ),
+    );
+  }
+
+  Widget _tile({
+    required bool selected,
+    required String name,
+    required Widget child,
+  }) {
+    return AnimatedContainer(
+      duration: AppMotion.duration(context, AppMotion.panel),
+      curve: AppMotion.easeOut,
+      margin: const EdgeInsets.only(right: _tileGap, top: 4, bottom: 4),
+      width: _tileWidth,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: selected ? AppColors.oceanFoam : Colors.transparent,
+          width: 2.5,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: child,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            name,
+            style: TextStyle(
+              fontFamily: 'NotoSerif',
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+              color: selected ? AppColors.oceanFoam : AppColors.textSecondary,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+          ),
+        ],
       ),
     );
   }

@@ -9,6 +9,8 @@ import 'package:memoria/core/widgets/app_dialog.dart';
 import 'package:memoria/features/editor/editor_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/editor_tabs.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -32,11 +34,13 @@ void main() {
   });
 
   Future<void> pumpEditor(WidgetTester tester) async {
+    withoutMotion(tester);
     await tester.pumpWidget(
       MaterialApp(home: EditorPage(imagePath: imageFile.path)),
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
+    await openFaves(tester);
   }
 
   testWidgets('active tool exposes cancel, reset and apply actions',

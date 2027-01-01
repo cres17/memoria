@@ -288,8 +288,6 @@ extension _EditorToolControls on _EditorPageState {
         );
       case 'crop':
         return _buildCropPresetRow();
-      case 'filter':
-        return _buildFilterStrip(_selectPreset);
       case 'rotate':
         return Column(
           mainAxisSize: MainAxisSize.min,

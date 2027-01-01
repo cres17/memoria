@@ -215,7 +215,7 @@ class _PhotoTile extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
+          duration: AppMotion.duration(context, AppMotion.panel),
           width: size,
           height: size,
           padding: EdgeInsets.all(selected ? 3 : 0),
