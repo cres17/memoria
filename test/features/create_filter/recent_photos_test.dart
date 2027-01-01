@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:memoria/core/services/media_permission_service.dart';
 import 'package:memoria/domain/models/filter_preset.dart';
 import 'package:memoria/domain/repositories/filter_repository.dart';
 import 'package:memoria/engine/tone_filter.dart';
@@ -39,8 +40,9 @@ void main() {
 
   Future<void> pumpPage(
     WidgetTester tester,
-    RecentPhotoSource source,
-  ) async {
+    RecentPhotoSource source, {
+    PhotoAccessGate? access,
+  }) async {
     tester.view.physicalSize = const Size(800, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -57,6 +59,7 @@ void main() {
         home: CreateFilterPage(
           generator: const _UnusedGenerator(),
           recentPhotoSource: source,
+          photoAccess: access,
           repository: _UnusedRepository(),
           previewRenderer: const _UnusedPreviewRenderer(),
           loadAdServices: false,
@@ -67,19 +70,25 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
   }
 
-  testWidgets('CF-01 denied permission exposes an explicit fallback action',
-      (tester) async {
+  testWidgets('CF-01 허용하지 않아도 사진을 고를 수 있고, 누를 때만 권한을 묻는다', (tester) async {
+    var allows = 0;
     await pumpPage(
       tester,
       _SequenceRecentPhotoSource(const [
         RecentPhotoPage(state: RecentPhotoLoadState.denied),
       ]),
+      access: PhotoAccessGate(
+        isIOS: true,
+        current: () async => PhotoLibraryAccessState.denied,
+        openSettings: () async => ++allows > 0,
+      ),
     );
 
-    expect(find.text('최근 사진을 보려면 사진 접근 권한이 필요해요.'), findsOneWidget);
-    expect(find.byKey(const ValueKey('recent-photo-state-action')),
-        findsOneWidget);
-    expect(find.text('사진 선택'), findsOneWidget);
+    expect(find.byKey(const ValueKey('photo-access-row')), findsOneWidget);
+    expect(allows, 0);
+    await tester.tap(find.byKey(const ValueKey('photo-access-allow')));
+    await tester.pump();
+    expect(allows, 1, reason: '이미 거절했으면 앱 설정을 연다');
     expect(find.text('톤 가져오기'), findsOneWidget);
     expect(find.byKey(const ValueKey('create-filter-mode-toggle')),
         findsOneWidget);

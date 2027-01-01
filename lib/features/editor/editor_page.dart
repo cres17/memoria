@@ -1,12 +1,15 @@
 import '../../engine/gpu_ops.dart';
 import 'package:memoria/ai/models/sky_segmenter.dart';
 import 'package:memoria/domain/models/editor_look.dart';
+import 'package:memoria/features/batch/batch_apply_page.dart' show BatchLook;
+import 'package:memoria/core/widgets/name_dialog.dart';
 import 'package:memoria/features/editor/editor_look_clipboard.dart';
 import 'package:memoria/core/remote_config/remote_config.dart';
 import 'package:memoria/features/create_filter/create_filter_page.dart'
     show kPhotoFilterGenerationEnabled;
 import 'package:memoria/features/editor/utils/open_photo.dart';
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -21,6 +24,7 @@ import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:memoria/core/l10n/strings.dart';
+import 'package:memoria/core/services/media_permission_service.dart';
 import 'package:memoria/core/theme/app_colors.dart';
 import 'package:memoria/core/theme/app_motion.dart';
 import 'package:memoria/core/theme/app_theme.dart';
@@ -42,6 +46,7 @@ import 'package:memoria/domain/models/filter_preset.dart';
 import 'package:memoria/domain/models/edit_operation.dart';
 import 'package:memoria/features/editor/editor_render_recipe.dart';
 import 'package:memoria/features/editor/editor_renderer.dart';
+import 'package:memoria/features/editor/editor_session.dart';
 import 'package:memoria/features/editor/editor_resource_preparer.dart';
 import 'package:memoria/features/editor/editor_spatial_renderer.dart';
 import 'package:memoria/features/editor/editor_export_failure.dart';
@@ -137,11 +142,32 @@ class _EditorUiState {
 class EditorPage extends StatefulWidget {
   final String? imagePath;
   final String? initialPresetId;
+
+  /// 입힌 채로 열 내 프리셋.
+  final String? initialLookId;
+
+  /// 함께 고른 사진이 여럿이면 그 묶음. 위쪽 띠에서 사진을 오간다.
+  final EditorSession? session;
+
   const EditorPage({
     super.key,
     this.imagePath,
     this.initialPresetId,
+    this.initialLookId,
+    this.session,
   });
+
+  /// 함께 고른 사진들을 차례로 편집한다. 사진을 바꾸면 그 사진의 편집 화면을 새로 연다.
+  static Widget forSession(EditorSession session) => ListenableBuilder(
+        listenable: session,
+        builder: (_, __) => EditorPage(
+          key: ValueKey(session.path),
+          imagePath: session.path,
+          initialPresetId: session.presetId,
+          initialLookId: session.lookId,
+          session: session,
+        ),
+      );
 
   @override
   State<EditorPage> createState() => _EditorPageState();

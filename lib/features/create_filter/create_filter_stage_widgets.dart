@@ -1,86 +1,9 @@
 part of 'create_filter_page.dart';
 
-/// 두 가지 방법 중 하나를 고르는 스위치. 고른 쪽만 흰 단추로 떠 보인다.
-class _ModeToggle extends StatelessWidget {
-  final _CreateFilterMode mode;
-  final ValueChanged<_CreateFilterMode> onChanged;
-
-  const _ModeToggle({
-    required this.mode,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      key: const ValueKey('create-filter-mode-toggle'),
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: AppColors.mintSoft,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          _segment(
-            _CreateFilterMode.style,
-            S.get('create.mode_style'),
-            S.get('create.mode_style_hint'),
-          ),
-          _segment(
-            _CreateFilterMode.pair,
-            S.get('create.mode_pair'),
-            S.get('create.mode_pair_hint'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _segment(_CreateFilterMode value, String label, String hint) {
-    final selected = mode == value;
-    return Expanded(
-      child: Semantics(
-        button: true,
-        selected: selected,
-        label: label,
-        hint: hint,
-        excludeSemantics: true,
-        child: Material(
-          color: selected ? AppColors.cloudWhite : Colors.transparent,
-          elevation: selected ? 1 : 0,
-          shadowColor: const Color(0x40000000),
-          borderRadius: BorderRadius.circular(11),
-          child: InkWell(
-            onTap: () => onChanged(value),
-            borderRadius: BorderRadius.circular(11),
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 48),
-              alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _PairImageStage extends StatelessWidget {
   final String? beforePath;
   final String? afterPath;
   final _PairSlot activeSlot;
-  final bool generating;
   final ValueChanged<_PairSlot> onSelectSlot;
   final ValueChanged<_PairSlot> onClearSlot;
   final VoidCallback onPickImage;
@@ -89,7 +12,6 @@ class _PairImageStage extends StatelessWidget {
     required this.beforePath,
     required this.afterPath,
     required this.activeSlot,
-    required this.generating,
     required this.onSelectSlot,
     required this.onClearSlot,
     required this.onPickImage,
@@ -103,7 +25,6 @@ class _PairImageStage extends StatelessWidget {
             label: label,
             imagePath: path,
             selected: activeSlot == slot,
-            enabled: !generating,
             onTap: () {
               onSelectSlot(slot);
               onPickImage();
@@ -128,7 +49,6 @@ class _PairImageSlot extends StatelessWidget {
   final String label;
   final String? imagePath;
   final bool selected;
-  final bool enabled;
   final VoidCallback onTap;
   final VoidCallback onClear;
 
@@ -137,7 +57,6 @@ class _PairImageSlot extends StatelessWidget {
     required this.label,
     required this.imagePath,
     required this.selected,
-    required this.enabled,
     required this.onTap,
     required this.onClear,
   });
@@ -149,7 +68,7 @@ class _PairImageSlot extends StatelessWidget {
       borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: enabled ? onTap : null,
+        onTap: onTap,
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
@@ -201,7 +120,7 @@ class _PairImageSlot extends StatelessWidget {
                   ),
                 ),
               ),
-              if (imagePath != null && enabled)
+              if (imagePath != null)
                 Positioned(
                   top: 8,
                   right: 8,
@@ -405,6 +324,7 @@ class _RecentPhotoStrip extends StatelessWidget {
   final VoidCallback onRetry;
   final VoidCallback onLoadMore;
   final VoidCallback onOpenPicker;
+  final VoidCallback onAllow;
 
   const _RecentPhotoStrip({
     required this.items,
@@ -419,6 +339,7 @@ class _RecentPhotoStrip extends StatelessWidget {
     required this.onRetry,
     required this.onLoadMore,
     required this.onOpenPicker,
+    required this.onAllow,
   });
 
   @override
@@ -430,16 +351,11 @@ class _RecentPhotoStrip extends StatelessWidget {
         child: Center(child: CircularProgressIndicator()),
       );
     }
+    if (items.isEmpty && state == RecentPhotoLoadState.denied) {
+      return PhotoAccessRow(onAllow: onAllow);
+    }
     if (items.isEmpty) {
       final (icon, message, actionLabel, action) = switch (state) {
-        RecentPhotoLoadState.denied => (
-            Icons.photo_library_outlined,
-            isEnglish
-                ? 'Photo access is needed to show recent photos.'
-                : '최근 사진을 보려면 사진 접근 권한이 필요해요.',
-            isEnglish ? 'Choose photo' : '사진 선택',
-            onOpenPicker,
-          ),
         RecentPhotoLoadState.empty => (
             Icons.photo_outlined,
             isEnglish
@@ -529,6 +445,11 @@ class _RecentPhotoStrip extends StatelessWidget {
                     color: AppColors.textTertiary,
                   ),
                 ),
+              ),
+              TextButton(
+                key: const ValueKey('recent-photo-more-access'),
+                onPressed: onAllow,
+                child: Text(isEnglish ? 'Choose more' : '더 고르기'),
               ),
             ],
             if (unavailableCount > 0) ...[

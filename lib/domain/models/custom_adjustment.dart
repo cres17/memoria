@@ -20,6 +20,17 @@ class CustomAdjustment {
     this.look,
   });
 
+  /// 저장한 보정 전체.
+  EditorLook get effectiveLook => look ?? EditorLook(params: params);
+
+  CustomAdjustment renamed(String name) => CustomAdjustment(
+        id: id,
+        name: name,
+        params: params,
+        createdAt: createdAt,
+        look: look,
+      );
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,

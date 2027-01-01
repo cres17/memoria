@@ -51,10 +51,9 @@ void main() {
     for (final tool in editorToolCatalog) {
       final toolGrid = find.byKey(const ValueKey('editor-tools-grid'));
       expect(toolGrid, findsOneWidget, reason: 'tool grid missing: ${tool.id}');
-      final scrollable = find.descendant(
-        of: toolGrid,
-        matching: find.byType(Scrollable),
-      );
+      final scrollable = find
+          .descendant(of: toolGrid, matching: find.byType(Scrollable))
+          .first;
       final toolButton = find.byKey(ValueKey('editor-tool-${tool.id}'));
       await tester.scrollUntilVisible(
         toolButton,

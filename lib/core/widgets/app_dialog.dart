@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/keep_words.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 
 /// 앱의 모든 확인 창이 함께 쓰는 틀: 흰 바탕, 회색 단추와 먹색 단추.
 ///
@@ -36,6 +38,14 @@ class AppDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = body;
+    // 어두운 편집 화면에서 열어도 창은 희다. 입력 칸도 밝은 바탕에 맞춘다.
+    return Theme(
+      data: AppTheme.light,
+      child: _dialog(text),
+    );
+  }
+
+  Widget _dialog(String? text) {
     return Dialog(
       backgroundColor: AppColors.cloudWhite,
       surfaceTintColor: Colors.transparent,
@@ -62,7 +72,8 @@ class AppDialog extends StatelessWidget {
               if (text != null) ...[
                 const SizedBox(height: 8),
                 Text(
-                  text,
+                  keepWords(text),
+                  semanticsLabel: text,
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontSize: 16,
@@ -127,6 +138,7 @@ class AppDialog extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         textStyle: const TextStyle(
+          fontFamily: AppTheme.family,
           fontSize: 17,
           height: 1.3,
           fontWeight: FontWeight.w600,

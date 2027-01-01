@@ -89,10 +89,11 @@ void main() {
         repository: repository,
         previewRenderer: FileCreateFilterPreviewRenderer(),
       );
-      final committed = await transaction.commit(
+      final previewPath = await transaction.preview(
         preset: preset,
         sourcePath: sourcePath,
       );
+      await transaction.save(preset, previewPath: previewPath);
 
       final reloaded = await FilterRepositoryImpl().getPresetById(preset.id);
       expect(reloaded, isNotNull);
@@ -100,8 +101,7 @@ void main() {
       expect(reloaded.effectiveRecipe.referenceFusion?['mix'],
           const ToneMix().toJson());
       expect(result['skippedReferenceCount'], 1);
-      final preview =
-          img.decodeJpg(await File(committed.previewPath).readAsBytes())!;
+      final preview = img.decodeJpg(await File(previewPath).readAsBytes())!;
       expect(math.max(preview.width, preview.height), 1280);
       final thumbnail =
           img.decodeJpg(await File(preset.thumbnailPath).readAsBytes())!;

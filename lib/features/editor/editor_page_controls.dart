@@ -297,19 +297,6 @@ extension _EditorToolControls on _EditorPageState {
               },
             ),
           ],
-          trailing: [
-            _panelIcon(
-              Icons.bookmark_add_outlined,
-              S.get('editor.adjustment_save'),
-              _showSaveAdjustmentDialog,
-            ),
-            if (_customAdjustments.isNotEmpty)
-              _panelIcon(
-                Icons.bookmarks_outlined,
-                S.get('editor.adjustment_load'),
-                _showLoadAdjustmentSheet,
-              ),
-          ],
         );
       case 'details':
         return DetailsPanel(

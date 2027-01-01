@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:memoria/core/l10n/strings.dart';
+import 'package:memoria/core/l10n/keep_words.dart';
 import 'package:memoria/core/theme/app_colors.dart';
 import 'package:memoria/core/widgets/app_dialog.dart';
 import 'package:memoria/features/editor/editor_page.dart';
@@ -92,7 +94,7 @@ void main() {
     expect(find.text('저장하지 않고 나갈까요?'), findsOneWidget);
     expect(find.text('계속 편집'), findsOneWidget);
     expect(find.text('나가기'), findsOneWidget);
-    expect(find.textContaining('이어서 편집'), findsOneWidget);
+    expect(find.text(keepWords(S.get('editor.discard_body'))), findsOneWidget);
     // 다른 확인 창과 같은 틀, 같은 먹색 단추를 쓴다.
     expect(find.byType(AppDialog), findsOneWidget);
     final leave = tester.widget<FilledButton>(
@@ -137,10 +139,8 @@ void main() {
     await tester.tap(find.text('도구'));
     await tester.pump();
     final toolsGrid = find.byKey(const ValueKey('editor-tools-grid'));
-    final toolsScrollable = find.descendant(
-      of: toolsGrid,
-      matching: find.byType(Scrollable),
-    );
+    final toolsScrollable =
+        find.descendant(of: toolsGrid, matching: find.byType(Scrollable)).first;
     final lensTool = find.text('원형 흐림');
     await tester.scrollUntilVisible(
       lensTool,

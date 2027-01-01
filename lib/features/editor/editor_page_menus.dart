@@ -297,13 +297,16 @@ extension _EditorPageMenus on _EditorPageState {
     ];
     // 이름의 너비를 판 안의 글자 모양으로 재야 해서 안쪽 context를 쓴다.
     return LayoutBuilder(builder: (context, constraints) {
-      final extent = _toolTileExtent(context, (constraints.maxWidth - 16) / 4);
+      final cell = (constraints.maxWidth - 16) / 4;
+      final extent = _toolTileExtent(context, cell);
       return SizedBox(
         // 자주 쓰는 줄과 그 아래 한 줄이 잘리지 않고 보인다.
         height: 2 * extent + 76,
         child: CustomScrollView(
           key: const ValueKey('editor-tools-grid'),
           slivers: [
+            SliverToBoxAdapter(child: _groupTitle(S.get('preset.title'))),
+            SliverToBoxAdapter(child: _buildPresetRow(extent, cell)),
             ..._toolGroup(
               extent,
               S.get('editor.faves'),
@@ -329,6 +332,19 @@ extension _EditorPageMenus on _EditorPageState {
     });
   }
 
+  Widget _groupTitle(String title) => Padding(
+        padding: const EdgeInsets.fromLTRB(18, 2, 18, 8),
+        child: Text(
+          title,
+          style: const TextStyle(
+            fontSize: 15,
+            height: 1.4,
+            fontWeight: FontWeight.w600,
+            color: EditorColors.textDim,
+          ),
+        ),
+      );
+
   List<Widget> _toolGroup(
     double extent,
     String title,
@@ -337,20 +353,7 @@ extension _EditorPageMenus on _EditorPageState {
   }) {
     if (tools.isEmpty && last == null) return const [];
     return [
-      SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 2, 18, 8),
-          child: Text(
-            title,
-            style: const TextStyle(
-              fontSize: 15,
-              height: 1.4,
-              fontWeight: FontWeight.w600,
-              color: EditorColors.textDim,
-            ),
-          ),
-        ),
-      ),
+      SliverToBoxAdapter(child: _groupTitle(title)),
       SliverPadding(
         padding: const EdgeInsets.symmetric(horizontal: 8),
         sliver: SliverGrid(

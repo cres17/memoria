@@ -4,10 +4,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
+import '../editor/editor_draft_store.dart';
 import '../../core/error/crash_reporter.dart';
 import '../../core/error/diagnostics_export.dart';
 import '../../core/error/error_handler.dart';
 import '../../core/l10n/app_locale.dart';
+import '../../core/l10n/keep_words.dart';
 import '../../core/l10n/strings.dart';
 import '../../core/services/export_preferences.dart';
 import '../../core/services/media_permission_service.dart';
@@ -401,6 +403,32 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  Future<void> _clearDrafts() async {
+    final sure = await showAppConfirm(
+      context,
+      title: S.get('settings.drafts'),
+      body: S.get('settings.drafts_body'),
+      cancelLabel: S.get('common.cancel'),
+      confirmLabel: S.get('common.delete'),
+      destructive: true,
+    );
+    if (!sure) return;
+    var done = true;
+    try {
+      await EditorDraftStore().removeAll();
+      EditorDraftStore.notifyClosed();
+    } on EditorDraftStorageException catch (error, stackTrace) {
+      ErrorLogger.log('Drafts could not be cleared', error, stackTrace);
+      done = false;
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(
+          S.get(done ? 'settings.drafts_done' : 'settings.clear_cache_fail')),
+      behavior: SnackBarBehavior.floating,
+    ));
+  }
+
   Widget _buildScaffold() {
     return Scaffold(
       backgroundColor: AppColors.oceanDeep,
@@ -422,6 +450,17 @@ class _SettingsPageState extends State<SettingsPage> {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          _SettingCard(
+            children: [
+              _SettingRow(
+                icon: Icons.rate_review_outlined,
+                title: S.get('settings.feedback'),
+                subtitle: S.get('settings.feedback_sub'),
+                onTap: () => context.pushNamed('feedback'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
           _SectionHeader(title: S.get('settings.storage')),
           _SettingCard(
             children: [
@@ -476,9 +515,21 @@ class _SettingsPageState extends State<SettingsPage> {
             ],
           ),
           const SizedBox(height: 24),
-          _SectionHeader(title: S.get('settings.permissions')),
+          _SectionHeader(title: S.get('settings.privacy_section')),
           _SettingCard(
             children: [
+              _SettingRow(
+                icon: Icons.privacy_tip_outlined,
+                title: S.get('settings.privacy'),
+                onTap: () => context.pushNamed('privacy'),
+              ),
+              const _Divider(),
+              _SettingRow(
+                icon: Icons.description_outlined,
+                title: S.get('settings.terms'),
+                onTap: () => context.pushNamed('terms'),
+              ),
+              const _Divider(),
               _SettingRow(
                 icon: Icons.admin_panel_settings_outlined,
                 title: S.get('settings.app_permissions'),
@@ -488,38 +539,12 @@ class _SettingsPageState extends State<SettingsPage> {
               if (_adPrivacyOptionsRequired) ...[
                 const _Divider(),
                 _SettingRow(
-                  icon: Icons.privacy_tip_outlined,
+                  icon: Icons.ads_click_rounded,
                   title: S.get('settings.ad_privacy'),
                   subtitle: S.get('settings.ad_privacy_sub'),
                   onTap: () => _adConsent.showPrivacyOptions(),
                 ),
               ],
-            ],
-          ),
-          const SizedBox(height: 24),
-          _SectionHeader(title: S.get('settings.about')),
-          _SettingCard(
-            children: [
-              _SettingRow(
-                icon: Icons.privacy_tip_outlined,
-                title: S.get('settings.privacy'),
-                subtitle: S.get('settings.privacy_sub'),
-                onTap: () => context.pushNamed('privacy'),
-              ),
-              const _Divider(),
-              _SettingRow(
-                icon: Icons.help_outline_rounded,
-                title: S.get('settings.support'),
-                subtitle: S.get('settings.support_sub'),
-                onTap: () => context.pushNamed('support'),
-              ),
-              const _Divider(),
-              _SettingRow(
-                icon: Icons.bug_report_outlined,
-                title: S.get('settings.diagnostics'),
-                subtitle: S.get('settings.diagnostics_sub'),
-                onTap: _exportDiagnostics,
-              ),
               if (CrashReporter.instance.isConfigured) ...[
                 const _Divider(),
                 _SettingRow(
@@ -534,6 +559,32 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
               ],
+              const _Divider(),
+              _SettingRow(
+                icon: Icons.history_rounded,
+                title: S.get('settings.drafts'),
+                subtitle: S.get('settings.drafts_sub'),
+                onTap: _clearDrafts,
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          _SectionHeader(title: S.get('settings.about')),
+          _SettingCard(
+            children: [
+              _SettingRow(
+                icon: Icons.help_outline_rounded,
+                title: S.get('settings.support'),
+                subtitle: S.get('settings.support_sub'),
+                onTap: () => context.pushNamed('support'),
+              ),
+              const _Divider(),
+              _SettingRow(
+                icon: Icons.bug_report_outlined,
+                title: S.get('settings.diagnostics'),
+                subtitle: S.get('settings.diagnostics_sub'),
+                onTap: _exportDiagnostics,
+              ),
               const _Divider(),
               _SettingRow(
                 icon: Icons.info_outline_rounded,
@@ -642,7 +693,7 @@ class _SettingRow extends StatelessWidget {
                     if (subtitle != null) ...[
                       const SizedBox(height: 2),
                       Text(
-                        subtitle!,
+                        keepWords(subtitle!),
                         style: const TextStyle(
                           fontSize: 15,
                           color: AppColors.textOnDarkSub,

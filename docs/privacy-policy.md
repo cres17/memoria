@@ -53,6 +53,12 @@ Memoria periodically downloads a small public settings file (feature on/off swit
 
 ## Data Sharing
 
+If the user writes feedback from Settings, the text goes only where the screen says: a prefilled GitHub issue that the user posts themselves and that is public, or the developer's feedback form if one is configured. The form receives the kind of feedback, the text, an e-mail address if the user enters one, and the app version and device type unless the user turns that off. Photos are never attached.
+
+A filter the user made can be turned into a text code to copy or send. The code contains the filter's colors, texture, strength, and name. It does not contain the reference photos or any thumbnail, and nothing is sent unless the user sends it.
+
+The user can remove every unsaved edit with "Clear edit history" in Settings.
+
 Memoria does not sell or share user photos. The current release does not transmit photos, generated filters, or local diagnostic logs to a server.
 
 ## Data Retention and Deletion

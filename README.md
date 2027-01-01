@@ -43,10 +43,10 @@
 ## 화면
 
 <p align="center">
-  <img src="docs/readme/screens/flow.webp" width="100%" alt="톤 가져오기를 바로 해 볼 수 있는 홈에서 사진을 고르면 필터 탭이 열린 편집 화면으로 바로 가고, 저장하면 공유, 여러 장에 적용, 다른 사진 편집으로 이어진다. 오른쪽 아래는 방금 쓴 보정을 사진 세 장에 적용하는 화면">
+  <img src="docs/readme/screens/flow.webp" width="100%" alt="필터 만들기를 바로 해 볼 수 있는 홈, 필터를 입히는 편집 화면. 저장하면 그 보정을 프리셋으로 남길지 묻고, 같은 보정을 다른 사진들에 입혀 미리 보여 준다">
 </p>
 
-사진을 고르고, 필터를 누르고, 저장하면 끝입니다. 톤 가져오기는 홈에서 바로 해 볼 수 있습니다. 예시 사진을 누르면 그 색이 위의 사진을 물들입니다. 화면을 만드는 기준은 [DESIGN.md](DESIGN.md)에 있습니다.
+사진을 고르고, 필터를 누르고, 저장하면 끝입니다. 필터 만들기는 홈에서 바로 해 볼 수 있습니다. 예시 사진을 누르면 그 색이 위의 사진을 물들입니다. 화면을 만드는 기준은 [DESIGN.md](DESIGN.md)에 있습니다.
 
 <p align="center">
   <img src="docs/readme/screens/filters.webp" width="100%" alt="같은 전차 사진을 네 칸으로 나눠 원본, Classic Chrome, ACROS, Velvia 필터를 비교한 모습">
@@ -57,11 +57,15 @@
 </p>
 <p align="center">
   <img src="docs/readme/screens/create.webp" width="49%" alt="톤 맞추기. 톤 세기 막대 하나로, 또는 밝기와 대비, 색감, 채도, 질감으로 나눠 얼마나 담을지 정한다">
-  <img src="docs/readme/screens/roles.webp" width="49%" alt="여러 장을 골랐을 때. 달리아 사진에서는 색만, 눈 풍경에서는 빛만 가져오도록 사진마다 쓰임을 정한다">
+  <img src="docs/readme/screens/roles.webp" width="49%" alt="여러 장을 골랐을 때. 사진마다 고르게, 중심으로, 빛만, 색만, 빼기 가운데 쓰임을 정한다">
 </p>
 <p align="center">
-  <img src="docs/readme/screens/again.webp" width="49%" alt="만들어 둔 필터를 다시 열어 담은 정도를 바꾸고 저장하는 모습">
-  <img src="docs/readme/screens/tools.webp" width="49%" alt="노출, 명암, 채도를 그림 단추로 고르는 조절 화면과, 자주 쓰는 도구를 맨 위에 모은 도구 화면">
+  <img src="docs/readme/screens/make.webp" width="49%" alt="고른 사진의 색이 떨어져 필터 칸을 채우는 로딩 화면과, 완성된 필터를 인물 예시 사진으로 확인하고 이름을 짓는 화면">
+  <img src="docs/readme/screens/share.webp" width="49%" alt="내가 만든 필터의 코드를 복사하거나 다른 앱으로 보내는 화면. 받은 코드는 필터 탭의 코드 붙여넣기로 연다">
+</p>
+<p align="center">
+  <img src="docs/readme/screens/several.webp" width="49%" alt="사진 다섯 장을 골라 위쪽 띠에서 오가며 편집하는 모습. 저장한 사진에는 체크, 편집 중인 사진에는 연필이 붙는다">
+  <img src="docs/readme/screens/tools.webp" width="49%" alt="도구를 펼치면 맨 앞에 저장해 둔 프리셋이 있고, 그 아래에 자주 쓰는 도구와 조절 화면이 있다">
 </p>
 <p align="center">
   <img src="docs/readme/screens/compare.webp" width="49%" alt="가운데 선을 끌어 원본과 비교. 전차 사진의 왼쪽은 원본, 오른쪽은 보정 후">

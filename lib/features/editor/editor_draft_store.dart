@@ -123,6 +123,18 @@ class EditorDraftStore {
     }
   }
 
+  Future<void> removeAll() async {
+    try {
+      final prefs = await _preferences();
+      for (final key in prefs.getKeys().toList()) {
+        if (key.startsWith(_keyPrefix)) await prefs.remove(key);
+      }
+      await prefs.remove(_recentKey);
+    } catch (error) {
+      throw const EditorDraftStorageException('removeAll');
+    }
+  }
+
   /// [key]를 가장 최근으로 기록하고 [maxDrafts]를 넘는 오래된 draft를 지운다.
   /// 순서를 기록하기 전 버전에서 저장한 draft는 가장 오래된 것으로 본다.
   Future<void> _keepRecent(SharedPreferences prefs, String key) async {

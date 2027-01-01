@@ -101,7 +101,7 @@ void main() {
   Future<void> openTool(WidgetTester tester, String label) async {
     final grid = find.byKey(const ValueKey('editor-tools-grid'));
     final scrollable =
-        find.descendant(of: grid, matching: find.byType(Scrollable));
+        find.descendant(of: grid, matching: find.byType(Scrollable)).first;
     await tester.drag(grid, const Offset(0, 3000));
     await tester.pump();
     await tester.scrollUntilVisible(
@@ -169,7 +169,7 @@ void main() {
     for (final group in ['보정', '구성', '부분·인물', '효과', '합성']) {
       final grid = find.byKey(const ValueKey('editor-tools-grid'));
       final scrollable =
-          find.descendant(of: grid, matching: find.byType(Scrollable));
+          find.descendant(of: grid, matching: find.byType(Scrollable)).first;
       await tester.scrollUntilVisible(find.text(group), 120,
           scrollable: scrollable);
       await tester.pump();
@@ -479,7 +479,7 @@ void main() {
     );
     final grid = find.byKey(const ValueKey('editor-tools-grid'));
     final scrollable =
-        find.descendant(of: grid, matching: find.byType(Scrollable));
+        find.descendant(of: grid, matching: find.byType(Scrollable)).first;
     await tester.scrollUntilVisible(find.bySemanticsLabel('하늘'), 120,
         scrollable: scrollable);
     expect(find.bySemanticsLabel('하늘'), findsOneWidget);

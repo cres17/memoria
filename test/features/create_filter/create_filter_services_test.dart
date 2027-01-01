@@ -60,14 +60,16 @@ void main() {
     );
     final preset = await makePreset('success');
 
-    final result = await transaction.commit(
+    final preview = await transaction.preview(
       preset: preset,
       sourcePath: '${tempDirectory.path}/source.jpg',
     );
+    expect(repository.savedIds, isEmpty, reason: '이름을 짓기 전에는 목록에 없다');
+    await transaction.save(preset, previewPath: preview);
 
     expect(events, ['preview', 'save']);
     expect(repository.savedIds, ['success']);
-    expect(await File(result.previewPath).exists(), isTrue);
+    expect(await File(preview).exists(), isTrue);
     expect(await File(preset.lutPath).exists(), isTrue);
   });
 
@@ -86,7 +88,7 @@ void main() {
     final generatedDirectory = File(preset.lutPath).parent;
 
     await expectLater(
-      transaction.commit(preset: preset, sourcePath: 'source.jpg'),
+      transaction.preview(preset: preset, sourcePath: 'source.jpg'),
       throwsA(isA<CreateFilterPreviewException>()),
     );
 
@@ -113,8 +115,10 @@ void main() {
     final preset = await makePreset('save-failure');
     final generatedDirectory = File(preset.lutPath).parent;
 
+    final preview =
+        await transaction.preview(preset: preset, sourcePath: 'source.jpg');
     await expectLater(
-      transaction.commit(preset: preset, sourcePath: 'source.jpg'),
+      transaction.save(preset, previewPath: preview),
       throwsA(isA<StateError>()),
     );
 
@@ -141,7 +145,7 @@ void main() {
     final generatedDirectory = File(preset.lutPath).parent;
     var cancelled = false;
 
-    final commit = transaction.commit(
+    final commit = transaction.preview(
       preset: preset,
       sourcePath: 'source.jpg',
       isCancelled: () => cancelled,
@@ -152,39 +156,6 @@ void main() {
 
     await expectLater(commit, throwsA(isA<CreateFilterCancelledException>()));
     expect(events, ['preview', 'delete']);
-    expect(repository.savedIds, isEmpty);
-    expect(await File(previewPath).exists(), isFalse);
-    expect(await generatedDirectory.exists(), isFalse);
-  });
-
-  test(
-      'WB-CF-ROLLBACK-01 cancellation during save compensates repository write',
-      () async {
-    final events = <String>[];
-    final repository = _ControlledSaveRepository(events: events);
-    final previewPath = '${tempDirectory.path}/cancel-during-save-preview.jpg';
-    final transaction = CreateFilterCommitTransaction(
-      repository: repository,
-      previewRenderer: _RecordingPreviewRenderer(
-        events: events,
-        outputPath: previewPath,
-      ),
-    );
-    final preset = await makePreset('cancel-during-save');
-    final generatedDirectory = File(preset.lutPath).parent;
-    var cancelled = false;
-
-    final commit = transaction.commit(
-      preset: preset,
-      sourcePath: 'source.jpg',
-      isCancelled: () => cancelled,
-    );
-    await repository.saveStarted.future;
-    cancelled = true;
-    repository.releaseSave.complete();
-
-    await expectLater(commit, throwsA(isA<CreateFilterCancelledException>()));
-    expect(events, ['preview', 'save', 'delete']);
     expect(repository.savedIds, isEmpty);
     expect(await File(previewPath).exists(), isFalse);
     expect(await generatedDirectory.exists(), isFalse);
@@ -356,19 +327,4 @@ class _RecordingRepository implements FilterRepository {
 
   @override
   Future<void> updatePreset(FilterPreset preset) async {}
-}
-
-class _ControlledSaveRepository extends _RecordingRepository {
-  final saveStarted = Completer<void>();
-  final releaseSave = Completer<void>();
-
-  _ControlledSaveRepository({required super.events});
-
-  @override
-  Future<void> savePreset(FilterPreset preset) async {
-    events.add('save');
-    savedIds.add(preset.id);
-    saveStarted.complete();
-    await releaseSave.future;
-  }
 }

@@ -32,8 +32,10 @@
 	<true/>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>편집한 사진을 사진 라이브러리에 저장합니다.</string>
+	<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>
+	<true/>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>최근 사진 탐색을 사용할 때 사진 라이브러리의 이미지를 표시합니다.</string>
+	<string>최근 사진을 홈과 필터 만들기 화면에 보여 주어 바로 열 수 있게 합니다.</string>
 	<key>NSUserTrackingUsageDescription</key>
 	<string>광고를 켠 경우, 사용자에게 더 알맞은 광고를 보여 주기 위해 사용합니다. 허용하지 않아도 모든 기능을 쓸 수 있습니다.</string>
 	<key>SKAdNetworkItems</key>

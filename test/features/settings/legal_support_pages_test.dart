@@ -21,7 +21,7 @@ void main() {
       const MaterialApp(home: PrivacyPolicyPage()),
     );
 
-    expect(find.text('개인정보 보호'), findsOneWidget);
+    expect(find.text('개인정보처리방침'), findsOneWidget);
     expect(find.textContaining('전체 사진 보관함 권한이 필요하지 않습니다'), findsOneWidget);
     expect(find.textContaining('계정 없이 동작'), findsOneWidget);
   });

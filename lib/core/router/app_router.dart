@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/home/home_page.dart';
 import '../../features/editor/editor_page.dart';
+import '../../features/editor/editor_session.dart';
 import '../../features/filters/filters_page.dart';
 import '../../features/create_filter/create_filter_page.dart';
 import '../../features/batch/batch_apply_page.dart';
 import '../remote_config/remote_config.dart';
+import '../../features/settings/feedback_page.dart';
 import '../../features/settings/settings_page.dart';
 import '../../features/settings/legal_support_pages.dart';
 import '../../features/settings/dev_panel_page.dart';
@@ -57,12 +59,16 @@ final appRouter = GoRouter(
       name: 'editor',
       pageBuilder: (context, state) {
         final extra = state.extra;
+        if (extra is EditorSession) {
+          return _adaptivePage(state, EditorPage.forSession(extra));
+        }
         if (extra is Map<String, String?>) {
           return _adaptivePage(
               state,
               EditorPage(
                 imagePath: extra['imagePath'],
                 initialPresetId: extra['presetId'],
+                initialLookId: extra['lookId'],
               ));
         }
         return _adaptivePage(state, EditorPage(imagePath: extra as String?));
@@ -73,8 +79,13 @@ final appRouter = GoRouter(
       name: 'batchApply',
       redirect: (context, state) =>
           RemoteConfigService.instance.current.batchDisabled ? '/' : null,
-      pageBuilder: (context, state) =>
-          _adaptivePage(state, BatchApplyPage(openPicker: state.extra == true)),
+      pageBuilder: (context, state) => _adaptivePage(
+        state,
+        BatchApplyPage(
+          openPicker: state.extra != null,
+          given: state.extra is BatchLook ? state.extra! as BatchLook : null,
+        ),
+      ),
     ),
     GoRoute(
       path: '/create-filter',
@@ -95,6 +106,17 @@ final appRouter = GoRouter(
       name: 'privacy',
       pageBuilder: (context, state) =>
           _adaptivePage(state, const PrivacyPolicyPage()),
+    ),
+    GoRoute(
+      path: '/feedback',
+      name: 'feedback',
+      pageBuilder: (context, state) =>
+          _adaptivePage(state, const FeedbackPage()),
+    ),
+    GoRoute(
+      path: '/terms',
+      name: 'terms',
+      pageBuilder: (context, state) => _adaptivePage(state, const TermsPage()),
     ),
     GoRoute(
       path: '/support',

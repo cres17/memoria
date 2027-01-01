@@ -63,8 +63,6 @@ void main() {
             timeout: const Duration(seconds: 10),
           );
           await _selectRecent(tester, index);
-          await _enterName(tester, name);
-
           final studioWatch = Stopwatch()..start();
           await _tapButton(tester, S.get('tone.open'));
           await _pumpUntil(
@@ -75,13 +73,16 @@ void main() {
           studioWatch.stop();
 
           final createWatch = Stopwatch()..start();
-          await _tapButton(tester, S.get('create.btn_save'));
+          await _tapButton(tester, S.get('create.btn_make'));
           await _pumpUntil(
             tester,
-            find.textContaining(S.get('create.success')),
+            find.text(S.get('create.made')),
             timeout: const Duration(minutes: 1),
           );
           createWatch.stop();
+          await _enterName(tester, name);
+          await _tapButton(tester, S.get('common.save'));
+          await tester.pump(const Duration(seconds: 2));
 
           expect(repository.saved, hasLength(index + 1));
           final preset = repository.saved.last;

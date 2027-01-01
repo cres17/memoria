@@ -70,7 +70,8 @@ class _TonePreview extends StatelessWidget {
                 if (image != null)
                   RawImage(
                     image: image,
-                    fit: BoxFit.cover,
+                    // 얼굴이나 음식이 잘리지 않게 사진 전체를 보여 준다.
+                    fit: BoxFit.contain,
                     filterQuality: FilterQuality.medium,
                   ),
                 Positioned(
@@ -125,42 +126,67 @@ class _PhotoStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: _size + 20,
+      height: _size + 20 + MediaQuery.textScalerOf(context).scale(20),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
         itemCount: photos.length + 1,
         separatorBuilder: (_, __) => const SizedBox(width: 8),
         itemBuilder: (_, index) {
-          if (index == 0) return _pickTile();
+          if (index == 0) return _named(S.get('tone.mine'), _pickTile());
           final photo = photos[index - 1];
-          return _PhotoTile(
-            key: ValueKey('tone-photo-${index - 1}'),
-            size: _size,
-            label: photo.label,
+          return _named(
+            photo.label,
             selected: identical(photo, selected),
-            onTap: () => onOpen(photo),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                if (photo.filtered != null)
-                  RawImage(image: photo.filtered, fit: BoxFit.cover),
-                if (identical(photo, opening))
-                  const ColoredBox(
-                    color: Color(0x66000000),
-                    child: Center(
-                      child: SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Colors.white),
+            _PhotoTile(
+              key: ValueKey('tone-photo-${index - 1}'),
+              size: _size,
+              label: photo.label,
+              selected: identical(photo, selected),
+              onTap: () => onOpen(photo),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (photo.filtered != null)
+                    RawImage(image: photo.filtered, fit: BoxFit.cover),
+                  if (identical(photo, opening))
+                    const ColoredBox(
+                      color: Color(0x66000000),
+                      child: Center(
+                        child: SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: Colors.white),
+                        ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           );
         },
       ),
+    );
+  }
+
+  /// 칸 아래에 이름을 적는다. 칸이 이미 이름을 읽어 주므로 낭독기에서는 뺀다.
+  Widget _named(String label, Widget tile, {bool selected = false}) {
+    return Column(
+      children: [
+        tile,
+        const SizedBox(height: 4),
+        ExcludeSemantics(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 14,
+              height: 1.2,
+              fontWeight: selected ? FontWeight.w800 : FontWeight.w400,
+              color: selected ? AppColors.oceanFoam : AppColors.textSecondary,
+            ),
+          ),
+        ),
+      ],
     );
   }
 

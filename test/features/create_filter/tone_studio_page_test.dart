@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -7,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:memoria/core/l10n/app_locale.dart';
 import 'package:memoria/engine/reference_tone.dart';
-import 'package:memoria/features/create_filter/create_filter_services.dart';
 import 'package:memoria/features/create_filter/tone_studio_page.dart';
 
 import '../../support/tone_fixtures.dart';
@@ -47,6 +45,7 @@ void main() {
                       tone: ReferenceTone.estimate(samples),
                       referencePaths: paths.take(samples.length).toList(),
                       samples: samples,
+                      saveLabel: '필터 만들기',
                     ),
               ),
             );
@@ -91,12 +90,11 @@ void main() {
     expect(slider(tester, 'color').value, 0.3);
     expect(slider(tester, 'level').value, closeTo(1.1, 1e-9));
 
-    await tester.tap(find.text('필터 저장'));
+    await tester.tap(find.text('필터 만들기'));
     await tester.pumpAndSettle();
     expect(
         result()!.mix, const ToneMix(light: 1.5, color: 0.3, saturation: 1.5));
     expect(result()!.roles, [ReferenceRole.even]);
-    expect(result()!.previewPath, isNull);
   });
 
   testWidgets('막대는 잰 그대로인 100%에 붙는다', (tester) async {
@@ -115,7 +113,7 @@ void main() {
     slider(tester, 'level').onChanged!(1.4);
     await tester.pump();
 
-    await tester.tap(find.text('필터 저장'));
+    await tester.tap(find.text('필터 만들기'));
     await tester.pumpAndSettle();
     expect(result()!.mix,
         const ToneMix(light: 1.4, color: 1.4, saturation: 1.4, toneOnly: true));
@@ -153,7 +151,7 @@ void main() {
     await tester.tap(find.text('빼기'));
     await waitFor(tester, () => find.text('75%').evaluate().length == 1);
 
-    await tester.tap(find.text('필터 저장'));
+    await tester.tap(find.text('필터 만들기'));
     // 바꾼 쓰임의 계산이 끝나야 닫힌다.
     await waitFor(tester, () => result() != null);
     await tester.pumpAndSettle();
@@ -202,7 +200,7 @@ void main() {
     slider(tester, 'contrast').onChanged!(0.5);
     await tester.pump();
     expect(find.text('+50'), findsOneWidget);
-    await tester.tap(find.text('필터 저장'));
+    await tester.tap(find.text('필터 만들기'));
     await tester.pumpAndSettle();
     expect(result()!.mix, const ToneMix(contrast: 0.5));
   });
@@ -274,47 +272,47 @@ void main() {
     expect(small, closeTo(filtered, 6), reason: '띠의 사진에도 같은 톤이 입혀진다');
   });
 
-  testWidgets('최근 사진을 누르면 그 사진을 크게 보고 결과에도 쓴다', (tester) async {
-    final asked = <String>[];
+  testWidgets('예시 사진을 누르면 그 사진을 크게 보고 결과에도 쓴다', (tester) async {
+    final result = await open(tester, warm(1));
+    final portrait = find.byKey(const ValueKey('tone-photo-2'));
+    await waitFor(tester, () => shownIn(tester, portrait) != null);
+    for (final name in ['풍경', '도시', '인물', '음식']) {
+      expect(find.text(name), findsOneWidget);
+    }
+    await tester.tap(portrait);
+    await waitFor(tester, () {
+      final image = shownIn(tester, find.byType(ToneStudioPage));
+      return image != null && (image.width - image.height).abs() < 2;
+    });
+
+    await tester.tap(find.text('필터 만들기'));
+    await tester.pumpAndSettle();
+    expect(result()!.preview,
+        File('assets/examples/people.jpg').readAsBytesSync());
+  });
+
+  testWidgets('이어서 할 일이 남으면 화면과 맞춘 값을 그대로 둔다', (tester) async {
     final samples = warm(1);
-    final result = await open(
+    final done = <ToneStudioResult>[];
+    await open(
       tester,
       samples,
       page: ToneStudioPage(
         tone: ReferenceTone.estimate(samples),
         referencePaths: paths.take(1).toList(),
         samples: samples,
-        recentPhotos: [
-          for (final id in ['a', 'gone'])
-            RecentPhotoItem(
-              assetId: id,
-              thumbnailBytes:
-                  Uint8List.fromList(img.encodePng(toneScene(2, size: 24))),
-            ),
-        ],
-        resolvePhoto: (id) async {
-          asked.add(id);
-          return id == 'gone' ? null : paths[2];
+        saveLabel: '필터 만들기',
+        onDone: (result) async {
+          done.add(result);
+          return false;
         },
       ),
     );
-    final recent = find.byKey(const ValueKey('tone-photo-1'));
-    final gone = find.byKey(const ValueKey('tone-photo-2'));
-    await waitFor(tester, () => gone.evaluate().isNotEmpty);
-
-    await tester.tap(gone);
-    await waitFor(tester,
-        () => find.text('이 사진을 열지 못했어요. 다른 사진을 골라 주세요.').evaluate().isNotEmpty);
-
-    await tester.tap(recent);
-    await waitFor(tester, () {
-      final image = shownIn(tester, find.byType(ToneStudioPage));
-      return image != null && image.width == 48;
-    });
-    expect(asked, ['gone', 'a']);
-
-    await tester.tap(find.text('필터 저장'));
+    slider(tester, 'level').onChanged!(1.5);
+    await tester.pump();
+    await tester.tap(find.text('필터 만들기'));
     await tester.pumpAndSettle();
-    expect(result()!.previewPath, paths[2]);
+    expect(done.single.mix.light, 1.5);
+    expect(slider(tester, 'level').value, 1.5);
   });
 }

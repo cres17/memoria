@@ -19,8 +19,12 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(
-      const ['NanumSquareRound'],
-      await rootBundle.loadString('assets/fonts/NanumSquareRound-OFL.txt'),
+      const ['Gothic A1'],
+      await rootBundle.loadString('assets/fonts/GothicA1-OFL.txt'),
+    );
+    yield LicenseEntryWithLineBreaks(
+      const ['SFHQ dataset'],
+      await rootBundle.loadString('assets/examples/SFHQ-LICENSE.txt'),
     );
   });
   final defaultFlutterErrorHandler = FlutterError.onError;

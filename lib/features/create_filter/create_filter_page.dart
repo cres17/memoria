@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:go_router/go_router.dart';
 import '../../core/l10n/app_locale.dart';
 import '../../core/l10n/keep_words.dart';
@@ -11,8 +11,11 @@ import '../../core/error/error_handler.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/services/media_permission_service.dart';
 import '../../core/theme/app_motion.dart';
 import '../../core/utils/platform_utils.dart';
+import '../../core/widgets/photo_access_row.dart';
+import '../../core/widgets/segment_bar.dart';
 import '../../data/repositories/filter_repository_impl.dart';
 import '../../domain/models/adjust_params.dart';
 import '../../domain/models/filter_preset.dart';
@@ -23,9 +26,9 @@ import '../../engine/reference_tone_summary.dart';
 import '../../engine/tone_filter.dart';
 import '../../monetization/feature_flags_service.dart';
 import '../../monetization/fullscreen_ad_service.dart';
-import '../editor/utils/open_photo.dart';
 import 'create_filter_reference_analyzer.dart';
 import 'create_filter_services.dart';
+import 'filter_making_page.dart';
 import 'tone_studio_page.dart';
 
 part 'create_filter_result_widgets.dart';
@@ -41,6 +44,7 @@ enum _PairSlot { before, after }
 class CreateFilterPage extends StatefulWidget {
   final CreateFilterGenerator? generator;
   final RecentPhotoSource? recentPhotoSource;
+  final PhotoAccessGate? photoAccess;
   final FilterRepository? repository;
   final CreateFilterPreviewRenderer? previewRenderer;
   final CreateFilterReferenceAnalyzer? referenceAnalyzer;
@@ -53,6 +57,7 @@ class CreateFilterPage extends StatefulWidget {
     super.key,
     this.generator,
     this.recentPhotoSource,
+    this.photoAccess,
     this.repository,
     this.previewRenderer,
     this.referenceAnalyzer,
@@ -79,9 +84,6 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
   String? _beforeImagePath;
   String? _afterImagePath;
   _PairSlot _activePairSlot = _PairSlot.before;
-  bool _generating = false;
-  double _progress = 0.0;
-  String _stageMsg = '';
   List<Color> _palette = [];
   List<ToneTag> _tags = [];
   CameraLook? _cameraLook;
@@ -90,18 +92,16 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
   _AnalysisState _analysisState = _AnalysisState.none;
   Future<CreateFilterReferenceAnalysis?>? _analysis;
   bool _openingStudio = false;
-  String _suggestedName = '';
 
-  final _nameCtrl = TextEditingController();
   final _scroll = ScrollController();
   FullScreenAdService? _adService;
   late final CreateFilterGenerator _generator;
   late final RecentPhotoSource _recentPhotoSource;
+  late final _photoAccess = widget.photoAccess ?? PhotoAccessGate();
+  late final AppLifecycleListener _lifecycle;
   late final FilterRepository _repository;
   late final CreateFilterReferenceAnalyzer _referenceAnalyzer;
   late final CreateFilterCommitTransaction _commitTransaction;
-  bool _cancelRequested = false;
-  int _generationRunId = 0;
   int _analysisRunId = 0;
 
   @override
@@ -120,6 +120,19 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
     );
     if (widget.loadAdServices) _loadServices();
     _loadRecentPhotos();
+    // 시스템 설정에서 사진 접근을 바꾸고 돌아올 수 있다.
+    _lifecycle = AppLifecycleListener(onResume: () {
+      if (_recentPhotoState == RecentPhotoLoadState.denied ||
+          _recentPhotoState == RecentPhotoLoadState.limited) {
+        _loadRecentPhotos(quiet: true);
+      }
+    });
+  }
+
+  Future<void> _allowPhotos() async {
+    hapticLight();
+    await _photoAccess.allow();
+    if (mounted) await _loadRecentPhotos(quiet: true);
   }
 
   Future<void> _loadServices() async {
@@ -130,7 +143,7 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
   @override
   void dispose() {
     _analysisRunId++;
-    _nameCtrl.dispose();
+    _lifecycle.dispose();
     _scroll.dispose();
     unawaited(_generator.cancel());
     super.dispose();
@@ -149,10 +162,14 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
     });
   }
 
-  Future<void> _loadRecentPhotos({bool reset = true}) async {
+  /// [quiet]이면 지금 보이는 줄을 그대로 두고 뒤에서 다시 읽는다.
+  Future<void> _loadRecentPhotos({
+    bool reset = true,
+    bool quiet = false,
+  }) async {
     if (reset) {
       setState(() {
-        _loadingRecentPhotos = true;
+        _loadingRecentPhotos = !quiet;
         _loadingMoreRecentPhotos = false;
         _recentPhotoPage = 0;
       });
@@ -204,7 +221,7 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
   }
 
   Future<void> _selectRecentPhoto(RecentPhotoItem item) async {
-    if (_generating || _resolvingRecentPhotoIds.contains(item.assetId)) return;
+    if (_resolvingRecentPhotoIds.contains(item.assetId)) return;
     var path = _resolvedRecentPhotoPaths[item.assetId];
     if (path == null) {
       setState(() => _resolvingRecentPhotoIds.add(item.assetId));
@@ -233,7 +250,6 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
   }
 
   void _selectRecentPhotoPath(String path) {
-    if (_generating) return;
     hapticLight();
     if (_mode == _CreateFilterMode.style) {
       final first = _styleImagePaths.isEmpty;
@@ -322,18 +338,15 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
   }
 
   void _removeReference(String path) {
-    if (_generating) return;
     hapticLight();
     _setReferences([..._styleImagePaths]..remove(path));
   }
 
   void _selectPairSlot(_PairSlot slot) {
-    if (_generating) return;
     setState(() => _activePairSlot = slot);
   }
 
   void _clearPairSlot(_PairSlot slot) {
-    if (_generating) return;
     setState(() {
       final removedPath =
           slot == _PairSlot.before ? _beforeImagePath : _afterImagePath;
@@ -394,121 +407,106 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
       _analysisState =
           _palette.isEmpty ? _AnalysisState.failed : _AnalysisState.ready;
     });
-    if (_analysisState == _AnalysisState.failed) return analysis;
-    // 사진을 더하면 톤이 달라진다. 직접 지은 이름이 아니면 제안도 따라 바꾼다.
-    if (_nameCtrl.text.isEmpty || _nameCtrl.text == _suggestedName) {
-      _suggestedName = _cameraLook?.label ??
-          _suggestName(_tags, localeNotifier.value.languageCode);
-      _nameCtrl.text = _suggestedName;
-    }
     return analysis;
   }
 
-  /// 톤을 얼마나 담을지 정하는 화면을 연다. 그만두면 null이다.
-  Future<(ToneFilterRequest, String?)?> _openToneStudio() async {
+  /// 예시 사진을 보며 톤을 맞추는 화면을 연다.
+  Future<void> _openToneStudio() async {
     setState(() => _openingStudio = true);
     final analysis = await _analysis;
-    if (!mounted) return null;
+    if (!mounted) return;
     setState(() => _openingStudio = false);
     final tone = analysis?.tone, thumbnail = analysis?.thumbnail;
     if (analysis == null || tone == null || thumbnail == null) {
       _showSnack(S.get('create.unreadable'));
-      return null;
+      return;
     }
-    // 참조 사진에는 이미 톤이 들어 있어, 입혀 볼 사진에 섞이면 두 번 입힌 결과가 보인다.
-    final others = [
-      for (final photo in _recentPhotos)
-        if (!_styleImagePaths
-            .contains(_resolvedRecentPhotoPaths[photo.assetId]))
-          photo,
-    ];
-    final result = await Navigator.of(context).push<ToneStudioResult>(
+    await Navigator.of(context).push<ToneStudioResult>(
       MaterialPageRoute(
         builder: (_) => ToneStudioPage(
           tone: tone,
           referencePaths: analysis.readablePaths,
           samples: analysis.samples,
-          recentPhotos: others,
-          resolvePhoto: _recentPhotoSource.resolveOriginalPath,
+          saveLabel: S.get('create.btn_make'),
+          onDone: (result) async {
+            await _makeFilter(
+              request: ToneFilterRequest(
+                tone: result.tone,
+                mix: result.mix,
+                roles: result.roles,
+                thumbnail: thumbnail,
+                skippedReferences: analysis.unreadableCount,
+              ),
+              preview: result.preview,
+            );
+            // 저장했으면 이 화면까지 함께 닫혀 있다. 아니면 이어서 맞춘다.
+            return false;
+          },
         ),
       ),
     );
-    if (result == null) return null;
-    return (
-      ToneFilterRequest(
-        tone: result.tone,
-        mix: result.mix,
-        roles: result.roles,
-        thumbnail: thumbnail,
-        skippedReferences: analysis.unreadableCount,
-      ),
-      result.previewPath,
-    );
   }
 
-  Future<void> _generate() async {
-    if (_mode == _CreateFilterMode.style && _styleImagePaths.isEmpty) {
-      _showSnack(S.get('create.need_image'));
-      return;
-    }
-    if (_mode == _CreateFilterMode.pair &&
-        (_beforeImagePath == null || _afterImagePath == null)) {
-      _showSnack(S.get('create.need_pair'));
-      return;
-    }
-    final name = _nameCtrl.text.trim();
-    if (name.isEmpty) {
-      _showSnack(S.get('create.need_name'));
-      return;
-    }
-    if (!kPhotoFilterGenerationEnabled) {
-      _showSnack(S.get('create.deferred'));
-      return;
-    }
+  Future<void> _next() async {
+    if (_mode == _CreateFilterMode.style) return _openToneStudio();
+    await _makeFilter();
+  }
 
-    ToneFilterRequest? request;
-    String? myPhotoPath;
-    if (_mode == _CreateFilterMode.style) {
-      final studio = await _openToneStudio();
-      if (studio == null || !mounted) return;
-      (request, myPhotoPath) = studio;
-    }
+  /// 필터를 만들고 이름을 지어 저장하는 화면을 연다. 저장하면 필터를 들고 돌아간다.
+  ///
+  /// [request]가 없으면 보정 전과 후의 사진으로 만든다.
+  Future<void> _makeFilter({
+    ToneFilterRequest? request,
+    Uint8List? preview,
+  }) async {
+    final mine = ModalRoute.of(context);
+    await _adService?.show(FullScreenAdTrigger.createFilter);
+    if (!mounted) return;
+    hapticMedium();
+    final saved = await Navigator.of(context).push<FilterPreset>(
+      MaterialPageRoute(
+        builder: (_) => FilterMakingPage(
+          photoPaths: request != null
+              ? _styleImagePaths
+              : [_beforeImagePath!, _afterImagePath!],
+          palette: _palette,
+          suggestedName: _cameraLook?.label ??
+              _suggestName(_tags, localeNotifier.value.languageCode),
+          againLabel: S
+              .get(request != null ? 'create.again_tone' : 'create.btn_repick'),
+          saveLabel:
+              S.get(widget.returnFilter ? 'create.save_apply' : 'common.save'),
+          make: (making) => _make(making, request, preview),
+          onCancel: _generator.cancel,
+          save: (made, name) async {
+            final preset = made.preset.copyWith(name: name);
+            await _commitTransaction.save(preset,
+                previewPath: made.previewPath);
+            return preset;
+          },
+          discard: (made) => _commitTransaction.rollback(made.preset,
+              previewPath: made.previewPath),
+        ),
+      ),
+    );
+    if (saved == null || !mounted) return;
+    Navigator.of(context).popUntil((route) => route == mine);
+    _showSnack(S.get('create.saved').replaceAll('{name}', saved.name));
+    Navigator.of(context).pop(saved);
+  }
 
-    if (_adService != null) {
-      await _adService!.show(FullScreenAdTrigger.createFilter);
-    }
-
-    setState(() {
-      _generating = true;
-      _cancelRequested = false;
-      _progress = 0.05;
-      _stageMsg = _stageLabel(
-        request != null ? 'lut_build' : 'pair_loading',
-        localeNotifier.value.languageCode,
-      );
-    });
-    hapticHeavy();
-
-    final runId = ++_generationRunId;
-    Map<String, dynamic>? generatedResult;
-    FilterPreset? pendingPreset;
-    var committed = false;
-    var commitTransactionStarted = false;
-
+  Future<MadeFilter> _make(
+    FilterMaking making,
+    ToneFilterRequest? request,
+    Uint8List? preview,
+  ) async {
+    Map<String, dynamic>? generated;
     try {
       final base = await getApplicationDocumentsDirectory();
-      void onProgress(String stage, double progress) {
-        if (!mounted || runId != _generationRunId || _cancelRequested) return;
-        setState(() {
-          _progress = progress;
-          _stageMsg = _stageLabel(
-            stage,
-            localeNotifier.value.languageCode,
-          );
-        });
-      }
-
-      final result = request != null
+      void onProgress(String stage, double progress) => making.report(
+          _stageLabel(stage, localeNotifier.value.languageCode), progress);
+      onProgress(request != null ? 'lut_build' : 'pair_loading', 0.05);
+      final result = generated = request != null
           ? await _generator.generateStyle(
               request,
               basePath: base.path,
@@ -520,119 +518,55 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
               basePath: base.path,
               onProgress: onProgress,
             );
-      generatedResult = result;
-      if (!mounted || _cancelRequested || runId != _generationRunId) {
-        throw const CreateFilterCancelledException();
-      }
-
-      setState(() => _progress = 1.0);
-
-      final fusion = result['referenceFusion'];
-      final fusionInfo = fusion is Map
-          ? Map<String, dynamic>.from(fusion)
-          : const <String, dynamic>{};
-      final outlierReferenceCount =
-          (fusionInfo['outlierReferenceCount'] as num?)?.toInt() ?? 0;
-      final fitReport = result['fitReport'];
-      final fitInfo = fitReport is Map
-          ? Map<String, dynamic>.from(fitReport)
-          : const <String, dynamic>{};
-      final referenceGuidance = _buildReferenceGuidance(
-        fitInfo: fitInfo,
-        mode: _mode,
-        outlierReferenceCount: outlierReferenceCount,
-      );
+      if (making.cancelled) throw const CreateFilterCancelledException();
 
       final now = DateTime.now();
-      final defaultParamsMap = result['defaultParams'] as Map<String, dynamic>;
-      final recipeJson = result['filterRecipe'];
-      final recipe = recipeJson is Map
-          ? FilterRecipe.fromJson(Map<String, dynamic>.from(recipeJson))
-          : FilterRecipe.legacy(hasLut: true, presetType: 'custom');
+      final recipe = result['filterRecipe'];
       final preset = FilterPreset(
         id: result['presetId'] as String,
-        name: name,
+        name: '',
         type: FilterPresetType.custom,
         lutPath: result['lutPath'] as String,
-        params: AdjustParams.fromJson(defaultParamsMap),
+        params: AdjustParams.fromJson(
+            result['defaultParams'] as Map<String, dynamic>),
         defaultIntensity:
             (result['defaultIntensity'] as num?)?.toDouble() ?? 0.8,
         thumbnailPath: result['thumbnailPath'] as String,
         createdAt: now,
         updatedAt: now,
-        recipe: recipe,
+        recipe: recipe is Map
+            ? FilterRecipe.fromJson(Map<String, dynamic>.from(recipe))
+            : FilterRecipe.legacy(hasLut: true, presetType: 'custom'),
       );
-      pendingPreset = preset;
-
-      final previewSourcePath = _mode == _CreateFilterMode.pair
-          ? _beforeImagePath
-          : myPhotoPath ?? await _samplePhotoPath();
-      commitTransactionStarted = true;
-      final committedResult = await _commitTransaction.commit(
+      final source = request == null
+          ? _beforeImagePath!
+          : await writePreviewSample(preview);
+      return MadeFilter(
         preset: preset,
-        sourcePath: previewSourcePath,
-        isCancelled: () =>
-            !mounted || _cancelRequested || runId != _generationRunId,
+        sourcePath: source,
+        previewPath: await _commitTransaction.preview(
+          preset: preset,
+          sourcePath: source,
+          isCancelled: () => making.cancelled,
+        ),
+        note: _guidance(result, pair: request == null),
       );
-      committed = true;
-      hapticMedium();
-
-      if (mounted) {
-        _showSuccessSheet(
-          preset,
-          sourcePath: previewSourcePath,
-          sampleAfterPath: committedResult.previewPath,
-          referenceGuidance: referenceGuidance,
-        );
-      }
-    } catch (e) {
-      if (!committed && pendingPreset != null && !commitTransactionStarted) {
-        await _commitTransaction.rollback(pendingPreset);
-      } else if (!committed && generatedResult != null) {
-        await _cleanupUncommittedResult(generatedResult);
+    } catch (error, stackTrace) {
+      if (generated != null) await _cleanupUncommittedResult(generated);
+      final cancelled =
+          error is CreateFilterCancelledException || making.cancelled;
+      if (!cancelled) {
+        ErrorLogger.log('Filter making failed', error.runtimeType, stackTrace);
       }
       if (mounted) {
-        if (e is CreateFilterCancelledException || _cancelRequested) {
-          _showSnack(localeNotifier.value.languageCode == 'en'
-              ? 'Filter creation cancelled.'
-              : '필터 생성을 취소했어요.');
-        } else if (e is CreateFilterPreviewException) {
-          _showSnack(localeNotifier.value.languageCode == 'en'
-              ? 'The preview failed, so the filter was not saved.'
-              : '미리보기를 만들지 못해 필터를 저장하지 않았어요.');
-        } else {
-          _showSnack(S.get('create.error'));
-        }
+        _showSnack(S.get(cancelled
+            ? 'create.cancelled'
+            : error is CreateFilterPreviewException
+                ? 'create.preview_failed'
+                : 'create.error'));
       }
-    } finally {
-      if (mounted && runId == _generationRunId) {
-        setState(() => _generating = false);
-      }
+      rethrow;
     }
-  }
-
-  /// 참조 사진에는 이미 톤이 들어 있어 미리보기로 쓰면 두 번 입힌 결과가 보인다.
-  /// 앱에 들어 있는 무보정 사진에 입혀 보여 준다.
-  Future<String> _samplePhotoPath() async {
-    final data = await rootBundle.load(kTonePreviewAsset);
-    final file =
-        File('${(await getTemporaryDirectory()).path}/filter_sample.jpg');
-    await file.writeAsBytes(
-      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-      flush: true,
-    );
-    return file.path;
-  }
-
-  Future<void> _cancelGeneration() async {
-    if (!_generating || _cancelRequested) return;
-    setState(() {
-      _cancelRequested = true;
-      _stageMsg = localeNotifier.value.languageCode == 'en'
-          ? 'Cancelling...'
-          : '취소하는 중...';
-    });
-    await _generator.cancel();
   }
 
   Future<void> _cleanupUncommittedResult(Map<String, dynamic> result) async {
@@ -650,30 +584,24 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
     }
   }
 
-  String? _buildReferenceGuidance({
-    required Map<String, dynamic> fitInfo,
-    required _CreateFilterMode mode,
-    required int outlierReferenceCount,
-  }) {
-    final isEnglish = localeNotifier.value.languageCode == 'en';
-    if (mode == _CreateFilterMode.style) {
-      if (outlierReferenceCount == 0) return null;
-      return isEnglish
-          ? '$outlierReferenceCount reference photo(s) had a different tone and were counted less. Choose photos with a similar mood for a closer match.'
-          : '참조 사진 $outlierReferenceCount장은 톤이 달라 적게 반영했어요. 분위기가 비슷한 사진으로 다시 고르면 더 정확해집니다.';
+  /// 결과가 기대와 다를 수 있을 때만 까닭과 해 볼 일을 적는다.
+  String? _guidance(Map<String, dynamic> result, {required bool pair}) {
+    Map<String, dynamic> map(Object? value) =>
+        value is Map ? Map<String, dynamic>.from(value) : const {};
+    if (!pair) {
+      final outliers =
+          (map(result['referenceFusion'])['outlierReferenceCount'] as num?)
+                  ?.toInt() ??
+              0;
+      return outliers == 0
+          ? null
+          : S.get('create.note_outlier').replaceAll('{n}', '$outliers');
     }
-
-    final fitMetrics = fitInfo['fitMetrics'];
-    final fitInfoMap = fitMetrics is Map
-        ? Map<String, dynamic>.from(fitMetrics)
-        : const <String, dynamic>{};
-    final lutRmse = (fitInfoMap['lutRMSE'] as num?)?.toDouble() ?? 0.0;
-    final fallbackReason = fitInfo['fallbackReason'] as String?;
-    final needsGuidance = fallbackReason != null || lutRmse > 0.04;
-    if (!needsGuidance) return null;
-    return isEnglish
-        ? 'The before/after pair was only a rough fit. Try a closer crop, fewer local edits, or more consistent exposure.'
-        : '보정 전·후 사진의 차이가 거칠게만 맞아서 필터를 보수적으로 만들었어요. 더 비슷한 구도, 더 적은 부분 보정, 비슷한 노출의 사진으로 다시 시도해 보세요.';
+    final report = map(result['fitReport']);
+    final rmse = (map(report['fitMetrics'])['lutRMSE'] as num?)?.toDouble();
+    return report['fallbackReason'] != null || (rmse ?? 0) > 0.04
+        ? S.get('create.note_pair')
+        : null;
   }
 
   void _showSnack(String msg) {
@@ -683,53 +611,6 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
         behavior: SnackBarBehavior.floating,
       ),
     );
-  }
-
-  void _showSuccessSheet(
-    FilterPreset preset, {
-    String? sourcePath,
-    String? sampleAfterPath,
-    String? referenceGuidance,
-  }) {
-    showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => _SuccessSheet(
-        preset: preset,
-        sourcePath: sourcePath,
-        sampleAfterPath: sampleAfterPath,
-        referenceGuidance: referenceGuidance,
-        editLabel: S.get(
-          widget.returnFilter ? 'editor.apply_here' : 'create.btn_edit_now',
-        ),
-        onReselect: referenceGuidance == null
-            ? null
-            : () => Navigator.of(context).pop('reselect'),
-        onEditNow: () async {
-          Navigator.of(context).pop('apply');
-        },
-      ),
-    ).then((action) async {
-      try {
-        if (!mounted) return;
-        if (action == 'reselect') return;
-        if (action == 'apply') {
-          if (widget.returnFilter) {
-            context.pop(preset);
-            return;
-          }
-          await pickPhotoAndEdit(context, presetId: preset.id, replace: true);
-          return;
-        }
-        context.pop();
-      } finally {
-        await CreateFilterCommitTransaction.deleteFileIfPresent(
-          sampleAfterPath,
-        );
-      }
-    });
   }
 
   @override
@@ -749,10 +630,9 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
           ]
         : _styleImagePaths;
     // 사진을 고르기 전에는 이름이나 톤을 정할 수 없다. 고르기만 남겨 둔다.
-    final showControls = _generating ||
-        (isPairMode
-            ? _beforeImagePath != null && _afterImagePath != null
-            : stagePaths.isNotEmpty);
+    final showControls = isPairMode
+        ? _beforeImagePath != null && _afterImagePath != null
+        : stagePaths.isNotEmpty;
     final selectedRecentAssetIds = <String>[];
     for (final path in stagePaths) {
       for (final entry in _resolvedRecentPhotoPaths.entries) {
@@ -784,14 +664,19 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
                     !showControls
                         ? safeBottom(context) + 32
                         : _analysisState == _AnalysisState.none
-                            ? 280
-                            : 390,
+                            ? 200
+                            : 310,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _ModeToggle(
-                        mode: _mode,
+                      SegmentBar(
+                        key: const ValueKey('create-filter-mode-toggle'),
+                        value: _mode,
+                        items: [
+                          (_CreateFilterMode.style, S.get('create.mode_style')),
+                          (_CreateFilterMode.pair, S.get('create.mode_pair')),
+                        ],
                         onChanged: _setMode,
                       ),
                       const SizedBox(height: 16),
@@ -815,7 +700,6 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
                           beforePath: _beforeImagePath,
                           afterPath: _afterImagePath,
                           activeSlot: _activePairSlot,
-                          generating: _generating,
                           onSelectSlot: _selectPairSlot,
                           onClearSlot: _clearPairSlot,
                           onPickImage: _pickReferenceImage,
@@ -840,6 +724,7 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
                         onRetry: _loadRecentPhotos,
                         onLoadMore: () => _loadRecentPhotos(reset: false),
                         onOpenPicker: _pickReferenceImage,
+                        onAllow: _allowPhotos,
                       ),
                     ],
                   ),
@@ -851,28 +736,23 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
             Align(
               alignment: Alignment.bottomCenter,
               child: _ControlPanel(
-                nameCtrl: _nameCtrl,
-                generating: _generating,
-                progress: _progress,
-                stageMsg: _stageMsg,
                 palette: _palette,
                 tags: _tags,
                 cameraLook: _cameraLook,
                 analysisState: _analysisState,
                 outlierCount: _outlierCount,
                 unreadableCount: _unreadableCount,
-                createLabel: S.get(
+                nextLabel: S.get(
                   _openingStudio
                       ? 'create.analyzing'
                       : isPairMode
-                          ? 'create.btn_save'
+                          ? 'create.btn_make'
                           : 'tone.open',
                 ),
                 pickLabel:
                     S.get(isPairMode ? 'create.btn_repick' : 'create.btn_add'),
                 onPick: _pickReferenceImage,
-                onGenerate: _openingStudio ? null : _generate,
-                onCancel: _cancelGeneration,
+                onNext: _openingStudio ? null : _next,
               ),
             ),
         ],

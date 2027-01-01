@@ -4,38 +4,28 @@ part of 'create_filter_page.dart';
 enum _AnalysisState { none, reading, ready, failed }
 
 class _ControlPanel extends StatelessWidget {
-  final TextEditingController nameCtrl;
-  final bool generating;
-  final double progress;
-  final String stageMsg;
   final List<Color> palette;
   final List<ToneTag> tags;
   final CameraLook? cameraLook;
   final _AnalysisState analysisState;
   final int outlierCount;
   final int unreadableCount;
-  final String createLabel;
+  final String nextLabel;
   final String pickLabel;
   final VoidCallback onPick;
-  final VoidCallback? onGenerate;
-  final VoidCallback onCancel;
+  final VoidCallback? onNext;
 
   const _ControlPanel({
-    required this.nameCtrl,
-    required this.generating,
-    required this.progress,
-    required this.stageMsg,
     required this.palette,
     required this.tags,
     required this.cameraLook,
     required this.analysisState,
     required this.outlierCount,
     required this.unreadableCount,
-    required this.createLabel,
+    required this.nextLabel,
     required this.pickLabel,
     required this.onPick,
-    required this.onGenerate,
-    required this.onCancel,
+    required this.onNext,
   });
 
   @override
@@ -53,8 +43,7 @@ class _ControlPanel extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Analysis summary
-            if (!generating && analysisState != _AnalysisState.none)
+            if (analysisState != _AnalysisState.none) ...[
               _AnalysisSummary(
                 state: analysisState,
                 palette: palette,
@@ -63,38 +52,19 @@ class _ControlPanel extends StatelessWidget {
                 outlierCount: outlierCount,
                 unreadableCount: unreadableCount,
               ),
-            if (!generating) const SizedBox(height: 18),
-
-            // Progress block (stage label + animated bar)
-            if (generating) ...[
-              _StageProgressBar(progress: progress, stageMsg: stageMsg),
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
             ],
-
-            // Name field
-            TextField(
-              controller: nameCtrl,
-              decoration: InputDecoration(
-                labelText: S.get('create.name_label'),
-                hintText: S.get('create.name_hint'),
-                prefixIcon: const Icon(Icons.edit_rounded),
-              ),
-            ),
-            const SizedBox(height: 14),
-
-            // Action buttons
             Row(
               children: [
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: generating ? onCancel : onPick,
+                    onPressed: onPick,
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                     ),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child:
-                          Text(generating ? S.get('common.cancel') : pickLabel),
+                      child: Text(pickLabel),
                     ),
                   ),
                 ),
@@ -102,11 +72,9 @@ class _ControlPanel extends StatelessWidget {
                 Expanded(
                   flex: 2,
                   child: FilledButton.icon(
-                    onPressed: generating ? null : onGenerate,
+                    onPressed: onNext,
                     icon: const Icon(Icons.tune_rounded),
-                    label: Text(generating
-                        ? '${(progress * 100).round()}%'
-                        : createLabel),
+                    label: Text(nextLabel),
                   ),
                 ),
               ],
@@ -114,60 +82,6 @@ class _ControlPanel extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _StageProgressBar extends StatelessWidget {
-  final double progress;
-  final String stageMsg;
-
-  const _StageProgressBar({required this.progress, required this.stageMsg});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                stageMsg,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ),
-            Text(
-              '${(progress * 100).round()}%',
-              style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-                color: AppColors.oceanFoam,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(99),
-          child: TweenAnimationBuilder<double>(
-            duration: const Duration(milliseconds: 400),
-            curve: Curves.easeOut,
-            tween: Tween(begin: 0.0, end: progress),
-            builder: (_, v, __) => LinearProgressIndicator(
-              value: v,
-              minHeight: 6,
-              backgroundColor: AppColors.cloudVeil,
-              valueColor:
-                  const AlwaysStoppedAnimation<Color>(AppColors.oceanFoam),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }
@@ -416,221 +330,6 @@ class _TagChip extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────
-//  Success Sheet — A1 + A3
-// ─────────────────────────────────────────────────────────
-
-class _SuccessSheet extends StatelessWidget {
-  final FilterPreset preset;
-  final String? sourcePath;
-  final String? sampleAfterPath;
-  final String? referenceGuidance;
-  final String editLabel;
-  final VoidCallback? onReselect;
-  final Future<void> Function() onEditNow;
-
-  const _SuccessSheet({
-    required this.preset,
-    required this.sourcePath,
-    required this.sampleAfterPath,
-    this.referenceGuidance,
-    required this.editLabel,
-    this.onReselect,
-    required this.onEditNow,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
-      decoration: const BoxDecoration(
-        color: AppColors.cloudWhite,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      child: SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Drag handle
-            Container(
-              width: 52,
-              height: 5,
-              decoration: BoxDecoration(
-                color: AppColors.cloudVeil,
-                borderRadius: BorderRadius.circular(99),
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // Before / After preview
-            _BeforeAfterPreview(
-              beforePath: sourcePath,
-              afterPath: sampleAfterPath,
-            ),
-            const SizedBox(height: 20),
-
-            // Success label
-            Text(
-              '\'${preset.name}\' ${S.get('create.success')}',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 22,
-                height: 1.3,
-                fontWeight: FontWeight.w800,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              S.get('create.success_sub'),
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 16,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            if (referenceGuidance != null) ...[
-              const SizedBox(height: 14),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.cloudPure,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(Icons.info_outline_rounded,
-                        color: AppColors.oceanFoam, size: 18),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        referenceGuidance!,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          height: 1.4,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 24),
-
-            // CTA: edit now
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: onEditNow,
-                icon: const Icon(Icons.photo_library_outlined, size: 18),
-                label: Text(editLabel),
-              ),
-            ),
-            if (onReselect != null) ...[
-              const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: onReselect,
-                  icon: const Icon(Icons.photo_library_outlined, size: 18),
-                  label: Text(localeNotifier.value.languageCode == 'en'
-                      ? 'Choose reference photos again'
-                      : '참조 사진 다시 선택'),
-                ),
-              ),
-            ],
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: Text(S.get('create.done')),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _BeforeAfterPreview extends StatelessWidget {
-  final String? beforePath;
-  final String? afterPath;
-
-  const _BeforeAfterPreview({
-    required this.beforePath,
-    required this.afterPath,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: _PreviewCard(
-            imagePath: beforePath,
-            label: S.get('create.before'),
-          ),
-        ),
-        const SizedBox(width: 12),
-        const Icon(Icons.arrow_forward_rounded,
-            color: AppColors.oceanFoam, size: 22),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _PreviewCard(
-            imagePath: afterPath,
-            label: S.get('create.after'),
-            isAfter: true,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _PreviewCard extends StatelessWidget {
-  final String? imagePath;
-  final String label;
-  final bool isAfter;
-
-  const _PreviewCard({
-    this.imagePath,
-    required this.label,
-    this.isAfter = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w800,
-            color: isAfter ? AppColors.oceanFoam : AppColors.textSecondary,
-          ),
-        ),
-        const SizedBox(height: 6),
-        AspectRatio(
-          aspectRatio: 1,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: imagePath != null
-                ? Image.file(File(imagePath!), fit: BoxFit.cover)
-                : Container(color: AppColors.cloudVeil),
-          ),
-        ),
-      ],
     );
   }
 }

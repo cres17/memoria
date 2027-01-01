@@ -3,9 +3,13 @@ import 'package:flutter/material.dart';
 import 'app_colors.dart';
 import 'system_bars.dart';
 
-/// 글자는 끝이 둥근 나눔스퀘어라운드를 쓴다. 크기는 13, 15, 17, 22, 32 다섯 가지를 중심으로 하고
+/// 글자는 고딕 A1을 쓴다. 크기는 13, 15, 17, 22, 32 다섯 가지를 중심으로 하고
 /// 13보다 작게 쓰지 않는다.
 class AppTheme {
+  /// 앱의 모든 글자에 쓰는 글꼴. 단추처럼 글자 모양을 통째로 새로 정하는 곳에서는 이름을 함께
+  /// 적어야 한다.
+  static const family = 'GothicA1';
+
   /// 홈, 필터, 설정처럼 고르고 정하는 화면.
   static ThemeData get light => _build(
         brightness: Brightness.light,
@@ -46,7 +50,6 @@ class AppTheme {
     required Color textDim,
   }) {
     final dark = brightness == Brightness.dark;
-    const family = 'NanumSquareRound';
     const buttonText = TextStyle(
       fontFamily: family,
       fontSize: 17,

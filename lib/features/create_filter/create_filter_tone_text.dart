@@ -11,7 +11,7 @@ String _stageLabel(String stage, String lang) {
     'residual_fit': '잔차 LUT를 맞추는 중...',
     'lut_encode': 'LUT를 인코딩하는 중...',
     'thumbnail': '썸네일을 생성하는 중...',
-    'saving': '저장하는 중...',
+    'saving': '마무리하는 중...',
   };
   const en = {
     'lut_build': 'Building your filter...',
@@ -21,7 +21,7 @@ String _stageLabel(String stage, String lang) {
     'residual_fit': 'Fitting residual LUT...',
     'lut_encode': 'Encoding LUT...',
     'thumbnail': 'Generating thumbnail...',
-    'saving': 'Saving...',
+    'saving': 'Finishing up...',
   };
   return (lang == 'en' ? en[stage] : ko[stage]) ?? stage;
 }

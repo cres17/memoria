@@ -7,7 +7,7 @@ extension _EditorPageShell on _EditorPageState {
     if (widget.imagePath == null) return _buildEmptyScaffold(context);
     return PopScope(
       // 저장하지 않은 편집이 없으면 묻지 않고 바로 나간다.
-      canPop: !_isToolActive && !_hasUnsavedEdits && !_exporting,
+      canPop: !_isToolActive && _unsavedPhotos == 0 && !_exporting,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _handleEditorBack();
       },
@@ -22,7 +22,17 @@ extension _EditorPageShell on _EditorPageState {
                   bottom: false,
                   child: _isToolActive
                       ? const SizedBox(width: double.infinity)
-                      : _buildTopBar(),
+                      : Column(
+                          children: [
+                            _buildTopBar(),
+                            if (widget.session case final session?)
+                              EditorSessionStrip(
+                                session: session,
+                                unsaved: _hasUnsavedEdits,
+                                onOpen: _openInSession,
+                              ),
+                          ],
+                        ),
                 ),
                 Expanded(child: _buildPreviewArea()),
                 _buildBottomPanel(),
@@ -59,6 +69,15 @@ extension _EditorPageShell on _EditorPageState {
     );
   }
 
+  /// 저장하지 않은 편집이 있는 사진 수. 함께 고른 다른 사진도 센다.
+  int get _unsavedPhotos =>
+      (widget.session?.otherUnsaved ?? 0) + (_hasUnsavedEdits ? 1 : 0);
+
+  void _openInSession(int index) {
+    if (_exporting) return;
+    widget.session!.open(index, unsaved: _hasUnsavedEdits);
+  }
+
   Future<void> _handleEditorBack() async {
     // First back is always tool cancel. Leaving asks only when there are
     // applied edits that have not been saved or shared yet.
@@ -67,14 +86,17 @@ extension _EditorPageShell on _EditorPageState {
       return;
     }
     if (_exporting) return;
-    if (!_hasUnsavedEdits) {
+    final unsaved = _unsavedPhotos;
+    if (unsaved == 0) {
       context.pop();
       return;
     }
     final leave = await showAppConfirm(
       context,
       title: S.get('editor.discard_title'),
-      body: S.get('editor.discard_body'),
+      body: widget.session == null
+          ? S.get('editor.discard_body')
+          : S.get('editor.discard_several').replaceAll('{n}', '$unsaved'),
       cancelLabel: S.get('editor.keep_editing'),
       confirmLabel: S.get('editor.discard'),
     );

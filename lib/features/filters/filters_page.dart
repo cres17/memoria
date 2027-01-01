@@ -1,27 +1,38 @@
+import 'dart:async';
 import 'dart:isolate';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/l10n/app_locale.dart';
+import '../../core/l10n/keep_words.dart';
 import '../../core/l10n/strings.dart';
+import '../../core/remote_config/remote_config.dart';
 import '../../core/error/error_handler.dart';
-import '../../core/services/media_permission_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../core/widgets/app_dialog.dart';
 import '../../core/widgets/filter_tile.dart';
+import '../../core/widgets/name_dialog.dart';
 import '../../core/widgets/pressable.dart';
+import '../../core/widgets/segment_bar.dart';
+import '../../data/repositories/custom_adjustment_repository.dart';
 import '../../data/repositories/filter_repository_impl.dart';
+import '../../domain/models/custom_adjustment.dart';
+import '../../domain/models/editor_look.dart';
 import '../../domain/models/filter_preset.dart';
 import '../../engine/reference_tone.dart';
 import '../../engine/tone_filter.dart';
 import '../../monetization/banner_ad_widget.dart';
 import '../../monetization/feature_flags_service.dart';
+import '../batch/batch_apply_page.dart' show BatchLook;
 import '../create_filter/create_filter_page.dart'
     show kPhotoFilterGenerationEnabled;
-import '../create_filter/create_filter_services.dart'
-    show PhotoManagerRecentPhotoSource;
 import '../create_filter/tone_studio_page.dart';
+import '../editor/editor_draft_store.dart';
 import '../editor/utils/open_photo.dart';
+import 'filter_sharing.dart';
+import 'look_thumbnails.dart';
 
 // 화면 상태를 함께 붙잡으면 다른 isolate로 보낼 수 없어 바깥 함수로 둔다.
 Future<FilterPreset> _updateInBackground(
@@ -37,6 +48,9 @@ class FiltersPage extends StatefulWidget {
 
 class _FiltersPageState extends State<FiltersPage> {
   List<FilterPreset> _customPresets = [];
+  List<CustomAdjustment> _looks = [];
+  final Map<String, Uint8List> _lookThumbnails = {};
+  bool _showLooks = false;
   FeatureFlagsService? _flags;
   bool _loading = true;
   bool _loadError = false;
@@ -45,23 +59,40 @@ class _FiltersPageState extends State<FiltersPage> {
   void initState() {
     super.initState();
     _load();
+    // 편집을 마치면 방금 저장한 프리셋이 보이게 한다.
+    EditorDraftStore.closed.addListener(_reload);
   }
 
+  @override
+  void dispose() {
+    EditorDraftStore.closed.removeListener(_reload);
+    super.dispose();
+  }
+
+  void _reload() => unawaited(_load());
+
+  /// 다시 읽는 동안에는 보이던 목록을 그대로 둔다.
   Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _loadError = false;
-    });
+    if (_loadError) {
+      setState(() {
+        _loading = true;
+        _loadError = false;
+      });
+    }
     try {
       final repo = FilterRepositoryImpl();
       final presets = await repo.getCustomPresets();
+      final looks = await CustomAdjustmentRepository().getAll();
       final flags = await FeatureFlagsService.create();
       if (mounted) {
         setState(() {
-          _customPresets = presets;
+          // 방금 만든 필터가 맨 앞에 보이게 한다.
+          _customPresets = presets.reversed.toList();
+          _looks = looks.reversed.toList();
           _flags = flags;
           _loading = false;
         });
+        unawaited(_renderLooks());
       }
     } catch (error, stackTrace) {
       ErrorLogger.log(
@@ -128,13 +159,27 @@ class _FiltersPageState extends State<FiltersPage> {
                       ),
                     ),
                   )
+                else if (_showLooks)
+                  ..._buildLooks()
                 else ...[
                   _buildSectionTitle(S.get('filters.custom')),
                   _buildGrid(
                     _customPresets,
-                    leading: kPhotoFilterGenerationEnabled
-                        ? _ToneTile(onTap: _openCreateFilter)
-                        : null,
+                    leading: [
+                      if (kPhotoFilterGenerationEnabled)
+                        _ActionTile(
+                          key: const ValueKey('create-filter-plus'),
+                          icon: Icons.colorize_rounded,
+                          label: S.get('home.tone'),
+                          onTap: _openCreateFilter,
+                        ),
+                      _ActionTile(
+                        key: const ValueKey('filter-import'),
+                        icon: Icons.content_paste_rounded,
+                        label: S.get('share.paste'),
+                        onTap: _importFilter,
+                      ),
+                    ],
                   ),
                   for (final brand in FilterBrand.values) ...[
                     _buildSectionTitle(brand.wordmark),
@@ -173,6 +218,18 @@ class _FiltersPageState extends State<FiltersPage> {
                   color: AppColors.textPrimary,
                 ),
               ),
+              const SizedBox(height: 14),
+              SegmentBar(
+                value: _showLooks,
+                items: [
+                  (false, S.get('nav.filters')),
+                  (true, S.get('preset.title')),
+                ],
+                onChanged: (value) {
+                  hapticLight();
+                  setState(() => _showLooks = value);
+                },
+              ),
             ],
           ),
         ),
@@ -196,8 +253,20 @@ class _FiltersPageState extends State<FiltersPage> {
     );
   }
 
-  /// 세 칸짜리 필터 격자. [leading]이 있으면 첫 칸에 놓는다.
-  Widget _buildGrid(List<FilterPreset> presets, {Widget? leading}) {
+  /// 세 칸짜리 필터 격자. [leading]은 맨 앞에 놓는다.
+  Widget _buildGrid(
+    List<FilterPreset> presets, {
+    List<Widget> leading = const [],
+  }) {
+    final offset = leading.length;
+    return _grid(
+      presets.length + offset,
+      (index) =>
+          index < offset ? leading[index] : _buildTile(presets[index - offset]),
+    );
+  }
+
+  Widget _grid(int count, Widget Function(int index) tile) {
     const gap = 12.0;
     const columns = 3;
     return SliverPadding(
@@ -206,7 +275,6 @@ class _FiltersPageState extends State<FiltersPage> {
         builder: (context, constraints) {
           final width =
               (constraints.crossAxisExtent - gap * (columns - 1)) / columns;
-          final offset = leading == null ? 0 : 1;
           return SliverGrid.builder(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: columns,
@@ -214,9 +282,8 @@ class _FiltersPageState extends State<FiltersPage> {
               crossAxisSpacing: gap,
               mainAxisExtent: FilterTile.heightFor(context, width),
             ),
-            itemCount: presets.length + offset,
-            itemBuilder: (context, index) =>
-                index < offset ? leading! : _buildTile(presets[index - offset]),
+            itemCount: count,
+            itemBuilder: (_, index) => tile(index),
           );
         },
       ),
@@ -225,39 +292,159 @@ class _FiltersPageState extends State<FiltersPage> {
 
   Widget _buildTile(FilterPreset preset) => FilterTile(
         key: ValueKey('filter-${preset.id}'),
-        preset: preset,
+        name: preset.name,
+        sample: FilterSample(path: preset.thumbnailPath),
         onTap: () => pickPhotoAndEdit(context, presetId: preset.id),
         onLongPress: preset.isCustom ? () => _showOwnFilterMenu(preset) : null,
         action: preset.isCustom
-            ? IconButton(
-                tooltip: S.get('filters.more'),
-                constraints: const BoxConstraints.tightFor(
-                  width: 48,
-                  height: 48,
-                ),
-                padding: EdgeInsets.zero,
-                icon: Container(
-                  width: 32,
-                  height: 32,
-                  decoration: const BoxDecoration(
-                    color: Color(0x991F1C1A),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.more_horiz_rounded,
-                    size: 22,
-                    color: AppColors.cloudWhite,
-                  ),
-                ),
-                onPressed: () => _showOwnFilterMenu(preset),
-              )
+            ? _MoreButton(onTap: () => _showOwnFilterMenu(preset))
             : null,
       );
 
+  /// 프리셋의 견본. 예시 사진에 그 보정을 입혀 만든다.
+  Future<void> _renderLooks() async {
+    try {
+      Uint8List? sample;
+      for (final saved in _looks) {
+        if (_lookThumbnails.containsKey(saved.id)) continue;
+        sample ??= await exampleLookSample();
+        final look = saved.effectiveLook;
+        final bytes = await renderLook(sample, look, _filterOf(look));
+        if (!mounted) return;
+        setState(() => _lookThumbnails[saved.id] = bytes);
+      }
+    } catch (error, stackTrace) {
+      // 견본이 없어도 이름을 보고 고를 수 있다.
+      ErrorLogger.log(
+          'Preset samples unavailable', error.runtimeType, stackTrace);
+    }
+  }
+
+  FilterPreset? _filterOf(EditorLook look) => look.presetId == null
+      ? null
+      : [..._customPresets, ...BuiltinPresets.all]
+          .where((preset) => preset.id == look.presetId)
+          .firstOrNull;
+
+  List<Widget> _buildLooks() {
+    return [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+          child: Text(
+            keepWords(S.get(_looks.isEmpty ? 'preset.empty' : 'preset.about')),
+            style: const TextStyle(
+              fontSize: 16,
+              height: 1.45,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ),
+      ),
+      if (_looks.isEmpty)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: FilledButton.icon(
+              onPressed: () => pickPhotoAndEdit(context),
+              icon: const Icon(Icons.add_photo_alternate_outlined),
+              label: Text(S.get('home.start')),
+            ),
+          ),
+        )
+      else
+        _grid(_looks.length, (index) => _buildLook(_looks[index])),
+      const SliverToBoxAdapter(child: SizedBox(height: 24)),
+    ];
+  }
+
+  Widget _buildLook(CustomAdjustment saved) {
+    final bytes = _lookThumbnails[saved.id];
+    return FilterTile(
+      key: ValueKey('look-${saved.id}'),
+      name: saved.name,
+      sample: bytes == null
+          ? const FilterSample(path: '')
+          : Image.memory(bytes, fit: BoxFit.cover, gaplessPlayback: true),
+      onTap: () => pickPhotoAndEdit(context, lookId: saved.id),
+      onLongPress: () => _showLookMenu(saved),
+      action: _MoreButton(onTap: () => _showLookMenu(saved)),
+    );
+  }
+
+  Future<void> _showLookMenu(CustomAdjustment saved) async {
+    final choice = await _showMenu(saved.name, [
+      (_Action.rename, Icons.edit_outlined, S.get('filters.rename')),
+      if (!RemoteConfigService.instance.current.batchDisabled)
+        (
+          _Action.applyToMore,
+          Icons.photo_library_outlined,
+          S.get('editor.saved_batch')
+        ),
+      (_Action.delete, Icons.delete_outline_rounded, S.get('common.delete')),
+    ]);
+    if (!mounted) return;
+    final repository = CustomAdjustmentRepository();
+    switch (choice) {
+      case _Action.rename:
+        final name = await showNameDialog(
+          context,
+          title: S.get('filters.rename'),
+          name: saved.name,
+        );
+        if (name == null) return;
+        await repository.save(saved.renamed(name));
+      case _Action.applyToMore:
+        await context.pushNamed('batchApply',
+            extra: BatchLook(saved.effectiveLook, saved.name));
+        return;
+      case _Action.delete:
+        final sure = await showAppConfirm(
+          context,
+          title: S.get('preset.delete_title'),
+          body: S.get('preset.delete_body').replaceAll('{name}', saved.name),
+          cancelLabel: S.get('common.cancel'),
+          confirmLabel: S.get('common.delete'),
+          destructive: true,
+        );
+        if (!sure) return;
+        await repository.delete(saved.id);
+      case _Action.share || _Action.adjust || null:
+        return;
+    }
+    if (mounted) await _load();
+  }
+
   /// 작은 칸 안에 단추를 여러 개 겹치지 않도록 내 필터에서 할 일을 모아 보여 준다.
   Future<void> _showOwnFilterMenu(FilterPreset preset) async {
+    final choice = await _showMenu(preset.name, [
+      (_Action.share, shareIcon(), S.get('share.menu')),
+      (_Action.rename, Icons.edit_outlined, S.get('filters.rename')),
+      if (canReopenTone(preset))
+        (_Action.adjust, Icons.tune_rounded, S.get('tone.reopen')),
+      (_Action.delete, Icons.delete_outline_rounded, S.get('common.delete')),
+    ]);
+    if (!mounted) return;
+    switch (choice) {
+      case _Action.share:
+        await shareFilter(context, preset);
+      case _Action.rename:
+        await _rename(preset);
+      case _Action.adjust:
+        await _adjustTone(preset);
+      case _Action.delete:
+        await _deletePreset(preset.id);
+      case _Action.applyToMore || null:
+        break;
+    }
+  }
+
+  Future<_Action?> _showMenu(
+    String title,
+    List<(_Action, IconData, String)> items,
+  ) {
     hapticLight();
-    final choice = await showModalBottomSheet<_OwnFilterAction>(
+    return showModalBottomSheet<_Action>(
       context: context,
       // 아래 메뉴까지 함께 덮는다.
       useRootNavigator: true,
@@ -269,7 +456,7 @@ class _FiltersPageState extends State<FiltersPage> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
               child: Text(
-                preset.name,
+                title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -279,34 +466,32 @@ class _FiltersPageState extends State<FiltersPage> {
                 ),
               ),
             ),
-            if (canReopenTone(preset))
+            for (final (action, icon, label) in items)
               ListTile(
-                leading: const Icon(Icons.tune_rounded),
-                title: Text(S.get('tone.reopen')),
-                onTap: () =>
-                    Navigator.pop(sheetContext, _OwnFilterAction.adjust),
+                iconColor:
+                    action == _Action.delete ? AppColors.accentError : null,
+                textColor:
+                    action == _Action.delete ? AppColors.accentError : null,
+                leading: Icon(icon),
+                title: Text(label),
+                onTap: () => Navigator.pop(sheetContext, action),
               ),
-            ListTile(
-              iconColor: AppColors.accentError,
-              textColor: AppColors.accentError,
-              leading: const Icon(Icons.delete_outline_rounded),
-              title: Text(S.get('filters.delete_title')),
-              onTap: () => Navigator.pop(sheetContext, _OwnFilterAction.delete),
-            ),
             const SizedBox(height: 8),
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _importFilter() async {
+    final saved = await importFilter(context);
+    if (saved == null || !mounted) return;
+    await _load();
     if (!mounted) return;
-    switch (choice) {
-      case _OwnFilterAction.adjust:
-        await _adjustTone(preset);
-      case _OwnFilterAction.delete:
-        await _deletePreset(preset.id);
-      case null:
-        break;
-    }
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(S.get('create.saved').replaceAll('{name}', saved.name)),
+      behavior: SnackBarBehavior.floating,
+    ));
   }
 
   void _openCreateFilter() {
@@ -327,18 +512,11 @@ class _FiltersPageState extends State<FiltersPage> {
     if (!mounted) return;
     if (saved == null) return say('tone.reopen_error');
     final (tone, mix) = saved;
-    // 사진 접근을 이미 허락했을 때만 최근 사진을 보여 준다. 여기서 새로 묻지는 않는다.
-    final photos = PhotoManagerRecentPhotoSource(
-        requestAccess: MediaPermissionService.currentRecentPhotoAccess);
-    final recent = await photos.loadRecent(size: 8);
-    if (!mounted) return;
     final result = await Navigator.of(context).push<ToneStudioResult>(
       MaterialPageRoute(
         builder: (_) => ToneStudioPage(
           tone: tone,
           mix: mix,
-          recentPhotos: recent.items,
-          resolvePhoto: photos.resolveOriginalPath,
           saveLabel: S.get('tone.save_changes'),
         ),
       ),
@@ -347,6 +525,7 @@ class _FiltersPageState extends State<FiltersPage> {
     try {
       await FilterRepositoryImpl()
           .savePreset(await _updateInBackground(preset, tone, result.mix));
+      _lookThumbnails.clear();
       say('tone.saved_changes');
       if (mounted) await _load();
     } catch (error, stackTrace) {
@@ -356,34 +535,92 @@ class _FiltersPageState extends State<FiltersPage> {
     }
   }
 
+  Future<void> _rename(FilterPreset preset) async {
+    final name = await showNameDialog(
+      context,
+      title: S.get('filters.rename'),
+      name: preset.name,
+    );
+    if (name == null || name == preset.name) return;
+    try {
+      await FilterRepositoryImpl().updatePreset(preset.copyWith(name: name));
+    } catch (error, stackTrace) {
+      ErrorLogger.log(
+          'Filter could not be renamed', error.runtimeType, stackTrace);
+    }
+    if (mounted) await _load();
+  }
+
   Future<void> _deletePreset(String id) async {
+    final using =
+        _looks.where((saved) => saved.effectiveLook.presetId == id).length;
     final shouldDelete = await showAppConfirm(
       context,
       title: S.get('filters.delete_title'),
-      body: S.get('filters.delete_message'),
+      body: using == 0
+          ? S.get('filters.delete_message')
+          : S.get('filters.delete_used').replaceAll('{n}', '$using'),
       cancelLabel: S.get('common.cancel'),
       confirmLabel: S.get('common.delete'),
       destructive: true,
     );
     if (!shouldDelete) return;
     await FilterRepositoryImpl().deletePreset(id);
+    _lookThumbnails.clear();
     await _load();
   }
 }
 
-enum _OwnFilterAction { adjust, delete }
+enum _Action { share, rename, adjust, applyToMore, delete }
 
-/// 내가 만든 필터 자리의 첫 칸. 아직 만든 필터가 없을 때도 이 칸이 안내를 맡는다.
-class _ToneTile extends StatelessWidget {
+/// 견본 위의 관리 단추.
+class _MoreButton extends StatelessWidget {
   final VoidCallback onTap;
 
-  const _ToneTile({required this.onTap});
+  const _MoreButton({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: S.get('filters.more'),
+        constraints: const BoxConstraints.tightFor(
+          width: 48,
+          height: 48,
+        ),
+        padding: EdgeInsets.zero,
+        icon: Container(
+          width: 32,
+          height: 32,
+          decoration: const BoxDecoration(
+            color: Color(0x991F1C1A),
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(
+            Icons.more_horiz_rounded,
+            size: 22,
+            color: AppColors.cloudWhite,
+          ),
+        ),
+        onPressed: onTap,
+      );
+}
+
+/// 내가 만든 필터의 앞에 놓는 칸. 아직 필터가 없을 때도 이 칸들이 안내를 맡는다.
+class _ActionTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _ActionTile({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Pressable(
-      key: const ValueKey('create-filter-plus'),
-      label: S.get('home.tone'),
+      label: label,
       onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -395,16 +632,12 @@ class _ToneTile extends StatelessWidget {
                 color: AppColors.oceanBlue,
                 borderRadius: BorderRadius.circular(16),
               ),
-              child: const Icon(
-                Icons.colorize_rounded,
-                size: 30,
-                color: AppColors.oceanFoam,
-              ),
+              child: Icon(icon, size: 30, color: AppColors.oceanFoam),
             ),
           ),
           const SizedBox(height: 6),
           Text(
-            S.get('home.tone'),
+            label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(

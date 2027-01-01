@@ -127,6 +127,11 @@ extension _EditorRuntimeActions on _EditorPageState {
       if (mounted && _history.operations.isEmpty && _selectedPreset != null) {
         _commitFilter();
       }
+      if (mounted && _history.operations.isEmpty) {
+        for (final saved in customAdjs) {
+          if (saved.id == widget.initialLookId) _applyLook(saved.effectiveLook);
+        }
+      }
     } catch (error, stackTrace) {
       ErrorLogger.log(
         'Editor initialization degraded to built-in presets',
@@ -1217,6 +1222,7 @@ extension _EditorRuntimeActions on _EditorPageState {
           _exportProgress = 1.0;
           _savedOperation = _history.activeOperation;
         });
+        if (!share) widget.session?.markSaved();
         _scheduleDraftSave();
         hapticMedium();
         saved = !share;
@@ -1240,6 +1246,12 @@ extension _EditorRuntimeActions on _EditorPageState {
             content:
                 Text('${S.get('editor.save_failed')}: ${failure.userMessage}'),
             behavior: SnackBarBehavior.floating,
+            action: failure.kind == EditorExportFailureKind.permissionDenied
+                ? SnackBarAction(
+                    label: S.get('photo.open_settings'),
+                    onPressed: MediaPermissionService.openAppPermissionSettings,
+                  )
+                : null,
           ),
         );
       }
@@ -1256,9 +1268,16 @@ extension _EditorRuntimeActions on _EditorPageState {
 
   /// 저장은 대개 편집의 끝이다. 그다음에 할 만한 일을 바로 고르게 한다.
   Future<void> _showAfterSave() async {
+    final look = _editState.captureLook();
+    final json = jsonEncode(look.toJson());
+    final kept = _customAdjustments
+        .any((saved) => jsonEncode(saved.effectiveLook.toJson()) == json);
     final next = await _showEditorSheet<AfterSaveAction>(
+      isScrollControlled: true,
       builder: (_) => AfterSaveSheet(
         canApplyToMore: !RemoteConfigService.instance.current.batchDisabled,
+        hasNext: widget.session?.next != null,
+        onSavePreset: look.isNeutral || kept ? null : _saveCustomAdjustment,
       ),
     );
     if (!mounted) return;
@@ -1266,8 +1285,19 @@ extension _EditorRuntimeActions on _EditorPageState {
       case AfterSaveAction.share:
         await _export(share: true);
       case AfterSaveAction.applyToMore:
-        EditorLookClipboard.value = _editState.captureLook();
-        context.pushNamed('batchApply', extra: true);
+        context.pushNamed(
+          'batchApply',
+          extra: look.isNeutral
+              ? true
+              : BatchLook(
+                  look,
+                  S.get('batch.just_saved'),
+                  paths: widget.session?.untouched ?? const [],
+                ),
+        );
+      case AfterSaveAction.next:
+        final index = widget.session?.next;
+        if (index != null) _openInSession(index);
       case AfterSaveAction.another:
         await pickPhotoAndEdit(context, replace: true);
       case null:
@@ -1336,9 +1366,21 @@ extension _EditorRuntimeActions on _EditorPageState {
   }
 
   /// 필터 목록에 보이는 칸부터 하나씩, 지금 사진에 필터를 입힌 그림을 만든다.
-  void _requestFilterThumbnail(FilterPreset preset) {
+  void _requestFilterThumbnail(FilterPreset preset) => _requestThumbnail(
+        preset.id,
+        preset.params,
+        preset.defaultIntensity,
+        preset.lutPath,
+      );
+
+  void _requestThumbnail(
+    String id,
+    AdjustParams params,
+    double intensity,
+    String lutPath,
+  ) {
     final decoded = _decodedCache;
-    if (decoded == null || !_filterThumbnailRequests.add(preset.id)) return;
+    if (decoded == null || !_filterThumbnailRequests.add(id)) return;
     _filterThumbnailQueue = _filterThumbnailQueue.then((_) async {
       if (!mounted) return;
       try {
@@ -1347,18 +1389,29 @@ extension _EditorRuntimeActions on _EditorPageState {
             _sourceFor(decoded, original: true),
           ),
           size: filterThumbnailSize,
-          params: preset.params,
-          lutBytes: await _loadLutBytesCached(preset.lutPath),
-          intensity: preset.defaultIntensity,
+          params: params,
+          lutBytes: lutPath.isEmpty ? null : await _loadLutBytesCached(lutPath),
+          intensity: intensity,
         );
         final bytes = await compute(renderFilterThumbnail, request);
-        if (mounted) _mutate(() => _filterThumbnails[preset.id] = bytes);
+        if (mounted) _mutate(() => _filterThumbnails[id] = bytes);
       } catch (error, stackTrace) {
         // 미리보기를 못 만들어도 견본 사진으로 고를 수 있다.
         ErrorLogger.log(
             'Filter thumbnail unavailable', error.runtimeType, stackTrace);
       }
     });
+  }
+
+  /// 프리셋의 미리보기. 지금 사진에 그 보정을 입힌다.
+  void _requestLookThumbnail(CustomAdjustment saved) {
+    final look = saved.effectiveLook;
+    _requestThumbnail(
+      saved.id,
+      look.params,
+      look.intensity,
+      _presetForId(look.presetId)?.lutPath ?? '',
+    );
   }
 
   Future<void> _toggleFavorite(String presetId) async {
@@ -1387,12 +1440,6 @@ extension _EditorRuntimeActions on _EditorPageState {
     if (mounted) _mutate(() => _customAdjustments = all);
   }
 
-  Future<void> _deleteCustomAdjustment(String id) async {
-    await _adjRepo.delete(id);
-    final all = await _adjRepo.getAll();
-    if (mounted) _mutate(() => _customAdjustments = all);
-  }
-
   void _applyCustomAdjustment(CustomAdjustment adj) {
     final look = adj.look;
     if (look != null) {
@@ -1410,156 +1457,14 @@ extension _EditorRuntimeActions on _EditorPageState {
     _renderPreview();
   }
 
-  void _showSaveAdjustmentDialog() {
-    final ctrl = TextEditingController();
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AppDialog(
-        title: S.get('editor.adjustment_preset_save'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          decoration: InputDecoration(
-            hintText: S.get('editor.adjustment_preset_name'),
-          ),
-        ),
-        cancelLabel: S.get('common.cancel'),
-        confirmLabel: S.get('editor.adjustment_save'),
-        onCancel: () => Navigator.pop(ctx),
-        onConfirm: () {
-          final name = ctrl.text.trim();
-          if (name.isEmpty) return;
-          Navigator.pop(ctx);
-          _saveCustomAdjustment(name);
-        },
-      ),
-    );
-  }
-
-  void _showLoadAdjustmentSheet() {
-    _showEditorSheet<void>(
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 8),
-              Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: EditorColors.textDim,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Row(
-                  children: [
-                    Text(
-                      S.get('editor.adjustment_presets'),
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        color: EditorColors.text,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              ..._customAdjustments.map((adj) => ListTile(
-                    contentPadding:
-                        const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-                    title: Text(
-                      adj.name,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: EditorColors.text,
-                      ),
-                    ),
-                    subtitle: Text(
-                      _formatAdjSummary(adj.params),
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: EditorColors.textDim,
-                      ),
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        GestureDetector(
-                          onTap: () async {
-                            await _deleteCustomAdjustment(adj.id);
-                            if (!ctx.mounted) return;
-                            setSheetState(() {});
-                            if (_customAdjustments.isEmpty) {
-                              Navigator.pop(ctx);
-                            }
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.all(8),
-                            child: const Icon(Icons.delete_outline_rounded,
-                                color: EditorColors.textDim, size: 20),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        GestureDetector(
-                          onTap: () {
-                            _applyCustomAdjustment(adj);
-                            Navigator.pop(ctx);
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: EditorColors.accent,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              S.get('editor.apply'),
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w800,
-                                color: EditorColors.onAccent,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  )),
-              const SizedBox(height: 20),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  String _formatAdjSummary(AdjustParams p) {
-    final parts = <String>[];
-    if (p.exposure.abs() >= 0.05) {
-      parts.add(
-          '${S.get('editor.exposure')} ${p.exposure > 0 ? '+' : ''}${p.exposure.toStringAsFixed(1)}');
+  Future<void> _showSaveAdjustmentDialog() async {
+    if (_editState.captureLook().isNeutral) {
+      _showLookMessage(S.get('preset.nothing'));
+      return;
     }
-    if (p.contrast.abs() >= 1) {
-      parts.add(
-          '${S.get('editor.contrast')} ${p.contrast > 0 ? '+' : ''}${p.contrast.toInt()}');
-    }
-    if (p.saturation.abs() >= 1) {
-      parts.add(
-          '${S.get('editor.saturation')} ${p.saturation > 0 ? '+' : ''}${p.saturation.toInt()}');
-    }
-    if (p.temperature.abs() >= 1) {
-      parts.add(
-          '${S.get('editor.temperature')} ${p.temperature > 0 ? '+' : ''}${p.temperature.toInt()}');
-    }
-    if (parts.isEmpty) return S.get('editor.default_value');
-    return parts.take(3).join(' · ');
+    final name =
+        await showNameDialog(context, title: S.get('preset.save_title'));
+    if (name != null) await _saveCustomAdjustment(name);
   }
 
   void _showExportInterruption() {
@@ -2147,6 +2052,93 @@ extension _EditorRuntimeActions on _EditorPageState {
           _activateTool(tool.id, tool.label);
         },
       );
+
+  /// 도구 탭의 맨 앞. 지금 보정을 담는 칸과, 담아 둔 프리셋들이 옆으로 이어진다.
+  Widget _buildPresetRow(double extent, double cell) {
+    final current = jsonEncode(_editState.captureLook().toJson());
+    final saved = _customAdjustments.reversed.toList();
+    return SizedBox(
+      height: extent,
+      child: ListView.builder(
+        key: const ValueKey('editor-presets'),
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        itemExtent: cell,
+        itemCount: saved.length + 1,
+        itemBuilder: (_, index) {
+          if (index == 0) {
+            return _toolTile(
+              key: const ValueKey('editor-preset-save'),
+              icon: Icons.bookmark_add_outlined,
+              label: S.get('common.save'),
+              outlined: true,
+              onTap: _showSaveAdjustmentDialog,
+            );
+          }
+          final preset = saved[index - 1];
+          _requestLookThumbnail(preset);
+          return _presetTile(
+            preset,
+            selected: jsonEncode(preset.effectiveLook.toJson()) == current,
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _presetTile(CustomAdjustment preset, {required bool selected}) {
+    final bytes = _filterThumbnails[preset.id];
+    return Pressable(
+      key: ValueKey('editor-preset-${preset.id}'),
+      label: preset.name,
+      selected: selected,
+      onTap: () {
+        hapticLight();
+        _applyCustomAdjustment(preset);
+      },
+      child: Column(
+        children: [
+          Container(
+            width: RoundIconButton.size,
+            height: RoundIconButton.size,
+            foregroundDecoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: selected
+                  ? Border.all(color: EditorColors.accent, width: 3)
+                  : null,
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: bytes == null
+                  ? const ColoredBox(
+                      color: EditorColors.control,
+                      child: Icon(Icons.bookmark_outline_rounded,
+                          size: 27, color: EditorColors.text),
+                    )
+                  : Image.memory(bytes,
+                      fit: BoxFit.cover, gaplessPlayback: true),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: Text(
+              preset.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.45,
+                fontWeight: FontWeight.w600,
+                color: selected ? EditorColors.accent : EditorColors.text,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _toolTile({
     required Key key,

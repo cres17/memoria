@@ -5,12 +5,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image/image.dart' as img;
+import 'package:memoria/domain/models/custom_adjustment.dart';
+import 'package:memoria/domain/models/adjust_params.dart';
+import 'package:memoria/data/repositories/custom_adjustment_repository.dart';
 import 'package:memoria/app.dart';
 import 'package:memoria/core/l10n/app_locale.dart';
 import 'package:memoria/core/router/app_router.dart';
+import 'package:memoria/core/services/media_permission_service.dart';
 import 'package:memoria/core/widgets/before_after_wipe.dart';
 import 'package:memoria/core/widgets/pressable.dart';
-import 'package:memoria/features/batch/batch_apply_page.dart';
 import 'package:memoria/features/create_filter/create_filter_page.dart';
 import 'package:memoria/features/create_filter/create_filter_services.dart';
 import 'package:memoria/features/editor/editor_page.dart';
@@ -28,6 +31,7 @@ void main() {
 
   late Directory directory;
   late String photo;
+  late List<String> picked;
   var photoPicks = 0;
 
   setUp(() async {
@@ -41,6 +45,7 @@ void main() {
     }
     photo = '${directory.path}/photo.png';
     File(photo).writeAsBytesSync(img.encodePng(image));
+    picked = [photo];
 
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -50,7 +55,7 @@ void main() {
     messenger.setMockMethodCallHandler(
         const MethodChannel('plugins.flutter.io/image_picker'), (call) async {
       photoPicks++;
-      return call.method == 'pickMultiImage' ? [photo] : photo;
+      return call.method == 'pickMultiImage' ? picked : photo;
     });
   });
 
@@ -96,7 +101,7 @@ void main() {
       '사진 편집',
       '여러 장 편집',
       '톤 가져오기',
-      '내 사진으로 만들기',
+      '필터 만들기',
     ]) {
       expect(find.text(name), findsOneWidget, reason: name);
       expect(tester.getRect(find.text(name)).bottom, lessThan(bar.top),
@@ -148,6 +153,88 @@ void main() {
   testWidgets('최근 사진을 볼 수 없으면 그 줄을 만들지 않는다', (tester) async {
     await openHome(tester);
     expect(find.byKey(const ValueKey('home-recent')), findsNothing);
+    await close(tester);
+  });
+
+  Future<void> pumpHome(
+    WidgetTester tester, {
+    required RecentPhotoSource photos,
+    PhotoAccessGate? access,
+  }) async {
+    withoutMotion(tester);
+    await tester.pumpWidget(MaterialApp(
+      home: HomePage(recentPhotoSource: photos, photoAccess: access),
+    ));
+    await settle(tester);
+  }
+
+  PhotoAccessGate gate(void Function() onRequest) => PhotoAccessGate(
+        isIOS: true,
+        current: () async => PhotoLibraryAccessState.notDetermined,
+        request: () async {
+          onRequest();
+          return PhotoLibraryAccessState.authorized;
+        },
+      );
+
+  testWidgets('허용하지 않았으면 안내 한 줄만 두고, 누를 때만 묻는다', (tester) async {
+    final photos = _Recent(photo, state: RecentPhotoLoadState.denied);
+    var requests = 0;
+    await pumpHome(tester, photos: photos, access: gate(() {
+      requests++;
+      photos.state = RecentPhotoLoadState.ready;
+    }));
+    expect(find.byKey(const ValueKey('photo-access-row')), findsOneWidget);
+    expect(requests, 0, reason: '홈을 여는 것만으로 묻지 않는다');
+
+    await tester.tap(find.byKey(const ValueKey('photo-access-allow')));
+    await settle(tester);
+    expect(requests, 1);
+    expect(find.byKey(const ValueKey('photo-access-row')), findsNothing);
+    expect(find.byKey(const ValueKey('home-recent-0')), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('안내를 숨기면 다음에 열어도 나오지 않는다', (tester) async {
+    final photos = _Recent(photo, state: RecentPhotoLoadState.denied);
+    await pumpHome(tester, photos: photos);
+    await tester.tap(find.byTooltip('이 안내 숨기기'));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('photo-access-row')), findsNothing);
+    await close(tester);
+    await pumpHome(tester, photos: photos);
+    expect(find.byKey(const ValueKey('photo-access-row')), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('설정에서 허용하고 돌아오면 최근 사진이 바로 나온다', (tester) async {
+    final photos = _Recent(photo, state: RecentPhotoLoadState.denied);
+    await pumpHome(tester, photos: photos);
+    photos.state = RecentPhotoLoadState.ready;
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await settle(tester);
+    expect(find.byKey(const ValueKey('home-recent-0')), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('일부만 허용했으면 줄 끝에서 사진을 더 고른다', (tester) async {
+    var opened = 0;
+    await pumpHome(
+      tester,
+      photos: _Recent(photo, state: RecentPhotoLoadState.limited),
+      access: PhotoAccessGate(
+        current: () async => PhotoLibraryAccessState.limited,
+        chooseMore: () async => opened++,
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('home-recent-more')));
+    await settle(tester);
+    expect(opened, 1);
     await close(tester);
   });
 
@@ -222,7 +309,7 @@ void main() {
     await openHome(tester);
     await tester.tap(find.text('여러 장 편집'));
     await settle(tester);
-    expect(find.byType(BatchApplyPage), findsOneWidget);
+    expect(find.byType(EditorPage), findsOneWidget);
     expect(photoPicks, 1);
     await close(tester);
 
@@ -232,6 +319,76 @@ void main() {
     expect(find.byType(CreateFilterPage), findsOneWidget);
     // 어떤 사진을 골라야 하는지 먼저 알려 준 뒤에 고르게 한다.
     expect(photoPicks, 1);
+    await close(tester);
+  });
+
+  testWidgets('여러 장을 고르면 한 화면에서 오가며 편집하고, 편집한 내용이 남는다', (tester) async {
+    final second = '${directory.path}/second.png';
+    File(photo).copySync(second);
+    picked = [photo, second];
+    await openHome(tester);
+    await tester.tap(find.byKey(const ValueKey('home-start')));
+    await settle(tester);
+    EditorPage editor() => tester.widget<EditorPage>(find.byType(EditorPage));
+    expect(editor().imagePath, photo);
+    expect(find.bySemanticsLabel('사진 2, 편집 전'), findsOneWidget);
+
+    await tester.tap(find.text('Provia'));
+    await settle(tester, 6);
+    expect(find.bySemanticsLabel('사진 1, 편집 중'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('editor-session-1')));
+    await settle(tester, 6);
+    expect(editor().imagePath, second);
+    expect(find.bySemanticsLabel('사진 1, 편집 중'), findsOneWidget);
+    expect(find.bySemanticsLabel('사진 2, 편집 전'), findsOneWidget,
+        reason: '앞 사진의 편집이 옮겨 오지 않는다');
+
+    await tester.tap(find.byTooltip('뒤로 가기'));
+    await settle(tester);
+    expect(find.bySemanticsLabel(RegExp('아직 저장하지 않은 사진이 1장')), findsOneWidget);
+    await tester.tap(find.text('계속 편집'));
+    await settle(tester);
+
+    await tester.tap(find.byKey(const ValueKey('editor-session-0')));
+    await settle(tester, 8);
+    expect(editor().imagePath, photo);
+    final undo = tester.widget<IconButton>(find
+        .ancestor(
+            of: find.byIcon(Icons.undo_rounded),
+            matching: find.byType(IconButton))
+        .first);
+    expect(undo.onPressed, isNotNull, reason: '하던 편집이 그대로 이어진다');
+    await close(tester);
+  });
+
+  testWidgets('도구를 펼치면 맨 앞에 프리셋이 있고, 누르면 그 보정이 입혀진다', (tester) async {
+    await CustomAdjustmentRepository().save(CustomAdjustment(
+      id: 'sea',
+      name: '바다',
+      params: const AdjustParams(exposure: 0.4),
+      createdAt: DateTime(2027),
+    ));
+    await openHome(tester);
+    await tester.tap(find.byKey(const ValueKey('home-start')));
+    await settle(tester, 6);
+    expect(find.text('프리셋'), findsNothing, reason: '필터 줄에는 섞지 않는다');
+    await tester.tap(find.text('도구'));
+    await settle(tester);
+    expect(tester.getTopLeft(find.text('프리셋')).dy,
+        lessThan(tester.getTopLeft(find.text('자주 쓰는')).dy));
+
+    // 아직 바꾼 것이 없으면 이름을 묻지 않는다.
+    await tester.tap(find.byKey(const ValueKey('editor-preset-save')));
+    await settle(tester);
+    expect(find.byType(TextField), findsNothing);
+
+    await tester.tap(find.text('바다'));
+    await settle(tester, 6);
+    expect(
+        tester
+            .widget<Pressable>(find.byKey(const ValueKey('editor-preset-sea')))
+            .selected,
+        isTrue);
     await close(tester);
   });
 
@@ -287,18 +444,20 @@ void main() {
 
 class _Recent implements RecentPhotoSource {
   final String path;
+  RecentPhotoLoadState state;
 
-  _Recent(this.path);
+  _Recent(this.path, {this.state = RecentPhotoLoadState.ready});
 
   @override
   Future<RecentPhotoPage> loadRecent({int page = 0, int size = 30}) async =>
       RecentPhotoPage(
-        state: RecentPhotoLoadState.ready,
+        state: state,
         items: [
-          RecentPhotoItem(
-            assetId: '1',
-            thumbnailBytes: File(path).readAsBytesSync(),
-          ),
+          if (state != RecentPhotoLoadState.denied)
+            RecentPhotoItem(
+              assetId: '1',
+              thumbnailBytes: File(path).readAsBytesSync(),
+            ),
         ],
       );
 

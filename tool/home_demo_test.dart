@@ -85,16 +85,5 @@ void main() {
           .bytes;
       save('tone_on_$index', apply(wide, tone));
     }
-
-    // 여러 장에 같은 필터를 입히는 모습.
-    final mono = await filter('fuji_acros');
-    for (final (name, photo) in [
-      ('batch_1', crop(snow, 0.05, 0.02, 0.9, 1, 210)),
-      ('batch_2', crop(tram, 0.1, 0.36, 0.8, 1, 210)),
-      ('batch_3', crop(park, 0.4, 0, 0.6, 1, 210)),
-    ]) {
-      save(name, photo);
-      save('${name}_after', apply(photo, mono));
-    }
   });
 }

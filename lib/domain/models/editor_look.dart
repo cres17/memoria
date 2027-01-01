@@ -22,6 +22,13 @@ class EditorLook {
     this.portrait = PortraitParams.zero,
   });
 
+  /// 입혀도 사진이 그대로인지.
+  bool get isNeutral =>
+      params.isZero &&
+      presetId == null &&
+      artisticEffect == 'none' &&
+      portrait.isZero;
+
   Map<String, dynamic> toJson() => {
         'params': params.toJson(),
         'presetId': presetId,

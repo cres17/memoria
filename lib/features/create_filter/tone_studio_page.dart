@@ -18,19 +18,25 @@ import '../../core/utils/photo_pixels.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../engine/reference_tone.dart';
 import '../../engine/tone_preview.dart';
-import 'create_filter_services.dart' show RecentPhotoItem;
+import 'create_filter_services.dart' show kTonePreviewAsset;
 
 part 'tone_studio_controls.dart';
 part 'tone_studio_widgets.dart';
 
-const String kTonePreviewAsset = 'assets/images/summer_sapporo.jpg';
-
 /// 크게 보는 사진의 긴 변. 휴대폰 화면에서 또렷하고 슬라이더를 바로 따라올 만한 크기다.
 const int _previewSide = 900;
 
-/// 아래 띠에 놓는 작은 사진의 크기와 장수.
+/// 아래 띠에 놓는 작은 사진의 크기.
 const int _stripSide = 128;
-const int _stripCount = 8;
+
+/// 톤을 입혀 볼 예시 사진. 출처는 assets/examples/README.md에 있다.
+const _examples = [
+  ('nature', kTonePreviewAsset),
+  ('city', 'assets/examples/city.jpg'),
+  ('people', 'assets/examples/people.jpg'),
+  ('food', 'assets/examples/food.jpg'),
+  ('night', 'assets/examples/night.jpg'),
+];
 
 /// 톤 맞추기를 마치고 필터를 만들 때 쓰는 값.
 class ToneStudioResult {
@@ -40,18 +46,18 @@ class ToneStudioResult {
   /// 참조 사진마다 고른 쓰임.
   final List<ReferenceRole> roles;
 
-  /// 마지막으로 크게 보던 내 사진의 경로. 예시 사진을 보고 있었으면 null이다.
-  final String? previewPath;
+  /// 마지막으로 크게 보던 사진의 원본. 사진이 열리기 전에 마쳤으면 null이다.
+  final Uint8List? preview;
 
   const ToneStudioResult({
     required this.tone,
     required this.mix,
     this.roles = const [],
-    this.previewPath,
+    this.preview,
   });
 }
 
-/// 톤을 내 사진에 입혀 보면서 얼마나, 어떻게 담을지 정하는 화면.
+/// 톤을 여러 예시 사진에 입혀 보면서 얼마나, 어떻게 담을지 정하는 화면.
 class ToneStudioPage extends StatefulWidget {
   final ReferenceTone tone;
   final ToneMix mix;
@@ -60,11 +66,10 @@ class ToneStudioPage extends StatefulWidget {
   final List<String> referencePaths;
   final List<ReferenceToneSample> samples;
 
-  /// 바로 입혀 볼 최근 사진.
-  final List<RecentPhotoItem> recentPhotos;
-  final Future<String?> Function(String assetId)? resolvePhoto;
+  final String saveLabel;
 
-  final String? saveLabel;
+  /// 고른 값으로 이어서 할 일. 참을 돌려줄 때만 화면을 닫는다. 없으면 바로 닫는다.
+  final Future<bool> Function(ToneStudioResult result)? onDone;
 
   const ToneStudioPage({
     super.key,
@@ -72,9 +77,8 @@ class ToneStudioPage extends StatefulWidget {
     this.mix = const ToneMix(),
     this.referencePaths = const [],
     this.samples = const [],
-    this.recentPhotos = const [],
-    this.resolvePhoto,
-    this.saveLabel,
+    required this.saveLabel,
+    this.onDone,
   });
 
   @override
@@ -87,12 +91,11 @@ enum _StudioTab { amount, photos, adjust }
 class _StripPhoto {
   final String label;
 
-  /// 크게 볼 때 원본을 여는 방법. 앱에 들어 있는 예시 사진은 경로가 없다.
-  final Future<(Uint8List, String?)> Function() open;
+  final Uint8List bytes;
   final PhotoPixels small;
   ui.Image? filtered;
 
-  _StripPhoto(this.label, this.open, this.small);
+  _StripPhoto(this.label, this.bytes, this.small);
 }
 
 // 화면 상태를 함께 붙잡으면 다른 isolate로 보낼 수 없어 바깥 함수로 둔다.
@@ -136,7 +139,6 @@ class _ToneStudioPageState extends State<ToneStudioPage> {
   _StudioTab _tab = _StudioTab.amount;
 
   PhotoPixels? _photo;
-  String? _photoPath;
   ui.Image? _original;
   ui.Image? _filtered;
   bool _showOriginal = false;
@@ -169,40 +171,20 @@ class _ToneStudioPageState extends State<ToneStudioPage> {
   }
 
   Future<void> _loadPhotos() async {
-    final data = await rootBundle.load(kTonePreviewAsset);
-    final bytes =
-        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
-    final sample = _StripPhoto(
-      S.get('tone.sample'),
-      () async => (bytes, null),
-      await PhotoPixels.decode(bytes, longestSide: _stripSide),
-    );
-    if (!mounted) return;
-    _strip.add(sample);
-    await _open(sample);
-
-    final resolve = widget.resolvePhoto;
-    if (resolve == null) return;
-    for (final item in widget.recentPhotos.take(_stripCount)) {
-      try {
-        final small = await PhotoPixels.decode(item.thumbnailBytes,
-            longestSide: _stripSide);
-        if (!mounted) return;
-        _strip.add(_StripPhoto(
-          '${S.get('tone.recent')} ${_strip.length}',
-          () async {
-            final path = await resolve(item.assetId);
-            if (path == null) throw const FileSystemException('Photo missing');
-            return (await File(path).readAsBytes(), path);
-          },
-          small,
-        ));
-      } catch (error, stackTrace) {
-        ErrorLogger.log('Recent photo thumbnail could not be opened',
-            error.runtimeType, stackTrace);
-      }
+    for (final (name, asset) in _examples) {
+      final data = await rootBundle.load(asset);
+      final bytes =
+          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+      final photo = _StripPhoto(
+        S.get('tone.example_$name'),
+        bytes,
+        await PhotoPixels.decode(bytes, longestSide: _stripSide),
+      );
+      if (!mounted) return;
+      _strip.add(photo);
+      if (_strip.length == 1) await _open(photo);
     }
-    if (mounted && _strip.length > 1) await _render();
+    await _render();
   }
 
   /// 고른 사진을 띠에도 놓아, 다른 사진을 보다가 다시 돌아올 수 있게 한다.
@@ -213,8 +195,8 @@ class _ToneStudioPageState extends State<ToneStudioPage> {
     try {
       final bytes = await File(file.path).readAsBytes();
       final photo = _StripPhoto(
-        S.get('tone.my_photo'),
-        () async => (bytes, file.path),
+        S.get('tone.mine'),
+        bytes,
         await PhotoPixels.decode(bytes, longestSide: _stripSide),
       );
       if (!mounted) return;
@@ -229,9 +211,9 @@ class _ToneStudioPageState extends State<ToneStudioPage> {
     if (identical(photo, _selected) || _opening != null) return;
     setState(() => _opening = photo);
     try {
-      final (bytes, path) = await photo.open();
       final version = ++_photoVersion;
-      final pixels = await PhotoPixels.decode(bytes, longestSide: _previewSide);
+      final pixels =
+          await PhotoPixels.decode(photo.bytes, longestSide: _previewSide);
       final original = await pixels.toImage();
       if (!mounted || version != _photoVersion) {
         original.dispose();
@@ -242,7 +224,6 @@ class _ToneStudioPageState extends State<ToneStudioPage> {
         _filtered?.dispose();
         _filtered = null;
         _photo = pixels;
-        _photoPath = path;
         _original = original;
         _selected = photo;
       });
@@ -354,12 +335,14 @@ class _ToneStudioPageState extends State<ToneStudioPage> {
     // 쓰임을 바꾸자마자 눌러도 바뀐 톤으로 저장되게 기다린다.
     await _estimating;
     if (!mounted) return;
-    Navigator.of(context).pop(ToneStudioResult(
+    final result = ToneStudioResult(
       tone: _tone,
       mix: _mix,
       roles: [..._roles],
-      previewPath: _photoPath,
-    ));
+      preview: _selected?.bytes,
+    );
+    final close = await widget.onDone?.call(result) ?? true;
+    if (close && mounted) Navigator.of(context).pop(result);
   }
 
   @override
@@ -403,7 +386,7 @@ class _ToneStudioPageState extends State<ToneStudioPage> {
               referenceIndex: _referenceIndex,
               onReference: (index) => setState(() => _referenceIndex = index),
               onRole: _setRole,
-              saveLabel: widget.saveLabel ?? S.get('create.btn_save'),
+              saveLabel: widget.saveLabel,
               onSave: _finish,
             ),
           ],

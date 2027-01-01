@@ -2,13 +2,13 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
-import '../../domain/models/filter_preset.dart';
 import '../theme/app_colors.dart';
 import 'pressable.dart';
 
 /// 정사각형 견본과 이름으로 된 필터 한 칸. 홈과 필터 목록이 같은 모양을 쓴다.
 class FilterTile extends StatelessWidget {
-  final FilterPreset preset;
+  final String name;
+  final Widget sample;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
 
@@ -17,7 +17,8 @@ class FilterTile extends StatelessWidget {
 
   const FilterTile({
     super.key,
-    required this.preset,
+    required this.name,
+    required this.sample,
     required this.onTap,
     this.onLongPress,
     this.action,
@@ -37,7 +38,7 @@ class FilterTile extends StatelessWidget {
     return Stack(
       children: [
         Pressable(
-          label: preset.name,
+          label: name,
           onTap: onTap,
           onLongPress: onLongPress,
           child: Column(
@@ -47,12 +48,12 @@ class FilterTile extends StatelessWidget {
                 aspectRatio: 1,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(16),
-                  child: FilterSample(path: preset.thumbnailPath),
+                  child: sample,
                 ),
               ),
               const SizedBox(height: 6),
               Text(
-                preset.name,
+                name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(

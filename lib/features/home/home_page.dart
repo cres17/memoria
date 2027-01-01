@@ -3,16 +3,17 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/l10n/app_locale.dart';
 import '../../core/l10n/strings.dart';
 import '../../core/error/error_handler.dart';
 import '../../core/remote_config/remote_config.dart';
 import '../../core/services/media_permission_service.dart';
 import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_motion.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../core/widgets/before_after_wipe.dart';
 import '../../core/widgets/filter_tile.dart';
+import '../../core/widgets/photo_access_row.dart';
 import '../../core/widgets/pressable.dart';
 import '../../data/repositories/filter_repository_impl.dart';
 import '../../domain/models/filter_preset.dart';
@@ -33,7 +34,9 @@ class HomePage extends StatefulWidget {
   /// 최근 사진을 읽는 곳. 비우면 기기의 사진 앱에서 읽는다.
   final RecentPhotoSource? recentPhotoSource;
 
-  const HomePage({super.key, this.recentPhotoSource});
+  final PhotoAccessGate? photoAccess;
+
+  const HomePage({super.key, this.recentPhotoSource, this.photoAccess});
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -41,14 +44,17 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   static const _recentCount = 12;
+  static const _accessRowHiddenKey = 'home_photo_access_row_hidden';
 
   FeatureFlagsService? _flags;
   // 홈을 여는 것만으로 권한을 묻지 않는다. 이미 허용한 사람에게만 보여 준다.
-  late final _recentSource = widget.recentPhotoSource ??
-      PhotoManagerRecentPhotoSource(
-        requestAccess: MediaPermissionService.currentRecentPhotoAccess,
-      );
+  late final _recentSource =
+      widget.recentPhotoSource ?? PhotoManagerRecentPhotoSource();
+  late final _photoAccess = widget.photoAccess ?? PhotoAccessGate();
   List<RecentPhotoItem> _recentPhotos = const [];
+  RecentPhotoLoadState _recentState = RecentPhotoLoadState.empty;
+  bool _hidesAccessRow = false;
+  late final AppLifecycleListener _lifecycle;
   bool _openingRecent = false;
   final _drafts = EditorDraftStore();
   EditorDraftSummary? _resumable;
@@ -62,11 +68,15 @@ class _HomePageState extends State<HomePage> {
     _loadOwnFilters();
     _loadRecentPhotos();
     EditorDraftStore.closed.addListener(_refresh);
+    // 시스템 설정에서 사진 접근을 바꾸고 돌아올 수 있다.
+    _lifecycle = AppLifecycleListener(onResume: _loadRecentPhotos);
+    unawaited(_loadAccessRow());
   }
 
   @override
   void dispose() {
     EditorDraftStore.closed.removeListener(_refresh);
+    _lifecycle.dispose();
     super.dispose();
   }
 
@@ -79,7 +89,29 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _loadRecentPhotos() async {
     final page = await _recentSource.loadRecent(size: _recentCount);
-    if (mounted) setState(() => _recentPhotos = page.items);
+    if (!mounted) return;
+    setState(() {
+      _recentPhotos = page.items;
+      _recentState = page.state;
+    });
+  }
+
+  Future<void> _loadAccessRow() async {
+    final preferences = await SharedPreferences.getInstance();
+    final hidden = preferences.getBool(_accessRowHiddenKey) ?? false;
+    if (mounted && hidden) setState(() => _hidesAccessRow = true);
+  }
+
+  Future<void> _hideAccessRow() async {
+    setState(() => _hidesAccessRow = true);
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool(_accessRowHiddenKey, true);
+  }
+
+  Future<void> _allowPhotos() async {
+    hapticLight();
+    await _photoAccess.allow();
+    if (mounted) await _loadRecentPhotos();
   }
 
   /// 최근 사진은 고르기 화면을 거치지 않고 바로 편집으로 연다.
@@ -166,7 +198,10 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _openToneImport() async {
     hapticMedium();
-    await context.pushNamed('createFilter');
+    final made = await context.pushNamed('createFilter');
+    if (!mounted) return;
+    // 만든 필터는 필터 탭에서 바로 보고 이름을 고치거나 지울 수 있다.
+    if (made != null) return context.goNamed('filters');
     await _loadOwnFilters();
   }
 
@@ -205,16 +240,11 @@ class _HomePageState extends State<HomePage> {
       toolbarHeight: 64,
       centerTitle: false,
       titleSpacing: 20,
-      title: const FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text(
-          'Memoria',
-          style: TextStyle(
-            fontSize: 28,
-            fontWeight: FontWeight.w800,
-            color: AppColors.textPrimary,
-          ),
-        ),
+      title: Image.asset(
+        'assets/icons/memoria-wordmark.png',
+        height: 28,
+        filterQuality: FilterQuality.medium,
+        semanticLabel: 'Memoria',
       ),
       actions: [
         Padding(
@@ -258,10 +288,14 @@ class _HomePageState extends State<HomePage> {
                   Expanded(
                     child: _InkTile(
                       title: S.get('home.batch'),
-                      picture: const _BatchDemo(),
+                      picture: const Icon(
+                        Icons.photo_library_outlined,
+                        size: 40,
+                        color: AppColors.accentOnDark,
+                      ),
                       onTap: () {
                         hapticMedium();
-                        context.pushNamed('batchApply', extra: true);
+                        pickPhotoAndEdit(context);
                       },
                     ),
                   ),
@@ -272,6 +306,13 @@ class _HomePageState extends State<HomePage> {
           if (_recentPhotos.isNotEmpty) ...[
             const SizedBox(height: 10),
             _buildRecentPhotos(),
+          ] else if (_recentState == RecentPhotoLoadState.denied &&
+              !_hidesAccessRow) ...[
+            const SizedBox(height: 10),
+            PhotoAccessRow(
+              onAllow: () => unawaited(_allowPhotos()),
+              onDismiss: () => unawaited(_hideAccessRow()),
+            ),
           ],
           if (summary != null) ...[
             const SizedBox(height: 10),
@@ -292,36 +333,57 @@ class _HomePageState extends State<HomePage> {
 
   Widget _buildRecentPhotos() {
     const size = 84.0;
+    final photos = _recentPhotos;
+    final limited = _recentState == RecentPhotoLoadState.limited;
     return SizedBox(
       height: size,
       child: ListView.separated(
         key: const ValueKey('home-recent'),
         scrollDirection: Axis.horizontal,
         clipBehavior: Clip.none,
-        itemCount: _recentPhotos.length,
+        itemCount: photos.length + (limited ? 1 : 0),
         separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (context, index) => Pressable(
-          key: ValueKey('home-recent-$index'),
-          label: '${S.get('tone.recent')} ${index + 1}',
-          onTap: () => unawaited(_openRecent(_recentPhotos[index])),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Image.memory(
-              _recentPhotos[index].thumbnailBytes,
-              width: size,
-              height: size,
-              fit: BoxFit.cover,
-              gaplessPlayback: true,
-              errorBuilder: (_, __, ___) => const ColoredBox(
-                color: AppColors.mintSoft,
-                child: SizedBox.square(dimension: size),
+        itemBuilder: (context, index) => index == photos.length
+            ? _buildMorePhotos(size)
+            : Pressable(
+                key: ValueKey('home-recent-$index'),
+                label: '${S.get('home.recent_photo')} ${index + 1}',
+                onTap: () => unawaited(_openRecent(_recentPhotos[index])),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.memory(
+                    _recentPhotos[index].thumbnailBytes,
+                    width: size,
+                    height: size,
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, __, ___) => const ColoredBox(
+                      color: AppColors.mintSoft,
+                      child: SizedBox.square(dimension: size),
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ),
-        ),
       ),
     );
   }
+
+  /// 일부 사진만 허용했을 때 줄 끝에 붙는, 보여 줄 사진을 더 고르는 칸.
+  Widget _buildMorePhotos(double size) => Pressable(
+        key: const ValueKey('home-recent-more'),
+        label: S.get('photo.access_more'),
+        onTap: () => unawaited(_allowPhotos()),
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: AppColors.mintSoft,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: const Icon(Icons.add_rounded,
+              size: 32, color: AppColors.textPrimary),
+        ),
+      );
 
   /// 필터를 먼저 고르고 사진을 고르는 길. 내가 만든 필터가 앞에 온다.
   Widget _buildFilters() {
@@ -415,79 +477,6 @@ class _InkTile extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Align(alignment: Alignment.centerRight, child: picture),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 사진 세 장이 차례로 같은 색이 되는 모습.
-class _BatchDemo extends StatefulWidget {
-  const _BatchDemo();
-
-  @override
-  State<_BatchDemo> createState() => _BatchDemoState();
-}
-
-class _BatchDemoState extends State<_BatchDemo> {
-  static const _photos = 3;
-
-  /// 세 장을 차례로 바꾸고 잠시 그대로 두었다가 되돌린다.
-  static const _steps = 12;
-
-  Timer? _timer;
-  int _step = 0;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _timer?.cancel();
-    _timer = AppMotion.reduced(context)
-        ? null
-        : Timer.periodic(const Duration(milliseconds: 420),
-            (_) => setState(() => _step = (_step + 1) % _steps));
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    const size = 46.0;
-    // 움직이지 않을 때는 앞의 한 장만 바뀌지 않은 모습으로 둔다.
-    final changed = _timer == null ? 2 : (_step - 2).clamp(0, _photos);
-    return ExcludeSemantics(
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 0; i < _photos; i++)
-              Padding(
-                padding: EdgeInsets.only(left: i == 0 ? 0 : 4),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: SizedBox.square(
-                    dimension: size,
-                    child: AnimatedSwitcher(
-                      duration: AppMotion.panel * 2,
-                      child: Image.asset(
-                        'assets/home/batch_${i + 1}'
-                        '${i < changed ? '_after' : ''}.jpg',
-                        key: ValueKey(i < changed),
-                        width: size,
-                        height: size,
-                        fit: BoxFit.cover,
-                        gaplessPlayback: true,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
           ],
         ),
       ),

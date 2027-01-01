@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/l10n/app_locale.dart';
 import '../../core/l10n/strings.dart';
@@ -8,9 +9,28 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/platform_utils.dart';
 
 const memoriaSupportUrl = 'https://github.com/cres17/memoria/issues';
+const memoriaPrivacyUrl =
+    'https://github.com/cres17/memoria/blob/main/docs/privacy-policy.md';
 
 class PrivacyPolicyPage extends StatelessWidget {
   const PrivacyPolicyPage({super.key});
+
+  Future<void> _openFullPolicy(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    var opened = false;
+    try {
+      opened = await launchUrl(Uri.parse(memoriaPrivacyUrl),
+          mode: LaunchMode.externalApplication);
+    } catch (_) {
+      // 열 수 있는 앱이 없으면 아래에서 알린다.
+    }
+    if (!opened) {
+      messenger.showSnackBar(SnackBar(
+        content: Text(S.get('common.open_failed')),
+        behavior: SnackBarBehavior.floating,
+      ));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +61,39 @@ class PrivacyPolicyPage extends StatelessWidget {
             body: S.get('privacy.diagnostics_body'),
           ),
           _Notice(text: S.get('privacy.release_note')),
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            onPressed: () => _openFullPolicy(context),
+            icon: const Icon(Icons.open_in_new_rounded),
+            label: Text(S.get('privacy.full')),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class TermsPage extends StatelessWidget {
+  const TermsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<Locale>(
+      valueListenable: localeNotifier,
+      builder: (context, _, __) => _InfoPage(
+        title: S.get('terms.title'),
+        children: [
+          for (final (icon, name) in const [
+            (Icons.photo_outlined, 'photos'),
+            (Icons.auto_fix_high_rounded, 'filters'),
+            (Icons.code_rounded, 'license'),
+            (Icons.info_outline_rounded, 'warranty'),
+          ])
+            _InfoSection(
+              icon: icon,
+              title: S.get('terms.${name}_title'),
+              body: S.get('terms.${name}_body'),
+            ),
         ],
       ),
     );

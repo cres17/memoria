@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, listEquals, visibleForTesting;
 import 'package:image/image.dart' as img;
@@ -46,6 +47,8 @@ class CreateFilterPreviewException implements Exception {
   @override
   String toString() => 'Generated filter preview could not be validated.';
 }
+
+const String kTonePreviewAsset = 'assets/images/summer_sapporo.jpg';
 
 abstract class CreateFilterGenerator {
   /// 참조 사진에서 읽은 톤을 필터로 저장한다.
@@ -342,19 +345,20 @@ abstract class RecentPhotoSource {
   Future<String?> resolveOriginalPath(String assetId);
 }
 
+/// 기기의 사진 앱에서 최근 사진을 읽는다. 권한을 묻지 않고, 허용되어 있을 때만 읽는다.
 class PhotoManagerRecentPhotoSource implements RecentPhotoSource {
   final Map<String, AssetEntity> _assetsById = {};
-  final Future<PhotoLibraryAccessState> Function() _requestAccess;
+  final Future<PhotoLibraryAccessState> Function() _checkAccess;
 
   PhotoManagerRecentPhotoSource({
-    Future<PhotoLibraryAccessState> Function()? requestAccess,
-  }) : _requestAccess =
-            requestAccess ?? MediaPermissionService.requestRecentPhotoAccess;
+    Future<PhotoLibraryAccessState> Function()? checkAccess,
+  }) : _checkAccess =
+            checkAccess ?? MediaPermissionService.currentRecentPhotoAccess;
 
   @override
   Future<RecentPhotoPage> loadRecent({int page = 0, int size = 30}) async {
     try {
-      final permission = await _requestAccess();
+      final permission = await _checkAccess();
       if (!permission.canReadLibrary) {
         return RecentPhotoPage(
           state: RecentPhotoLoadState.denied,
@@ -449,6 +453,17 @@ Future<bool> _isJpeg(File file) async {
   return listEquals(start, const [0xFF, 0xD8]);
 }
 
+/// 필터를 입혀 볼 사진을 파일로 둔다. 주지 않으면 앱의 예시 사진을 쓴다. 참조 사진에는 이미
+/// 톤이 들어 있어 쓰지 않는다.
+Future<String> writePreviewSample([Uint8List? photo]) async {
+  final bytes =
+      photo ?? Uint8List.sublistView(await rootBundle.load(kTonePreviewAsset));
+  final file =
+      File('${(await getTemporaryDirectory()).path}/filter_sample.jpg');
+  await file.writeAsBytes(bytes, flush: true);
+  return file.path;
+}
+
 abstract class CreateFilterPreviewRenderer {
   Future<String?> render(FilterPreset preset, String? sourcePath);
 }
@@ -505,18 +520,8 @@ Future<Uint8List> _renderInBackground(
           quality: 90,
         ));
 
-class CommittedFilterResult {
-  final FilterPreset preset;
-  final String previewPath;
-
-  const CommittedFilterResult({
-    required this.preset,
-    required this.previewPath,
-  });
-}
-
-/// Validates the sample render before adding a generated preset to the index.
-/// Any failure rolls back repository state and all generated temporary files.
+/// 만든 필터를 먼저 입혀 보고, 이름을 정한 뒤에 목록에 더한다.
+/// 어느 단계에서든 실패하면 만들어 둔 파일을 모두 지운다.
 class CreateFilterCommitTransaction {
   final FilterRepository repository;
   final CreateFilterPreviewRenderer previewRenderer;
@@ -526,31 +531,31 @@ class CreateFilterCommitTransaction {
     required this.previewRenderer,
   });
 
-  Future<CommittedFilterResult> commit({
+  /// 필터를 입힌 사진의 경로. 아직 목록에는 더하지 않는다.
+  Future<String> preview({
     required FilterPreset preset,
     required String? sourcePath,
     bool Function()? isCancelled,
   }) async {
-    String? previewPath;
+    String? path;
     try {
       _throwIfCancelled(isCancelled);
-      previewPath = await previewRenderer.render(preset, sourcePath);
+      path = await previewRenderer.render(preset, sourcePath);
       _throwIfCancelled(isCancelled);
-      if (previewPath == null || !await File(previewPath).exists()) {
+      if (path == null || !await File(path).exists()) {
         throw const CreateFilterPreviewException();
       }
-      _throwIfCancelled(isCancelled);
+      return path;
+    } catch (_) {
+      await rollback(preset, previewPath: path);
+      rethrow;
+    }
+  }
+
+  Future<void> save(FilterPreset preset, {String? previewPath}) async {
+    try {
       await repository.savePreset(preset);
-      // Cancellation may arrive while the repository write is in flight. In
-      // that case compensate the completed write instead of exposing a preset
-      // whose success UI was never reached.
-      _throwIfCancelled(isCancelled);
-      return CommittedFilterResult(
-        preset: preset,
-        previewPath: previewPath,
-      );
-    } catch (error) {
-      // Preserve the original commit failure after compensating cleanup.
+    } catch (_) {
       await rollback(preset, previewPath: previewPath);
       rethrow;
     }

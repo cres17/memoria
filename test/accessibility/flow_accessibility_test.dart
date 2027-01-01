@@ -79,9 +79,12 @@ void main() {
       tester,
       Scaffold(
         // 편집 화면은 이 판을 어두운 바탕 위에 올린다.
-        body: const ColoredBox(
+        body: ColoredBox(
           color: EditorColors.panel,
-          child: AfterSaveSheet(canApplyToMore: true),
+          child: AfterSaveSheet(
+            canApplyToMore: true,
+            onSavePreset: (_) async {},
+          ),
         ),
         bottomNavigationBar: MainBottomBar(
           inFilters: false,

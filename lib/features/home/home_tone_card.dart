@@ -10,7 +10,7 @@ import '../../core/theme/app_motion.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../core/widgets/pressable.dart';
 
-/// 톤 가져오기를 홈에서 바로 해 보는 칸.
+/// 필터 만들기를 홈에서 바로 해 보는 칸.
 ///
 /// 아래의 예시 사진을 누르면 그 사진의 색이 점으로 올라가 위의 사진을 물들인다. 처음에는
 /// 저절로 차례차례 바뀌고, 한 번 누른 뒤에는 누른 대로만 바뀐다. 사진은 모두 앱이 실제로
@@ -132,7 +132,7 @@ class _HomeToneCardState extends State<HomeToneCard>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            S.get('home.tone'),
+            S.get('home.tone_make'),
             style: const TextStyle(
               fontSize: 18,
               height: 1.3,
@@ -152,15 +152,9 @@ class _HomeToneCardState extends State<HomeToneCard>
           const SizedBox(height: 10),
           LayoutBuilder(builder: (_, constraints) => _demo(constraints)),
           const SizedBox(height: 14),
-          FilledButton.icon(
+          _ToneButton(
             key: const ValueKey('home-tone'),
-            onPressed: widget.onStart,
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.accentOnDark,
-              foregroundColor: EditorColors.onAccent,
-            ),
-            icon: const Icon(Icons.add_photo_alternate_rounded),
-            label: Text(S.get('home.tone_start')),
+            onTap: widget.onStart,
           ),
         ],
       ),
@@ -275,6 +269,140 @@ class _HomeToneCardState extends State<HomeToneCard>
       ),
     );
   }
+}
+
+/// 톤 가져오기 단추. 주황 바탕 위로 필름에 비친 빛처럼 밝고 짙은 주황이 천천히 흐른다.
+/// 누르면 빛이 손가락이 닿은 자리로 모인다.
+class _ToneButton extends StatefulWidget {
+  final VoidCallback onTap;
+
+  const _ToneButton({super.key, required this.onTap});
+
+  @override
+  State<_ToneButton> createState() => _ToneButtonState();
+}
+
+class _ToneButtonState extends State<_ToneButton>
+    with TickerProviderStateMixin {
+  late final _drift = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 9),
+    value: 0.1,
+  );
+  late final _gather = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 360),
+    reverseDuration: const Duration(milliseconds: 700),
+  );
+  final _finger = ValueNotifier(Offset.zero);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AppMotion.reduced(context)) {
+      _drift.stop();
+    } else if (!_drift.isAnimating) {
+      unawaited(_drift.repeat());
+    }
+  }
+
+  @override
+  void dispose() {
+    _drift.dispose();
+    _gather.dispose();
+    _finger.dispose();
+    super.dispose();
+  }
+
+  void _press(PointerDownEvent event) {
+    _finger.value = event.localPosition;
+    if (!AppMotion.reduced(context)) unawaited(_gather.forward());
+  }
+
+  void _release(PointerEvent _) => unawaited(_gather.reverse());
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: _press,
+      onPointerMove: (event) => _finger.value = event.localPosition,
+      onPointerUp: _release,
+      onPointerCancel: _release,
+      child: Pressable(
+        onTap: widget.onTap,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          // 쉬지 않고 움직이므로 이 단추만 따로 다시 그리게 한다.
+          child: RepaintBoundary(
+            child: CustomPaint(
+              painter: _FilmLight(_drift, _gather, _finger),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 58),
+                alignment: Alignment.center,
+                padding: const EdgeInsets.all(12),
+                child: Text(
+                  S.get('home.tone'),
+                  style: const TextStyle(
+                    fontSize: 19,
+                    height: 1.3,
+                    fontWeight: FontWeight.w800,
+                    color: EditorColors.onAccent,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FilmLight extends CustomPainter {
+  /// 빛마다의 색, 크기(단추 너비의 몇 배), 한 바퀴 동안 오가는 횟수, 시작하는 자리.
+  static const _lights = [
+    (Color(0xFFFF7A26), 0.50, 1, 0.0),
+    (Color(0xFFFFCE93), 0.42, 1, 0.45),
+    (Color(0xFFFFE3BF), 0.24, 2, 0.2),
+  ];
+
+  final Animation<double> drift;
+  final Animation<double> gather;
+  final ValueNotifier<Offset> finger;
+
+  _FilmLight(this.drift, this.gather, this.finger)
+      : super(repaint: Listenable.merge([drift, gather, finger]));
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final area = Offset.zero & size;
+    canvas.drawRect(area, Paint()..color = AppColors.accentOnDark);
+    final pull = AppMotion.easeOut.transform(gather.value);
+    for (final (color, scale, turns, start) in _lights) {
+      final angle = 2 * math.pi * (drift.value * turns + start);
+      final free = Offset(
+        size.width * (0.5 + 0.52 * math.sin(angle)),
+        size.height * (0.5 + 0.55 * math.cos(angle)),
+      );
+      final center = Offset.lerp(free, finger.value, pull * 0.9)!;
+      final radius = size.width * scale * (1 + pull * 0.25);
+      canvas.drawRect(
+        area,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [
+              color.withValues(alpha: 0.9),
+              color.withValues(alpha: 0.45),
+              color.withValues(alpha: 0),
+            ],
+            stops: const [0, 0.45, 1],
+          ).createShader(Rect.fromCircle(center: center, radius: radius)),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_FilmLight old) => false;
 }
 
 /// 고른 사진에서 위의 사진을 가리키는 화살표와, 그 사진의 색이 올라가는 점.

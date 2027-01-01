@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:memoria/domain/models/adjust_params.dart';
 import 'package:memoria/domain/models/filter_preset.dart';
 import 'package:memoria/domain/repositories/filter_repository.dart';
 import 'package:memoria/features/create_filter/create_filter_page.dart';
@@ -25,6 +26,7 @@ void main() {
   late Directory tempDirectory;
   late File sourceImage;
   late File secondSourceImage;
+  FilterPreset? opened;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -66,19 +68,36 @@ void main() {
     CreateFilterReferenceAnalyzer? referenceAnalyzer,
     List<String>? recentPaths,
   }) async {
+    opened = null;
     await tester.pumpWidget(
       MaterialApp(
-        home: CreateFilterPage(
-          generator: generator,
-          repository: repository,
-          previewRenderer: previewRenderer,
-          referenceAnalyzer: referenceAnalyzer ?? const _SampleAnalyzer(),
-          loadAdServices: false,
-          recentPhotoSource:
-              _FixedRecentPhotoSource(recentPaths ?? [sourceImage.path]),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                opened = await Navigator.of(context).push<FilterPreset>(
+                  MaterialPageRoute(
+                    builder: (_) => CreateFilterPage(
+                      generator: generator,
+                      repository: repository,
+                      previewRenderer: previewRenderer,
+                      referenceAnalyzer:
+                          referenceAnalyzer ?? const _SampleAnalyzer(),
+                      loadAdServices: false,
+                      recentPhotoSource: _FixedRecentPhotoSource(
+                          recentPaths ?? [sourceImage.path]),
+                    ),
+                  ),
+                );
+              },
+              child: const Text('열기'),
+            ),
+          ),
         ),
       ),
     );
+    await tester.tap(find.text('열기'));
+    await tester.pumpAndSettle();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
@@ -88,11 +107,7 @@ void main() {
     await tester.pump();
     await tester.tap(recentImage);
     await tester.pump();
-
-    final nameField = find.byType(TextField);
-    expect(nameField, findsOneWidget);
-    await tester.enterText(nameField, '화이트박스 필터');
-    await tester.pump();
+    expect(find.byType(TextField), findsNothing, reason: '이름은 다 만든 뒤에 짓는다');
   }
 
   Future<void> openStudio(WidgetTester tester) async {
@@ -105,10 +120,11 @@ void main() {
 
   Future<void> startGeneration(WidgetTester tester) async {
     await openStudio(tester);
-    final generate = find.text('필터 저장');
-    await tester.ensureVisible(generate);
-    await tester.tap(generate);
-    await tester.pumpAndSettle();
+    await tester.tap(find.text('필터 만들기'));
+    // 만드는 동안에는 색이 계속 떨어져 pumpAndSettle이 끝나지 않는다.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('필터를 만들고 있어요'), findsOneWidget);
   }
 
   testWidgets('CF-14 user cancel returns to idle without saving a preset',
@@ -127,12 +143,86 @@ void main() {
 
     await tester.tap(find.text('취소'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 400));
 
     expect(generator.cancelCount, 1);
     expect(repository.savedIds, isEmpty);
-    expect(find.text('필터 생성을 취소했어요.'), findsOneWidget);
-    expect(find.text('톤 맞추기'), findsOneWidget);
+    expect(find.text('필터 만들기를 취소했어요.'), findsOneWidget);
+    expect(find.byType(ToneStudioPage), findsOneWidget,
+        reason: '맞추던 톤에서 이어 간다');
+  });
+
+  testWidgets('다 만들면 이름을 지어 저장하고, 그 필터를 들고 돌아간다', (tester) async {
+    final generator = _PendingGenerator();
+    final repository = _MemoryRepository();
+    await pumpPage(
+      tester,
+      generator: generator,
+      repository: repository,
+      previewRenderer: _FilePreviewRenderer('${tempDirectory.path}/after.jpg'),
+    );
+    Future<void> make() async {
+      await tester.tap(find.text('필터 만들기'));
+      await tester.pump();
+      for (var i = 0; i < 40 && generator.waiting == false; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      final folder = Directory('${tempDirectory.path}/filters/made')
+        ..createSync(recursive: true);
+      final lut = File('${folder.path}/lut.bin')..writeAsBytesSync([1]);
+      generator.finish({
+        'presetId': 'made',
+        'lutPath': lut.path,
+        'thumbnailPath': lut.path,
+        'defaultParams': AdjustParams.zero.toJson(),
+      });
+      for (var i = 0;
+          i < 100 && find.text('필터가 완성됐어요').evaluate().isEmpty;
+          i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 30)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('필터가 완성됐어요'), findsOneWidget);
+    }
+
+    await openStudio(tester);
+    await make();
+    expect(repository.savedIds, isEmpty, reason: '저장을 누르기 전에는 남지 않는다');
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        '웜 필름');
+
+    // 다시 맞추러 가면 만든 것은 버리고 맞추던 화면으로 돌아간다.
+    await tester.tap(find.text('톤 다시 맞추기'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ToneStudioPage), findsOneWidget);
+    final folder = Directory('${tempDirectory.path}/filters/made');
+    for (var i = 0; i < 40 && folder.existsSync(); i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pump();
+    }
+    expect(folder.existsSync(), isFalse);
+
+    await make();
+    await tester.enterText(find.byType(TextField), '  ');
+    await tester.pump();
+    expect(
+        tester
+            .widget<FilledButton>(find.byKey(const ValueKey('filter-save')))
+            .onPressed,
+        isNull);
+    await tester.enterText(find.byType(TextField), ' 저녁 산책 ');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('filter-save')));
+    await tester.pumpAndSettle();
+    expect(repository.saved.single.name, '저녁 산책');
+    expect(opened?.name, '저녁 산책');
+    expect(find.byType(CreateFilterPage), findsNothing);
+    expect(find.text('‘저녁 산책’ 필터를 저장했어요.'), findsOneWidget);
   });
 
   testWidgets('사진을 여러 번에 나누어 모으고 한 장씩 뺄 수 있다', (tester) async {
@@ -196,8 +286,9 @@ void main() {
     await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 800)));
     await tester.pump();
-    await tester.tap(find.text('필터 저장'));
-    await tester.pumpAndSettle();
+    await tester.tap(find.text('필터 만들기'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
 
     final request = generator.request!;
     expect(request.mix, const ToneMix(light: 2, color: 2, saturation: 2));
@@ -205,21 +296,7 @@ void main() {
     expect(request.tone.weights, [0.75, 0.25]);
     await generator.cancel();
     await tester.pump();
-  });
-
-  testWidgets('참조로 고른 사진은 입혀 볼 사진에서 뺀다', (tester) async {
-    await pumpPage(
-      tester,
-      generator: _PendingGenerator(),
-      repository: _MemoryRepository(),
-      previewRenderer: const _NullPreviewRenderer(),
-      recentPaths: [sourceImage.path, secondSourceImage.path],
-    );
-    await openStudio(tester);
-    final studio = tester.widget<ToneStudioPage>(find.byType(ToneStudioPage));
-    expect(studio.referencePaths, [sourceImage.path]);
-    expect([for (final photo in studio.recentPhotos) photo.assetId],
-        [secondSourceImage.path]);
+    await tester.pump(const Duration(milliseconds: 400));
   });
 
   testWidgets('톤 맞추기에서 돌아오면 필터를 만들지 않는다', (tester) async {
@@ -358,7 +435,7 @@ void main() {
     expect(find.byKey(card), findsNothing);
   });
 
-  testWidgets('원본에 적힌 카메라 톤을 보여 주고 이름으로 권한다', (tester) async {
+  testWidgets('원본에 적힌 카메라 톤을 보여 준다', (tester) async {
     final analyzer = _ControlledReferenceAnalyzer();
     await pumpPage(
       tester,
@@ -368,7 +445,6 @@ void main() {
       referenceAnalyzer: analyzer,
       recentPaths: [sourceImage.path],
     );
-    await tester.enterText(find.byType(TextField), '');
     analyzer.complete(
       0,
       CreateFilterReferenceAnalysis(
@@ -386,50 +462,6 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        'Classic Chrome');
-  });
-
-  testWidgets('직접 지은 이름은 두고 제안한 이름만 톤을 따라 바뀐다', (tester) async {
-    final analyzer = _ControlledReferenceAnalyzer();
-    await pumpPage(
-      tester,
-      generator: _PendingGenerator(),
-      repository: _MemoryRepository(),
-      previewRenderer: const _NullPreviewRenderer(),
-      referenceAnalyzer: analyzer,
-      recentPaths: [sourceImage.path, secondSourceImage.path],
-    );
-    String name() =>
-        tester.widget<TextField>(find.byType(TextField)).controller!.text;
-    CreateFilterReferenceAnalysis tone(ToneTag tag) =>
-        CreateFilterReferenceAnalysis(
-          palette: const [Colors.blue],
-          tags: [tag],
-          tone: _outlierTone,
-        );
-
-    analyzer.complete(0, tone(ToneTag.cool));
-    await tester.pump();
-    expect(name(), '화이트박스 필터');
-    expect(find.text('사진 1장은 톤이 달라 적게 반영해요.'), findsOneWidget);
-
-    await tester.enterText(find.byType(TextField), '');
-    final second = find.byKey(const ValueKey('recent-photo-1'));
-    await tester.ensureVisible(second);
-    await tester.tap(second);
-    await tester.pump();
-    analyzer.complete(1, tone(ToneTag.warm));
-    await tester.pump();
-    expect(name(), '웜 필름');
-
-    await tester.ensureVisible(second);
-    await tester.pump();
-    await tester.tap(second);
-    await tester.pump();
-    analyzer.complete(2, tone(ToneTag.mono));
-    await tester.pump();
-    expect(name(), '모노 필름');
   });
 }
 
@@ -467,6 +499,10 @@ class _PendingGenerator implements CreateFilterGenerator {
   int cancelCount = 0;
   ToneFilterRequest? request;
 
+  bool get waiting => _completer?.isCompleted == false;
+
+  void finish(Map<String, dynamic> result) => _completer!.complete(result);
+
   @override
   Future<Map<String, dynamic>> generateStyle(
     ToneFilterRequest request, {
@@ -497,12 +533,6 @@ class _PendingGenerator implements CreateFilterGenerator {
     }
   }
 }
-
-/// 다섯 장 가운데 한 장만 톤이 다른 경우.
-final _outlierTone = ReferenceTone.estimate([
-  for (var i = 1; i <= 4; i++) toneSample(i),
-  toneSample(9, grade: (r, g, b) => [r * 0.10, g * 0.22, 0.25 + b * 0.75]),
-]);
 
 /// 고른 사진 수만큼 작은 장면을 만들어 돌려준다.
 class _SampleAnalyzer implements CreateFilterReferenceAnalyzer {
@@ -540,6 +570,18 @@ class _NullPreviewRenderer implements CreateFilterPreviewRenderer {
   Future<String?> render(FilterPreset preset, String? sourcePath) async => null;
 }
 
+class _FilePreviewRenderer implements CreateFilterPreviewRenderer {
+  final String path;
+
+  const _FilePreviewRenderer(this.path);
+
+  @override
+  Future<String?> render(FilterPreset preset, String? sourcePath) async {
+    File(path).writeAsBytesSync(img.encodeJpg(toneScene(1)));
+    return path;
+  }
+}
+
 class _ControlledReferenceAnalyzer implements CreateFilterReferenceAnalyzer {
   final calls = <List<String>>[];
   final _completers = <Completer<CreateFilterReferenceAnalysis>>[];
@@ -558,16 +600,18 @@ class _ControlledReferenceAnalyzer implements CreateFilterReferenceAnalyzer {
 }
 
 class _MemoryRepository implements FilterRepository {
-  final List<String> savedIds = [];
+  final List<FilterPreset> saved = [];
+
+  List<String> get savedIds => [for (final preset in saved) preset.id];
 
   @override
   Future<void> savePreset(FilterPreset preset) async {
-    savedIds.add(preset.id);
+    saved.add(preset);
   }
 
   @override
   Future<void> deletePreset(String id) async {
-    savedIds.remove(id);
+    saved.removeWhere((preset) => preset.id == id);
   }
 
   @override
