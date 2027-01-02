@@ -294,6 +294,23 @@ void main() {
     expect(tester.hasRunningAnimations, isFalse);
   });
 
+  testWidgets('필터 사진 위에서 밀어도 필터 줄이 옆으로 넘어간다', (tester) async {
+    await openHome(tester);
+    final row = find.byKey(const ValueKey('home-filters'));
+    await tester.ensureVisible(row);
+    await tester.pump();
+    final position = tester
+        .state<ScrollableState>(
+            find.descendant(of: row, matching: find.byType(Scrollable)))
+        .position;
+    await tester.dragFrom(
+        tester.getTopLeft(row) + const Offset(200, 70), const Offset(-180, 0));
+    await tester.pump();
+    expect(position.pixels, greaterThan(100));
+    expect(find.byType(EditorPage), findsNothing);
+    await close(tester);
+  });
+
   testWidgets('필터를 먼저 고르면 그 필터를 입힌 채로 편집이 열린다', (tester) async {
     await openHome(tester);
     await tester.ensureVisible(find.text('Provia'));

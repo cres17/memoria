@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -11,6 +10,7 @@ import '../../core/theme/app_motion.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../core/widgets/name_dialog.dart' show kLookNameLength;
 import '../../domain/models/filter_preset.dart';
+import 'tone_bloom.dart';
 
 /// 만들었지만 아직 저장하지 않은 필터.
 class MadeFilter {
@@ -58,6 +58,9 @@ class FilterMakingPage extends StatefulWidget {
   /// 톤을 가져온 사진과 거기서 뽑은 색.
   final List<String> photoPaths;
   final List<Color> palette;
+
+  /// 만드는 동안 물들일 사진. 결과를 입혀 볼 사진과 같은 것을 준다.
+  final ImageProvider sample;
   final String suggestedName;
 
   /// 만드는 동안과 다 만든 뒤의 제목. 없으면 새로 만든다는 말을 쓴다.
@@ -74,6 +77,7 @@ class FilterMakingPage extends StatefulWidget {
     super.key,
     required this.photoPaths,
     required this.palette,
+    required this.sample,
     required this.suggestedName,
     this.makingLabel,
     this.madeLabel,
@@ -98,7 +102,6 @@ class _FilterMakingPageState extends State<FilterMakingPage> {
   MadeFilter? _made;
   bool _saving = false;
   bool _saved = false;
-  bool _showOriginal = false;
 
   @override
   void initState() {
@@ -123,8 +126,8 @@ class _FilterMakingPageState extends State<FilterMakingPage> {
   }
 
   Future<void> _cleanUp(MadeFilter made) async {
-    await FileImage(File(made.previewPath)).evict();
-    await FileImage(File(made.sourcePath)).evict();
+    await ToneBloom.picture(made.previewPath).evict();
+    await ToneBloom.picture(made.sourcePath).evict();
     if (!_saved) return widget.discard(made);
     try {
       await File(made.previewPath).delete();
@@ -138,6 +141,14 @@ class _FilterMakingPageState extends State<FilterMakingPage> {
     final shown = Stopwatch()..start();
     try {
       final made = await widget.make(_making);
+      if (!mounted) return widget.discard(made);
+      // 결과가 퍼져 나올 때 빈 그림이 보이지 않도록 미리 불러 둔다.
+      for (final path in [made.sourcePath, made.previewPath]) {
+        if (mounted) {
+          await precacheImage(ToneBloom.picture(path), context,
+              onError: (_, __) {});
+        }
+      }
       if (!mounted) return widget.discard(made);
       _making.report(_making.stage, 1);
       final left = _shortest - shown.elapsed;
@@ -197,64 +208,156 @@ class _FilterMakingPageState extends State<FilterMakingPage> {
       child: Scaffold(
         backgroundColor: AppColors.cloudPure,
         body: SafeArea(
-          child: AnimatedSwitcher(
-            duration: AppMotion.duration(context, AppMotion.panel),
-            child: made == null ? _makingView() : _namingView(made),
+          child: Column(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+                  child: _body(made),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: made == null ? [_cancelButton()] : _saveButtons(),
+                ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  Widget _makingView() {
-    return Padding(
-      key: const ValueKey('filter-making'),
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-      child: Column(
-        children: [
-          Expanded(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: ListenableBuilder(
-                listenable: _making,
-                builder: (_, __) => _PouringTone(
-                  photoPaths: widget.photoPaths,
-                  colors: widget.palette,
-                  progress: _making.progress,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
-          Text(
-            widget.makingLabel ?? S.get('create.making'),
-            textAlign: TextAlign.center,
+  /// 만드는 동안 보던 그림이 그대로 결과가 되도록, 제목과 그림은 자리를 옮기지 않는다.
+  Widget _body(MadeFilter? made) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            made == null
+                ? widget.makingLabel ?? S.get('create.making')
+                : widget.madeLabel ?? S.get('create.made'),
             style: const TextStyle(
-              fontSize: 24,
+              fontSize: 26,
               height: 1.3,
               fontWeight: FontWeight.w800,
               color: AppColors.textPrimary,
             ),
           ),
-          const SizedBox(height: 6),
-          ListenableBuilder(
-            listenable: _making,
-            builder: (_, __) => Text(
+        ),
+        const SizedBox(height: 16),
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: ToneBloom(
+              sample: widget.sample,
+              photoPaths: widget.photoPaths,
+              colors: widget.palette,
+              progress: () => _making.progress,
+              result: made == null
+                  ? null
+                  : (source: made.sourcePath, preview: made.previewPath),
+            ),
+          ),
+        ),
+        AnimatedSwitcher(
+          duration: AppMotion.duration(context, AppMotion.panel),
+          switchInCurve: AppMotion.easeOut,
+          layoutBuilder: (current, previous) => Stack(
+            alignment: Alignment.topCenter,
+            children: [...previous, if (current != null) current],
+          ),
+          child: made == null ? _progress() : _nameField(made),
+        ),
+      ],
+    );
+  }
+
+  Widget _progress() {
+    final colors = widget.palette.length < 2
+        ? const [AppColors.accentOnDark, AppColors.oceanFoam]
+        : widget.palette;
+    return Padding(
+      key: const ValueKey('filter-making'),
+      padding: const EdgeInsets.only(top: 22),
+      child: ListenableBuilder(
+        listenable: _making,
+        builder: (_, __) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ExcludeSemantics(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(99),
+                child: ColoredBox(
+                  color: AppColors.cloudVeil,
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: _making.progress),
+                    duration: AppMotion.duration(
+                        context, const Duration(milliseconds: 600)),
+                    curve: AppMotion.easeOut,
+                    builder: (_, filled, __) => FractionallySizedBox(
+                      alignment: Alignment.centerLeft,
+                      widthFactor: filled.clamp(0.0, 1.0),
+                      child: Container(
+                        height: 12,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(99),
+                          gradient: LinearGradient(colors: colors),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
               '${_making.stage} ${(_making.progress * 100).round()}%',
-              textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 16,
+                height: 1.4,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _nameField(MadeFilter made) {
+    return Padding(
+      key: const ValueKey('filter-naming'),
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (made.note case final note?)
+            Text(
+              note,
+              style: const TextStyle(
+                fontSize: 15,
                 height: 1.4,
                 color: AppColors.textSecondary,
               ),
             ),
-          ),
-          const SizedBox(height: 28),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton(
-              onPressed: _making.cancelled ? null : _cancel,
-              child: Text(S.get('common.cancel')),
+          const SizedBox(height: 12),
+          TextField(
+            key: const ValueKey('filter-name'),
+            controller: _name,
+            maxLength: kLookNameLength,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _save(),
+            scrollPadding: const EdgeInsets.all(40),
+            decoration: InputDecoration(
+              labelText: S.get('create.name_label'),
+              hintText: S.get('create.name_hint'),
+              suffixIcon: const Icon(Icons.edit_outlined),
             ),
           ),
         ],
@@ -262,314 +365,24 @@ class _FilterMakingPageState extends State<FilterMakingPage> {
     );
   }
 
-  Widget _namingView(MadeFilter made) {
-    return Column(
-      key: const ValueKey('filter-naming'),
-      children: [
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  widget.madeLabel ?? S.get('create.made'),
-                  style: const TextStyle(
-                    fontSize: 26,
-                    height: 1.3,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                _preview(made),
-                if (made.note case final note?) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    note,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      height: 1.4,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 24),
-                TextField(
-                  key: const ValueKey('filter-name'),
-                  controller: _name,
-                  maxLength: kLookNameLength,
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _save(),
-                  scrollPadding: const EdgeInsets.all(40),
-                  decoration: InputDecoration(
-                    labelText: S.get('create.name_label'),
-                    hintText: S.get('create.name_hint'),
-                    suffixIcon: const Icon(Icons.edit_outlined),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ListenableBuilder(
-                listenable: _name,
-                builder: (_, __) => FilledButton(
-                  key: const ValueKey('filter-save'),
-                  onPressed:
-                      _saving || _name.text.trim().isEmpty ? null : _save,
-                  child: Text(widget.saveLabel),
-                ),
-              ),
-              const SizedBox(height: 10),
-              OutlinedButton(
-                onPressed: _saving ? null : () => Navigator.of(context).pop(),
-                child: Text(widget.againLabel),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _preview(MadeFilter made) {
-    void compare(bool value) => setState(() => _showOriginal = value);
-    return Semantics(
-      image: true,
-      label: S.get('tone.preview'),
-      hint: S.get('tone.hold'),
-      child: Listener(
-        onPointerDown: (_) => compare(true),
-        onPointerUp: (_) => compare(false),
-        onPointerCancel: (_) => compare(false),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: AspectRatio(
-            aspectRatio: 1,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                for (final path in [made.sourcePath, made.previewPath])
-                  if (path == made.sourcePath || !_showOriginal)
-                    Image.file(
-                      File(path),
-                      fit: BoxFit.cover,
-                      cacheWidth: 1280,
-                      gaplessPlayback: true,
-                      errorBuilder: (_, __, ___) =>
-                          const ColoredBox(color: AppColors.mintSoft),
-                    ),
-                Positioned(
-                  left: 12,
-                  bottom: 12,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.5),
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 7),
-                      child: Text(
-                        S.get(_showOriginal ? 'tone.original' : 'tone.hold'),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 고른 사진에서 색이 떨어져 아래의 필터 칸을 채운다. 찬 높이가 실제로 만든 정도다.
-class _PouringTone extends StatefulWidget {
-  final List<String> photoPaths;
-  final List<Color> colors;
-  final double progress;
-
-  const _PouringTone({
-    required this.photoPaths,
-    required this.colors,
-    required this.progress,
-  });
-
-  @override
-  State<_PouringTone> createState() => _PouringToneState();
-}
-
-class _PouringToneState extends State<_PouringTone>
-    with SingleTickerProviderStateMixin {
-  static const _photo = 150.0, _gap = 96.0, _jar = 150.0, _width = 300.0;
-
-  late final _fall = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1300),
-  );
-
-  List<Color> get _colors => widget.colors.isEmpty
-      ? const [AppColors.accentOnDark, AppColors.oceanFoam]
-      : widget.colors;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (AppMotion.reduced(context)) {
-      _fall.stop();
-    } else if (!_fall.isAnimating) {
-      unawaited(_fall.repeat());
-    }
-  }
-
-  @override
-  void dispose() {
-    _fall.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final photos = widget.photoPaths.take(3).toList();
-    final spread = photos.length == 1 ? 0.0 : 62.0;
-    return ExcludeSemantics(
-      child: SizedBox(
-        width: _width,
-        height: _photo + _gap + _jar,
-        child: Stack(
-          children: [
-            if (photos.isEmpty)
-              const Positioned(
-                left: (_width - _photo) / 2,
-                width: _photo,
-                height: _photo,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: AppColors.oceanBlue,
-                    borderRadius: BorderRadius.all(Radius.circular(22)),
-                  ),
-                  child: Icon(Icons.content_paste_rounded,
-                      size: 56, color: AppColors.oceanFoam),
-                ),
-              ),
-            for (final (i, path) in photos.indexed)
-              Positioned(
-                top: 0,
-                left: (_width - _photo) / 2 +
-                    (i - (photos.length - 1) / 2) * spread,
-                width: _photo,
-                height: _photo,
-                child: DecoratedBox(
-                  position: DecorationPosition.foreground,
-                  decoration: BoxDecoration(
-                    border: Border.all(color: AppColors.cloudPure, width: 4),
-                    borderRadius: BorderRadius.circular(22),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(22),
-                    child: Image.file(
-                      File(path),
-                      fit: BoxFit.cover,
-                      cacheWidth: 480,
-                      errorBuilder: (_, __, ___) =>
-                          const ColoredBox(color: AppColors.mintSoft),
-                    ),
-                  ),
-                ),
-              ),
-            Positioned(
-              left: (_width - _jar) / 2,
-              top: _photo + _gap,
-              width: _jar,
-              height: _jar,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(28),
-                child: ColoredBox(
-                  color: AppColors.cloudVeil,
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: widget.progress),
-                    duration: AppMotion.duration(
-                        context, const Duration(milliseconds: 700)),
-                    curve: AppMotion.easeOut,
-                    builder: (_, filled, child) => Align(
-                      alignment: Alignment.bottomCenter,
-                      child: ClipRect(
-                        child: Align(
-                          alignment: Alignment.bottomCenter,
-                          heightFactor: filled.clamp(0.0, 1.0),
-                          child: child,
-                        ),
-                      ),
-                    ),
-                    child: SizedBox.square(
-                      dimension: _jar,
-                      child: Column(
-                        children: [
-                          for (final color in _colors.reversed)
-                            Expanded(
-                              child: ColoredBox(
-                                color: color,
-                                child: const SizedBox.expand(),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            if (!AppMotion.reduced(context))
-              Positioned(
-                left: 0,
-                right: 0,
-                top: _photo,
-                height: _gap,
-                child: CustomPaint(painter: _Drops(_fall, _colors)),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Drops extends CustomPainter {
-  final Animation<double> fall;
-  final List<Color> colors;
-
-  _Drops(this.fall, this.colors) : super(repaint: fall);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final ring = Paint()..color = AppColors.cloudPure;
-    for (final (i, color) in colors.indexed) {
-      final t = (fall.value + i / colors.length) % 1;
-      // 떨어질수록 빨라지고, 양 끝에서는 작아져 사진과 칸 사이를 드나든다.
-      final center = Offset(
-        size.width / 2 + (i - (colors.length - 1) / 2) * 20,
-        size.height * t * t,
+  Widget _cancelButton() => OutlinedButton(
+        onPressed: _making.cancelled ? null : _cancel,
+        child: Text(S.get('common.cancel')),
       );
-      final radius = 11 * math.min<double>(1, math.sin(math.pi * t) * 2.4);
-      canvas
-        ..drawCircle(center, radius + 2, ring)
-        ..drawCircle(center, radius, Paint()..color = color);
-    }
-  }
 
-  @override
-  bool shouldRepaint(_Drops old) => old.colors != colors;
+  List<Widget> _saveButtons() => [
+        ListenableBuilder(
+          listenable: _name,
+          builder: (_, __) => FilledButton(
+            key: const ValueKey('filter-save'),
+            onPressed: _saving || _name.text.trim().isEmpty ? null : _save,
+            child: Text(widget.saveLabel),
+          ),
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+          child: Text(widget.againLabel),
+        ),
+      ];
 }

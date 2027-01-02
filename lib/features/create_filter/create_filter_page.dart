@@ -29,6 +29,7 @@ import '../../monetization/fullscreen_ad_service.dart';
 import 'create_filter_reference_analyzer.dart';
 import 'create_filter_services.dart';
 import 'filter_making_page.dart';
+import 'tone_bloom.dart';
 import 'tone_studio_page.dart';
 
 part 'create_filter_result_widgets.dart';
@@ -470,6 +471,7 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
               ? _styleImagePaths
               : [_beforeImagePath!, _afterImagePath!],
           palette: _palette,
+          sample: _sample(request, preview),
           suggestedName: _cameraLook?.label ??
               _suggestName(_tags, localeNotifier.value.languageCode),
           againLabel: S
@@ -493,6 +495,13 @@ class _CreateFilterPageState extends State<CreateFilterPage> {
     Navigator.of(context).popUntil((route) => route == mine);
     _showSnack(S.get('create.saved').replaceAll('{name}', saved.name));
     Navigator.of(context).pop(saved);
+  }
+
+  /// 필터를 입혀 볼 사진. [_make]에서 결과를 만드는 사진과 같아야 한다.
+  ImageProvider _sample(ToneFilterRequest? request, Uint8List? preview) {
+    if (request == null) return ToneBloom.picture(_beforeImagePath!);
+    if (preview != null) return MemoryImage(preview);
+    return const AssetImage(kTonePreviewAsset);
   }
 
   Future<MadeFilter> _make(

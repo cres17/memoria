@@ -14,6 +14,9 @@ abstract class AppMotion {
   /// 홈에서 보정 전후의 경계선이 한쪽 끝에서 다른 쪽 끝까지 가는 시간.
   static const Duration wipe = Duration(milliseconds: 1800);
 
+  /// 다 만든 필터의 결과가 견본 위로 퍼져 나가는 시간.
+  static const Duration reveal = Duration(milliseconds: 950);
+
   static const Curve easeOut = Cubic(0.23, 1, 0.32, 1);
 
   /// 눌린 단추의 크기.

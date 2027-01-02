@@ -169,6 +169,7 @@ Future<FilterPreset?> _openShared(
       builder: (_) => FilterMakingPage(
         photoPaths: const [],
         palette: const [],
+        sample: const AssetImage(kTonePreviewAsset),
         suggestedName: shared.name,
         makingLabel: S.get('share.opening'),
         madeLabel: S.get('share.opened'),

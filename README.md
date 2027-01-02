@@ -60,7 +60,7 @@
   <img src="docs/readme/screens/roles.webp" width="49%" alt="여러 장을 골랐을 때. 사진마다 고르게, 중심으로, 빛만, 색만, 빼기 가운데 쓰임을 정한다">
 </p>
 <p align="center">
-  <img src="docs/readme/screens/make.webp" width="49%" alt="고른 사진의 색이 떨어져 필터 칸을 채우는 로딩 화면과, 완성된 필터를 인물 예시 사진으로 확인하고 이름을 짓는 화면">
+  <img src="docs/readme/screens/make.webp" width="49%" alt="고른 사진의 색이 점으로 나와 견본 사진을 물들이는 로딩 화면과, 완성된 필터를 인물 예시 사진으로 확인하고 이름을 짓는 화면">
   <img src="docs/readme/screens/share.webp" width="49%" alt="내가 만든 필터의 코드를 복사하거나 다른 앱으로 보내는 화면. 받은 코드는 필터 탭의 코드 붙여넣기로 연다">
 </p>
 <p align="center">

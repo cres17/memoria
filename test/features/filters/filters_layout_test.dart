@@ -54,6 +54,12 @@ void main() {
     expect(tester.getTopLeft(find.text('내가 만든 필터')).dy,
         lessThan(tester.getTopLeft(tone).dy));
 
+    // 사진으로 만드는 칸과 코드로 받는 칸이 한 줄을 반씩 채운다.
+    final paste = find.byKey(const ValueKey('filter-import'));
+    expect(tester.getSize(paste), tester.getSize(tone));
+    expect(tester.getTopLeft(paste).dy, tester.getTopLeft(tone).dy);
+    expect(tester.getTopRight(paste).dx, 430 - 20);
+
     // 상표는 묶음 제목 하나로만 보이고, 칸마다 되풀이하지 않는다.
     expect(find.text('FUJIFILM'), findsOneWidget);
     final provia = find.text('Provia');

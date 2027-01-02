@@ -14,7 +14,6 @@ import '../../core/utils/platform_utils.dart';
 import '../../core/widgets/app_dialog.dart';
 import '../../core/widgets/filter_tile.dart';
 import '../../core/widgets/name_dialog.dart';
-import '../../core/widgets/pressable.dart';
 import '../../core/widgets/segment_bar.dart';
 import '../../data/repositories/custom_adjustment_repository.dart';
 import '../../data/repositories/filter_repository_impl.dart';
@@ -32,6 +31,7 @@ import '../create_filter/tone_studio_page.dart';
 import '../editor/editor_draft_store.dart';
 import '../editor/utils/open_photo.dart';
 import 'filter_sharing.dart';
+import 'filter_start_cards.dart';
 import 'look_thumbnails.dart';
 
 // 화면 상태를 함께 붙잡으면 다른 isolate로 보낼 수 없어 바깥 함수로 둔다.
@@ -163,24 +163,21 @@ class _FiltersPageState extends State<FiltersPage> {
                   ..._buildLooks()
                 else ...[
                   _buildSectionTitle(S.get('filters.custom')),
-                  _buildGrid(
-                    _customPresets,
-                    leading: [
-                      if (kPhotoFilterGenerationEnabled)
-                        _ActionTile(
-                          key: const ValueKey('create-filter-plus'),
-                          icon: Icons.colorize_rounded,
-                          label: S.get('home.tone'),
-                          onTap: _openCreateFilter,
-                        ),
-                      _ActionTile(
-                        key: const ValueKey('filter-import'),
-                        icon: Icons.content_paste_rounded,
-                        label: S.get('share.paste'),
-                        onTap: _importFilter,
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: FilterStartCards(
+                        onTone: kPhotoFilterGenerationEnabled
+                            ? _openCreateFilter
+                            : null,
+                        onPaste: _importFilter,
                       ),
-                    ],
+                    ),
                   ),
+                  if (_customPresets.isNotEmpty) ...[
+                    const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                    _buildGrid(_customPresets),
+                  ],
                   for (final brand in FilterBrand.values) ...[
                     _buildSectionTitle(brand.wordmark),
                     _buildGrid([
@@ -253,18 +250,9 @@ class _FiltersPageState extends State<FiltersPage> {
     );
   }
 
-  /// 세 칸짜리 필터 격자. [leading]은 맨 앞에 놓는다.
-  Widget _buildGrid(
-    List<FilterPreset> presets, {
-    List<Widget> leading = const [],
-  }) {
-    final offset = leading.length;
-    return _grid(
-      presets.length + offset,
-      (index) =>
-          index < offset ? leading[index] : _buildTile(presets[index - offset]),
-    );
-  }
+  /// 세 칸짜리 필터 격자.
+  Widget _buildGrid(List<FilterPreset> presets) =>
+      _grid(presets.length, (index) => _buildTile(presets[index]));
 
   Widget _grid(int count, Widget Function(int index) tile) {
     const gap = 12.0;
@@ -602,53 +590,4 @@ class _MoreButton extends StatelessWidget {
         ),
         onPressed: onTap,
       );
-}
-
-/// 내가 만든 필터의 앞에 놓는 칸. 아직 필터가 없을 때도 이 칸들이 안내를 맡는다.
-class _ActionTile extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  const _ActionTile({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Pressable(
-      label: label,
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AspectRatio(
-            aspectRatio: 1,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: AppColors.oceanBlue,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Icon(icon, size: 30, color: AppColors.oceanFoam),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 15,
-              height: 1.35,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
