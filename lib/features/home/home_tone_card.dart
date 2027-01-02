@@ -70,8 +70,6 @@ class _HomeToneCardState extends State<HomeToneCard>
     parent: _flow,
     curve: const Interval(0.3, 1, curve: Curves.easeInOutCubic),
   );
-  static const _inset = 12.0;
-
   Timer? _next;
   bool _touched = false;
 
@@ -158,19 +156,41 @@ class _HomeToneCardState extends State<HomeToneCard>
             ),
           ),
           const SizedBox(height: 10),
-          LayoutBuilder(builder: (_, constraints) => _demo(constraints)),
+          LayoutBuilder(
+            builder: (_, constraints) {
+              // 태블릿에서도 사진과 아래의 단추가 한 화면에 들어오게 한다.
+              final width = constraints.maxWidth;
+              final photo = Size(width, math.min(width / 1.9, 320.0));
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _demo(photo),
+                  const SizedBox(height: 14),
+                  // 유리에 비치는 색은 위 사진의 아래쪽에서 가져온다.
+                  GlassButton(
+                    key: const ValueKey('home-tone'),
+                    label: S.get('home.tone'),
+                    onTap: widget.onStart,
+                    before: _last == null ? _before : _result(_last!),
+                    after: _tone == null ? _before : _result(_tone!),
+                    risen: _risen,
+                    photo: photo,
+                    inset: 0,
+                  ),
+                ],
+              );
+            },
+          ),
         ],
       ),
     );
   }
 
-  Widget _demo(BoxConstraints constraints) {
+  Widget _demo(Size size) {
     const gap = 8.0, arrow = 16.0;
-    final width = constraints.maxWidth;
+    final Size(:width, height: photo) = size;
     final count = _palettes.length;
     final tile = (width - gap * (count - 1)) / count;
-    // 태블릿에서도 사진과 아래의 예시가 한 화면에 들어오게 한다.
-    final photo = math.min(width / 1.55, 320.0);
     return SizedBox(
       height: photo + arrow + tile,
       child: Stack(
@@ -211,21 +231,6 @@ class _HomeToneCardState extends State<HomeToneCard>
                         photo: Size(width, photo),
                       ),
               ),
-            ),
-          ),
-          Positioned(
-            left: _inset,
-            right: _inset,
-            bottom: arrow + tile + _inset,
-            child: GlassButton(
-              key: const ValueKey('home-tone'),
-              label: S.get('home.tone'),
-              onTap: widget.onStart,
-              before: _last == null ? _before : _result(_last!),
-              after: _tone == null ? _before : _result(_tone!),
-              risen: _risen,
-              photo: Size(width, photo),
-              inset: _inset,
             ),
           ),
         ],

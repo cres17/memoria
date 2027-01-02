@@ -9,15 +9,15 @@ import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
 import 'pressable.dart';
 
-/// 사진 위에 떠 있는 유리 단추.
+/// 사진이 비치는 유리 단추.
 ///
-/// 뒤의 사진이 비치고 둘레에서 굴절된다. 사진 위에서만 유리로 보이므로 사진을 함께 받고, 화면에서
-/// 가장 중요한 단추 하나에만 쓴다. 대비를 높인 설정에서는 비치지 않는 단추로 바꾼다.
+/// 함께 받은 사진의 아래쪽이 비치고 둘레에서 굴절된다. 사진이 있어야 유리로 보이므로 사진 위나 바로
+/// 아래에 두고, 화면에서 가장 중요한 단추 하나에만 쓴다. 대비를 높인 설정에서는 비치지 않는 단추로 바꾼다.
 class GlassButton extends StatefulWidget {
   final String label;
   final VoidCallback onTap;
 
-  /// 뒤에 놓인 사진. [after]가 아래에서부터 [risen]만큼 [before]를 덮는다.
+  /// 비칠 사진. [after]가 아래에서부터 [risen]만큼 [before]를 덮는다.
   final ImageProvider before;
   final ImageProvider after;
   final Animation<double> risen;
