@@ -276,6 +276,9 @@ void main() {
     expect(selected(0), isTrue);
     await tester.pump(const Duration(seconds: 4));
     expect(selected(1), isTrue);
+    await tester
+        .ensureVisible(find.byKey(const ValueKey('home-tone-example-2')));
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('home-tone-example-2')));
     await tester.pump(const Duration(seconds: 10));
     expect(selected(2), isTrue);

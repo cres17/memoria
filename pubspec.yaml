@@ -85,6 +85,7 @@ flutter:
 
   shaders:
     - assets/shaders/adjust.frag
+    - assets/shaders/glass.frag
 
   fonts:
     - family: GothicA1

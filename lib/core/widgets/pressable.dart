@@ -16,6 +16,9 @@ class Pressable extends StatefulWidget {
   final String? value;
   final bool? selected;
 
+  /// 누르는 동안의 크기. 유리 단추는 줄지 않고 살짝 부풀어 오른다.
+  final double pressedScale;
+
   const Pressable({
     super.key,
     required this.child,
@@ -24,6 +27,7 @@ class Pressable extends StatefulWidget {
     this.label,
     this.value,
     this.selected,
+    this.pressedScale = AppMotion.pressedScale,
   });
 
   @override
@@ -72,7 +76,7 @@ class _PressableState extends State<Pressable> {
           onTap: widget.onTap,
           onLongPress: widget.onLongPress,
           child: AnimatedScale(
-            scale: pressed ? AppMotion.pressedScale : 1,
+            scale: pressed ? widget.pressedScale : 1,
             duration: AppMotion.press,
             curve: AppMotion.easeOut,
             child: widget.child,

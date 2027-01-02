@@ -8,6 +8,7 @@ import '../../core/l10n/strings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_motion.dart';
 import '../../core/utils/platform_utils.dart';
+import '../../core/widgets/glass_button.dart';
 import '../../core/widgets/pressable.dart';
 
 /// 필터 만들기를 홈에서 바로 해 보는 칸.
@@ -65,6 +66,12 @@ class _HomeToneCardState extends State<HomeToneCard>
     duration: AppMotion.wipe,
     value: 1,
   );
+  late final _risen = CurvedAnimation(
+    parent: _flow,
+    curve: const Interval(0.3, 1, curve: Curves.easeInOutCubic),
+  );
+  static const _inset = 12.0;
+
   Timer? _next;
   bool _touched = false;
 
@@ -90,6 +97,7 @@ class _HomeToneCardState extends State<HomeToneCard>
   @override
   void dispose() {
     _next?.cancel();
+    _risen.dispose();
     _flow.dispose();
     super.dispose();
   }
@@ -151,11 +159,6 @@ class _HomeToneCardState extends State<HomeToneCard>
           ),
           const SizedBox(height: 10),
           LayoutBuilder(builder: (_, constraints) => _demo(constraints)),
-          const SizedBox(height: 14),
-          _ToneButton(
-            key: const ValueKey('home-tone'),
-            onTap: widget.onStart,
-          ),
         ],
       ),
     );
@@ -166,7 +169,8 @@ class _HomeToneCardState extends State<HomeToneCard>
     final width = constraints.maxWidth;
     final count = _palettes.length;
     final tile = (width - gap * (count - 1)) / count;
-    final photo = width / 1.9;
+    // 태블릿에서도 사진과 아래의 예시가 한 화면에 들어오게 한다.
+    final photo = math.min(width / 1.55, 320.0);
     return SizedBox(
       height: photo + arrow + tile,
       child: Stack(
@@ -209,6 +213,21 @@ class _HomeToneCardState extends State<HomeToneCard>
               ),
             ),
           ),
+          Positioned(
+            left: _inset,
+            right: _inset,
+            bottom: arrow + tile + _inset,
+            child: GlassButton(
+              key: const ValueKey('home-tone'),
+              label: S.get('home.tone'),
+              onTap: widget.onStart,
+              before: _last == null ? _before : _result(_last!),
+              after: _tone == null ? _before : _result(_tone!),
+              risen: _risen,
+              photo: Size(width, photo),
+              inset: _inset,
+            ),
+          ),
         ],
       ),
     );
@@ -216,8 +235,7 @@ class _HomeToneCardState extends State<HomeToneCard>
 
   Widget _photo() {
     // 점이 사진에 닿은 다음부터 아래에서 위로 물든다.
-    final risen = const Interval(0.3, 1, curve: Curves.easeInOutCubic)
-        .transform(_flow.value);
+    final risen = _risen.value;
     Widget image(ImageProvider picture) => Image(
           image: picture,
           fit: BoxFit.cover,
@@ -271,140 +289,6 @@ class _HomeToneCardState extends State<HomeToneCard>
   }
 }
 
-/// 톤 가져오기 단추. 주황 바탕 위로 필름에 비친 빛처럼 밝고 짙은 주황이 천천히 흐른다.
-/// 누르면 빛이 손가락이 닿은 자리로 모인다.
-class _ToneButton extends StatefulWidget {
-  final VoidCallback onTap;
-
-  const _ToneButton({super.key, required this.onTap});
-
-  @override
-  State<_ToneButton> createState() => _ToneButtonState();
-}
-
-class _ToneButtonState extends State<_ToneButton>
-    with TickerProviderStateMixin {
-  late final _drift = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 9),
-    value: 0.1,
-  );
-  late final _gather = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 360),
-    reverseDuration: const Duration(milliseconds: 700),
-  );
-  final _finger = ValueNotifier(Offset.zero);
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (AppMotion.reduced(context)) {
-      _drift.stop();
-    } else if (!_drift.isAnimating) {
-      unawaited(_drift.repeat());
-    }
-  }
-
-  @override
-  void dispose() {
-    _drift.dispose();
-    _gather.dispose();
-    _finger.dispose();
-    super.dispose();
-  }
-
-  void _press(PointerDownEvent event) {
-    _finger.value = event.localPosition;
-    if (!AppMotion.reduced(context)) unawaited(_gather.forward());
-  }
-
-  void _release(PointerEvent _) => unawaited(_gather.reverse());
-
-  @override
-  Widget build(BuildContext context) {
-    return Listener(
-      onPointerDown: _press,
-      onPointerMove: (event) => _finger.value = event.localPosition,
-      onPointerUp: _release,
-      onPointerCancel: _release,
-      child: Pressable(
-        onTap: widget.onTap,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(14),
-          // 쉬지 않고 움직이므로 이 단추만 따로 다시 그리게 한다.
-          child: RepaintBoundary(
-            child: CustomPaint(
-              painter: _FilmLight(_drift, _gather, _finger),
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 58),
-                alignment: Alignment.center,
-                padding: const EdgeInsets.all(12),
-                child: Text(
-                  S.get('home.tone'),
-                  style: const TextStyle(
-                    fontSize: 19,
-                    height: 1.3,
-                    fontWeight: FontWeight.w800,
-                    color: EditorColors.onAccent,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _FilmLight extends CustomPainter {
-  /// 빛마다의 색, 크기(단추 너비의 몇 배), 한 바퀴 동안 오가는 횟수, 시작하는 자리.
-  static const _lights = [
-    (Color(0xFFFF7A26), 0.50, 1, 0.0),
-    (Color(0xFFFFCE93), 0.42, 1, 0.45),
-    (Color(0xFFFFE3BF), 0.24, 2, 0.2),
-  ];
-
-  final Animation<double> drift;
-  final Animation<double> gather;
-  final ValueNotifier<Offset> finger;
-
-  _FilmLight(this.drift, this.gather, this.finger)
-      : super(repaint: Listenable.merge([drift, gather, finger]));
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final area = Offset.zero & size;
-    canvas.drawRect(area, Paint()..color = AppColors.accentOnDark);
-    final pull = AppMotion.easeOut.transform(gather.value);
-    for (final (color, scale, turns, start) in _lights) {
-      final angle = 2 * math.pi * (drift.value * turns + start);
-      final free = Offset(
-        size.width * (0.5 + 0.52 * math.sin(angle)),
-        size.height * (0.5 + 0.55 * math.cos(angle)),
-      );
-      final center = Offset.lerp(free, finger.value, pull * 0.9)!;
-      final radius = size.width * scale * (1 + pull * 0.25);
-      canvas.drawRect(
-        area,
-        Paint()
-          ..shader = RadialGradient(
-            colors: [
-              color.withValues(alpha: 0.9),
-              color.withValues(alpha: 0.45),
-              color.withValues(alpha: 0),
-            ],
-            stops: const [0, 0.45, 1],
-          ).createShader(Rect.fromCircle(center: center, radius: radius)),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_FilmLight old) => false;
-}
-
 /// 고른 사진에서 위의 사진을 가리키는 화살표와, 그 사진의 색이 올라가는 점.
 class _Flow extends CustomPainter {
   final Animation<double> progress;
@@ -439,7 +323,7 @@ class _Flow extends CustomPainter {
       final rise = Curves.easeOutCubic.transform(t);
       final target = Offset(
         photo.width * (i + 0.5) / colors.length,
-        photo.height * (i.isEven ? 0.45 : 0.62),
+        photo.height * (i.isEven ? 0.28 : 0.46),
       );
       final at = Offset.lerp(from, target, rise)! +
           Offset(0, -14 * math.sin(math.pi * t));
