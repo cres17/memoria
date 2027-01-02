@@ -68,6 +68,9 @@ extension _EditorToolControls on _EditorPageState {
       ];
 
   /// 손을 떼기 전에도 GPU로 바로 보여 줄 수 있는 보정.
+  ///
+  /// 화면 낭독기나 키보드로 값을 바꾸면 끄는 동작의 시작과 끝이 없이 [onChanged]만 온다.
+  /// 그때는 미리보기를 새로 그린다.
   AdjustSliderItem _liveItem(
     IconData icon,
     String label,
@@ -84,7 +87,6 @@ extension _EditorToolControls on _EditorPageState {
         max: max,
         onChangeStart: (_) => unawaited(_startLiveSliding()),
         onChanged: (v) {
-          if (!_isSliding) unawaited(_startLiveSliding());
           _mutate(() => _params = apply(v));
           _updateLiveSliding(_params);
           if (!_isSliding) _followPreview();

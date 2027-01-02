@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:memoria/engine/gpu_image_view.dart';
 import 'package:memoria/features/editor/editor_geometry.dart';
 import 'package:memoria/features/editor/editor_page.dart';
 import 'package:memoria/features/editor/widgets/filter_strip.dart';
@@ -133,6 +134,45 @@ void main() {
     await tester.tap(find.byTooltip('더보기'));
     await tester.pumpAndSettle();
     expect(find.text('복사한 보정을 이 사진에 적용'), findsOneWidget);
+  });
+
+  testWidgets('막대를 끄는 동안 사진을 바로 그리고, 놓으면 저장할 그림으로 바꾼다', (tester) async {
+    await pumpEditor(tester);
+    await waitForPhoto(tester);
+    await tester.tap(find.text('조절').first);
+    await settle(tester);
+
+    final finger =
+        await tester.startGesture(tester.getCenter(find.byType(Slider).first));
+    for (var i = 0;
+        i < 40 && find.byType(GpuImageView).evaluate().isEmpty;
+        i++) {
+      await finger.moveBy(const Offset(1, 0));
+      await settle(tester, 1);
+    }
+    expect(find.byType(GpuImageView), findsOneWidget);
+
+    await finger.up();
+    await settle(tester);
+    expect(find.byType(GpuImageView), findsNothing);
+    await waitForPhoto(tester);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('키보드나 화면 낭독기로 값을 바꿔도 미리보기가 멈추지 않는다', (tester) async {
+    await pumpEditor(tester);
+    await waitForPhoto(tester);
+    await tester.tap(find.text('조절').first);
+    await settle(tester);
+
+    // 끄는 동작의 시작과 끝 없이 값만 바뀐다.
+    tester.widget<Slider>(find.byType(Slider).first).onChanged!(1);
+    await settle(tester, 12);
+    expect(find.byType(GpuImageView), findsNothing);
+    await waitForPhoto(tester);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('분할 비교를 켜면 원본·보정 후 라벨이 보이고 끌 수 있다', (tester) async {
