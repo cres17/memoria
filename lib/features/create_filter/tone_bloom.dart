@@ -359,13 +359,9 @@ class _Mark {
   const _Mark(this.color, this.at, this.born);
 }
 
-/// 흑백 견본에 번지는 색. 사진의 밝기는 두고 색만 입힌다.
+/// 흑백 견본에 번지는 색. 사진의 밝기는 두고 색만 입힌 뒤 같은 색을 옅게 덧칠한다.
 class _Dye extends CustomPainter {
-  static const _layers = [
-    (BlendMode.color, 1.0),
-    (BlendMode.softLight, 0.55),
-    (BlendMode.srcOver, 0.2),
-  ];
+  static const _layers = [(BlendMode.color, 1.0), (BlendMode.srcOver, 0.3)];
 
   final _Pigments pigments;
 
@@ -373,37 +369,46 @@ class _Dye extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final side = size.width;
-    void glow(
-        Color color, Offset at, double radius, double alpha, BlendMode blend) {
-      if (radius <= 0 || alpha <= 0) return;
-      final area = Rect.fromCircle(center: at * side, radius: radius * side);
-      canvas.drawRect(
-        area.intersect(Offset.zero & size),
+    final area = Offset.zero & size;
+    // 색끼리 먼저 모아 사진과는 한 번만 섞는다. 점마다 사진과 섞으면 그때마다 화면을 다시
+    // 읽느라, 그 사이에 도는 필터 계산까지 느려진다.
+    for (final (blend, alpha) in _layers) {
+      canvas.saveLayer(
+        area,
         Paint()
           ..blendMode = blend
-          ..shader = RadialGradient(
-            colors: [
-              color.withValues(alpha: alpha),
-              color.withValues(alpha: alpha * 0.75),
-              color.withValues(alpha: 0),
-            ],
-            stops: const [0, 0.5, 1],
-          ).createShader(area),
+          ..color = Color.fromRGBO(0, 0, 0, alpha),
       );
-    }
-
-    for (final (blend, alpha) in _layers) {
       for (final dot in pigments.dots) {
-        glow(dot.color, dot.at, pigments.spread, alpha, blend);
+        _glow(canvas, area, dot.color, dot.at, pigments.spread, 1);
       }
       for (final mark in pigments.marks) {
         final grown = Curves.easeOutCubic
             .transform((pigments.age(mark) / 0.6).clamp(0.0, 1.0));
-        glow(mark.color, mark.at, 0.2 * grown, alpha * pigments.strength(mark),
-            blend);
+        _glow(canvas, area, mark.color, mark.at, 0.2 * grown,
+            pigments.strength(mark));
       }
+      canvas.restore();
     }
+  }
+
+  void _glow(Canvas canvas, Rect area, Color color, Offset at, double radius,
+      double alpha) {
+    if (radius <= 0 || alpha <= 0) return;
+    final side = area.width;
+    final circle = Rect.fromCircle(center: at * side, radius: radius * side);
+    canvas.drawRect(
+      circle.intersect(area),
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            color.withValues(alpha: alpha),
+            color.withValues(alpha: alpha * 0.75),
+            color.withValues(alpha: 0),
+          ],
+          stops: const [0, 0.5, 1],
+        ).createShader(circle),
+    );
   }
 
   @override
