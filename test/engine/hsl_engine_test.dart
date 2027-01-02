@@ -43,6 +43,25 @@ void main() {
       expect(diff2, greaterThan(1e-4));
     });
 
+    test('색이 거의 없는 눈과 벽은 밝기와 채도를 바꿔도 얼룩지지 않는다', () {
+      const change = {
+        HslBand.red: HslBandParams(saturation: 60.0, luminance: 55.0),
+      };
+      // JPEG에서는 회색도 몇 단계씩 붉거나 푸르게 흔들린다.
+      for (final gray in const [
+        RgbColor(0.90, 0.89, 0.885),
+        RgbColor(0.52, 0.51, 0.505),
+        RgbColor(0.06, 0.05, 0.05),
+      ]) {
+        final out = applyHslAdjust(gray, change);
+        expect(out.r, closeTo(gray.r, 0.01));
+        expect(out.g, closeTo(gray.g, 0.01));
+      }
+      // 붉은 우체통은 그대로 바뀐다.
+      const red = RgbColor(0.7, 0.1, 0.1);
+      expect(applyHslAdjust(red, change).r, greaterThan(red.r + 0.1));
+    });
+
     test('neutrals (R=G=B) are preserved under hue-only shifts', () {
       const gray = RgbColor(0.5, 0.5, 0.5);
       final hueShifts = {

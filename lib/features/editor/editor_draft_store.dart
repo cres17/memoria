@@ -13,7 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 class EditorDraftStore {
   /// 사진을 고를 때마다 임시 경로가 새로 만들어져 지난 draft는 다시 열리지 않는다.
   /// SharedPreferences는 앱을 켤 때 전부 메모리에 올라가므로 최근 것만 남긴다.
-  static const maxDrafts = 20;
+  static const maxDrafts = 50;
   static const _keyPrefix = 'editor.draft.';
   static const _recentKey = 'editor.drafts.recent_v1';
 

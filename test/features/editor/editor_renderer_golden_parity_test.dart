@@ -12,7 +12,6 @@ import 'package:memoria/engine/custom_lut_core.dart';
 import 'package:memoria/engine/local_adjust.dart';
 import 'package:memoria/features/editor/editor_render_recipe.dart';
 import 'package:memoria/features/editor/editor_renderer.dart';
-import 'package:memoria/features/editor/editor_spatial_renderer.dart';
 
 void main() {
   test('real-photo preview matches full export golden within tolerance',
@@ -42,46 +41,6 @@ void main() {
     expect(preview.width / preview.height, closeTo(4 / 3, 0.01));
     expect(metrics.mean, lessThanOrEqualTo(2.0));
     expect(metrics.p99, lessThanOrEqualTo(9));
-  });
-
-  test('export applies portrait correction in the transformed mask space',
-      () async {
-    final source = img.Image(width: 4, height: 3);
-    for (var y = 0; y < source.height; y++) {
-      for (var x = 0; x < source.width; x++) {
-        source.setPixelRgb(x, y, 40 + x * 30, 40 + y * 40, 80);
-      }
-    }
-    final sourceMask = Float32List(4 * 3)..[1 * 4 + 1] = 1;
-    final recipe = _fixtureRecipeWithPortrait();
-    final resources = EditorRenderResources(
-      segmentMask: sourceMask,
-      segmentMaskWidth: 4,
-      segmentMaskHeight: 3,
-    );
-
-    final exported = await EditorRenderer.renderExport(
-      source: source,
-      recipe: recipe,
-      resources: resources,
-    );
-    final expectedMask = EditorSpatialRenderer.applyMask(
-      EditorSpatialMask(sourceMask, 4, 3),
-      recipe,
-    );
-    final expected = await EditorRenderer.applyVisual(
-      EditorRenderer.prepareExportSource(source, recipe),
-      recipe,
-      resources.copyWith(
-        segmentMask: expectedMask.data,
-        segmentMaskWidth: expectedMask.width,
-        segmentMaskHeight: expectedMask.height,
-      ),
-    );
-
-    expect(exported.width, expected.width);
-    expect(exported.height, expected.height);
-    expect(exported.getBytes(), expected.getBytes());
   });
 
   test('real-photo tone, curve, HDR, grain, and drama recipe stays on baseline',
@@ -204,48 +163,6 @@ EditorRenderRecipe _fixtureRecipe() => EditorRenderRecipe(
       lensFocusDepth: 0,
       lensMaxRadius: 0,
       portrait: PortraitParams.zero,
-      creative: CreativeParams.zero,
-      brushStrokes: const [],
-    );
-
-EditorRenderRecipe _fixtureRecipeWithPortrait() => EditorRenderRecipe(
-      adjustParams: AdjustParams.zero,
-      lutBytes: null,
-      intensity: 1,
-      crop: const CropState(
-        expandTop: 1 / 3,
-        expandLeft: 1 / 4,
-        expandMode: 'smart',
-        cropLeft: 0.2,
-        flipH: true,
-        rotation: 90,
-      ),
-      cropAspectRatio: null,
-      effect: ArtisticEffect.none,
-      effectStrength: 1,
-      grainVariant: 0,
-      selectiveActive: false,
-      selectiveX: 0.5,
-      selectiveY: 0.5,
-      selectiveBrightness: 0,
-      selectiveContrast: 0,
-      selectiveSaturation: 0,
-      selectiveRadius: 0.3,
-      dodgeBurnActive: false,
-      dodgeStrength: 0,
-      dodgeY: 0.5,
-      dodgeRadius: 0.3,
-      burnStrength: 0,
-      burnY: 0.5,
-      burnRadius: 0.3,
-      tiltActive: false,
-      tiltFocusCenter: 0.5,
-      tiltBandWidth: 0.3,
-      tiltMaxBlur: 0,
-      lensActive: false,
-      lensFocusDepth: 0,
-      lensMaxRadius: 0,
-      portrait: const PortraitParams(spotlight: 75),
       creative: CreativeParams.zero,
       brushStrokes: const [],
     );

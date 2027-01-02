@@ -9,7 +9,6 @@ import 'package:memoria/domain/models/filter_preset.dart';
 import 'package:memoria/engine/artistic_effects.dart';
 import 'package:memoria/engine/blend_modes.dart' as bm;
 import 'package:memoria/engine/local_adjust.dart';
-import 'package:memoria/engine/portrait_engine.dart';
 import 'package:memoria/features/editor/editor_geometry.dart';
 import 'package:memoria/features/editor/editor_state_adapter.dart';
 
@@ -61,13 +60,7 @@ class EditorEditState {
   double expandRight = 0;
   String expandMode = 'black';
 
-  double portraitSmooth = 0;
-  double portraitSpotlight = 0;
-  SkinTone skinTone = SkinTone.none;
-  double skinToneStrength = 50;
-  double portraitBokeh = 0;
-  double headYaw = 0;
-  double headPitch = 0;
+  PortraitParams portrait = PortraitParams.zero;
 
   String? blendImagePath;
   bm.BlendMode blendMode = bm.BlendMode.lighten;
@@ -76,7 +69,7 @@ class EditorEditState {
   String overlayText = '';
   double textSize = 32;
   int textColorValue = 0xFFFFFFFF;
-  String textFontFamily = 'Montserrat';
+  String textFontFamily = 'GothicA1';
   double textX = 0.5;
   double textY = 0.82;
   double textRotation = 0;
@@ -232,15 +225,7 @@ class EditorEditState {
           expandRight: expandRight,
           expandMode: expandMode,
         ),
-        portrait: PortraitParams(
-          smooth: portraitSmooth,
-          spotlight: portraitSpotlight,
-          skinTone: skinTone,
-          skinToneStrength: skinToneStrength,
-          bokeh: portraitBokeh,
-          headYaw: headYaw,
-          headPitch: headPitch,
-        ),
+        portrait: portrait,
         creative: CreativeParams(
           blendImagePath: blendImagePath,
           blendMode: blendMode,
@@ -333,14 +318,7 @@ class EditorEditState {
     expandRight = crop.expandRight;
     expandMode = crop.expandMode;
 
-    final portrait = state.portrait;
-    portraitSmooth = portrait.smooth;
-    portraitSpotlight = portrait.spotlight;
-    skinTone = portrait.skinTone;
-    skinToneStrength = portrait.skinToneStrength;
-    portraitBokeh = portrait.bokeh;
-    headYaw = portrait.headYaw;
-    headPitch = portrait.headPitch;
+    portrait = state.portrait;
 
     final creative = state.creative;
     blendImagePath = creative.blendImagePath;
@@ -416,15 +394,7 @@ class EditorEditState {
         artisticEffect: effect.name,
         effectStrength: effectStrength,
         grainVariant: grainVariant,
-        portrait: PortraitParams(
-          smooth: portraitSmooth,
-          spotlight: portraitSpotlight,
-          skinTone: skinTone,
-          skinToneStrength: skinToneStrength,
-          bokeh: portraitBokeh,
-          headYaw: headYaw,
-          headPitch: headPitch,
-        ),
+        portrait: portrait,
       );
 
   /// [captureLook]으로 만든 룩을 붙여넣는다. 크롭·부분 보정·텍스트 등은 건드리지 않는다.
@@ -439,13 +409,7 @@ class EditorEditState {
     );
     effectStrength = look.effectStrength;
     grainVariant = look.grainVariant;
-    portraitSmooth = look.portrait.smooth;
-    portraitSpotlight = look.portrait.spotlight;
-    skinTone = look.portrait.skinTone;
-    skinToneStrength = look.portrait.skinToneStrength;
-    portraitBokeh = look.portrait.bokeh;
-    headYaw = look.portrait.headYaw;
-    headPitch = look.portrait.headPitch;
+    portrait = look.portrait;
   }
 
   void syncCurvesFromParams() {

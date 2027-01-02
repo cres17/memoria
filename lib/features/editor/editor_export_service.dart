@@ -27,9 +27,7 @@ class EditorExportRequest {
   final int quality;
   final int? maxDimension;
   final EditorRenderRecipe recipe;
-  final Float32List? segmentMask;
-  final int segmentMaskWidth;
-  final int segmentMaskHeight;
+  final List<Float32List> faces;
   final Float32List? skyMask;
   final int skyMaskWidth;
   final int skyMaskHeight;
@@ -44,9 +42,7 @@ class EditorExportRequest {
     required this.quality,
     this.maxDimension,
     required this.recipe,
-    this.segmentMask,
-    this.segmentMaskWidth = 0,
-    this.segmentMaskHeight = 0,
+    this.faces = const [],
     this.skyMask,
     this.skyMaskWidth = 0,
     this.skyMaskHeight = 0,
@@ -350,9 +346,7 @@ Future<void> _editorExportWorker(EditorExportWorkerContext context) async {
       recipe: request.recipe,
       maxDimension: request.maxDimension,
       resources: EditorRenderResources(
-        segmentMask: request.segmentMask,
-        segmentMaskWidth: request.segmentMaskWidth,
-        segmentMaskHeight: request.segmentMaskHeight,
+        faces: request.faces,
         skyMask: request.skyMask,
         skyMaskWidth: request.skyMaskWidth,
         skyMaskHeight: request.skyMaskHeight,

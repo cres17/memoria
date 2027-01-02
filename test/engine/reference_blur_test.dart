@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -51,7 +50,6 @@ EditorRenderRecipe _recipe({
   ArtisticEffect effect = ArtisticEffect.none,
   double tilt = 0,
   double lens = 0,
-  double smooth = 0,
 }) =>
     EditorRenderRecipe(
       adjustParams: params,
@@ -83,7 +81,7 @@ EditorRenderRecipe _recipe({
       lensActive: lens > 0,
       lensFocusDepth: 0,
       lensMaxRadius: lens,
-      portrait: PortraitParams(smooth: smooth),
+      portrait: PortraitParams.zero,
       creative: CreativeParams.zero,
       brushStrokes: const [],
     );
@@ -162,16 +160,10 @@ void main() {
         height: (photo.height * 2160 / photo.width).round(),
         interpolation: img.Interpolation.linear);
     final small = _shrink(large, kBlurReferenceEdge);
-    final face = EditorRenderResources(
-      segmentMask: Float32List(16)..fillRange(0, 16, 1),
-      segmentMaskWidth: 4,
-      segmentMaskHeight: 4,
-    );
 
     for (final (name, recipe) in [
       ('틸트 시프트', _recipe(tilt: 8)),
       ('원형 초점 흐림', _recipe(lens: 8)),
-      ('피부결', _recipe(smooth: 80)),
       ('선명도', _recipe(params: const AdjustParams(clarity: 80))),
       ('구조', _recipe(params: const AdjustParams(structure: 100))),
       ('샤픈', _recipe(params: const AdjustParams(sharpen: 60))),
@@ -184,13 +176,11 @@ void main() {
       final shown = await EditorRenderer.renderPreview(
         source: small.clone(),
         recipe: recipe,
-        resources: face,
       );
       final saved = _shrink(
         await EditorRenderer.renderExport(
           source: large.clone(),
           recipe: recipe,
-          resources: face,
         ),
         kBlurReferenceEdge,
       );

@@ -83,6 +83,9 @@ flutter:
     - assets/overlays/grunge/
     - assets/frames/
 
+  shaders:
+    - assets/shaders/adjust.frag
+
   fonts:
     - family: GothicA1
       fonts:

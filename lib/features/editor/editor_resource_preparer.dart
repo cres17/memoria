@@ -7,18 +7,6 @@ import 'package:memoria/features/editor/editor_renderer.dart';
 import 'package:memoria/features/editor/editor_spatial_renderer.dart';
 import 'package:memoria/features/editor/utils/text_rasterizer.dart';
 
-class EditorPortraitMaskResource {
-  final Float32List data;
-  final int width;
-  final int height;
-
-  const EditorPortraitMaskResource({
-    required this.data,
-    required this.width,
-    required this.height,
-  });
-}
-
 /// 하늘 분할 모델의 마스크(정규화 좌표, 보통 320×320).
 class EditorSkyMaskResource {
   final Float32List data;
@@ -39,7 +27,9 @@ class EditorResourcePreparationRequest {
   final EditorTargetGeometry targetGeometry;
   final int frameIndex;
   final String? blendImagePath;
-  final bool preparePortraitMask;
+
+  /// 얼굴을 찾을, 자르고 돌린 뒤의 사진. 인물 보정을 쓸 때만 준다.
+  final img.Image? faceSource;
   final bool prepareTextOverlay;
 
   /// 하늘 보정이 켜져 있고 하늘 분할 모델을 쓸 수 있을 때만 true.
@@ -52,7 +42,7 @@ class EditorResourcePreparationRequest {
     required this.targetGeometry,
     required this.frameIndex,
     required this.blendImagePath,
-    required this.preparePortraitMask,
+    this.faceSource,
     required this.prepareTextOverlay,
     this.prepareSkyMask = false,
   });
@@ -68,7 +58,7 @@ class EditorPreparedResources {
   });
 }
 
-enum EditorResourceFailureKind { frame, blend, portraitMask, textOverlay }
+enum EditorResourceFailureKind { frame, blend, faces, textOverlay }
 
 class EditorResourcePreparationFailure implements Exception {
   final EditorResourceFailureKind kind;
@@ -82,8 +72,7 @@ class EditorResourcePreparationFailure implements Exception {
 
 typedef EditorFrameLoader = Future<Uint8List?> Function(int index);
 typedef EditorBlendLoader = Future<Uint8List?> Function(String path);
-typedef EditorPortraitMaskLoader = Future<EditorPortraitMaskResource?> Function(
-    img.Image source, String sourceKey);
+typedef EditorFaceLoader = Future<List<Float32List>> Function(img.Image source);
 typedef EditorSkyMaskLoader = Future<EditorSkyMaskResource?> Function(
     img.Image source, String sourceKey);
 
@@ -94,17 +83,17 @@ typedef EditorSkyMaskLoader = Future<EditorSkyMaskResource?> Function(
 class EditorResourcePreparer {
   final EditorFrameLoader _loadFrame;
   final EditorBlendLoader _loadBlend;
-  final EditorPortraitMaskLoader _loadPortraitMask;
+  final EditorFaceLoader _loadFaces;
   final EditorSkyMaskLoader? _loadSkyMask;
 
   const EditorResourcePreparer({
     required EditorFrameLoader loadFrame,
     required EditorBlendLoader loadBlend,
-    required EditorPortraitMaskLoader loadPortraitMask,
+    required EditorFaceLoader loadFaces,
     EditorSkyMaskLoader? loadSkyMask,
   })  : _loadFrame = loadFrame,
         _loadBlend = loadBlend,
-        _loadPortraitMask = loadPortraitMask,
+        _loadFaces = loadFaces,
         _loadSkyMask = loadSkyMask;
 
   Future<EditorPreparedResources> prepare(
@@ -118,9 +107,10 @@ class EditorResourcePreparer {
         blendPath == null || request.recipe.creative.blendOpacity <= 0
             ? Future<Uint8List?>.value(null)
             : _loadBlend(blendPath);
-    final maskFuture = request.preparePortraitMask
-        ? _loadPortraitMask(request.maskSource, request.maskSourceKey)
-        : Future<EditorPortraitMaskResource?>.value(null);
+    final faceSource = request.faceSource;
+    final facesFuture = faceSource == null
+        ? Future<List<Float32List>>.value(const [])
+        : _loadFaces(faceSource);
 
     final frameBytes = await _load(
       EditorResourceFailureKind.frame,
@@ -130,9 +120,9 @@ class EditorResourcePreparer {
       EditorResourceFailureKind.blend,
       blendFuture,
     );
-    final mask = await _load(
-      EditorResourceFailureKind.portraitMask,
-      maskFuture,
+    final faces = await _load(
+      EditorResourceFailureKind.faces,
+      facesFuture,
     );
     // 하늘 모델은 선택 기능이다. 실패하면 오류로 멈추지 않고 색 기반 인식으로 되돌아간다.
     EditorSkyMaskResource? skyMask;
@@ -152,9 +142,7 @@ class EditorResourcePreparer {
     return EditorPreparedResources(
       targetGeometry: request.targetGeometry,
       renderResources: EditorRenderResources(
-        segmentMask: mask?.data,
-        segmentMaskWidth: mask?.width ?? 0,
-        segmentMaskHeight: mask?.height ?? 0,
+        faces: faces,
         skyMask: skyMask?.data,
         skyMaskWidth: skyMask?.width ?? 0,
         skyMaskHeight: skyMask?.height ?? 0,

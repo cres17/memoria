@@ -23,21 +23,25 @@ void main() {
     expect(await oldResult, const _ExecutionMatcher('old-result', false));
   });
 
-  test('WB-ASYNC-01 injected clock cancels superseded debounce', () {
+  test('끄는 동안에도 정한 간격마다 다시 그린다', () {
     final clock = _ManualPreviewClock();
-    final calls = <String>[];
+    final calls = <int>[];
     final scheduler = EditorPreviewScheduler<String, String>(
       worker: (request) async => request,
       clock: clock,
     );
+    const every = Duration(milliseconds: 32);
 
-    scheduler.debounce(
-        const Duration(milliseconds: 32), () => calls.add('old'));
-    scheduler.debounce(
-        const Duration(milliseconds: 32), () => calls.add('new'));
+    // 손가락이 쉬지 않고 움직여도 예약한 일이 밀리지 않는다.
+    scheduler.throttle(every, () => calls.add(1));
+    scheduler.throttle(every, () => calls.add(2));
     clock.fireAll();
+    expect(calls, [1]);
 
-    expect(calls, ['new']);
+    scheduler.throttle(every, () => calls.add(3));
+    scheduler.dispose();
+    clock.fireAll();
+    expect(calls, [1]);
   });
 }
 
@@ -86,7 +90,9 @@ class _ManualPreviewTask implements EditorPreviewScheduledTask {
   _ManualPreviewTask(this._action);
 
   void fire() {
-    if (!_cancelled) _action();
+    if (_cancelled) return;
+    _cancelled = true;
+    _action();
   }
 
   @override

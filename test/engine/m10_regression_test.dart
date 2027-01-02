@@ -8,7 +8,6 @@ import 'package:memoria/domain/models/adjust_params.dart';
 import 'package:memoria/domain/models/edit_operation.dart';
 import 'package:memoria/engine/artistic_effects.dart';
 import 'package:memoria/engine/blend_modes.dart' as bm;
-import 'package:memoria/engine/portrait_engine.dart';
 import 'package:memoria/features/editor/editor_render_recipe.dart';
 import 'package:memoria/features/editor/editor_renderer.dart';
 
@@ -23,9 +22,6 @@ void main() {
         source: original,
         recipe: _integratedRecipe(),
         resources: EditorRenderResources(
-          segmentMask: _centerMask(original.width, original.height),
-          segmentMaskWidth: original.width,
-          segmentMaskHeight: original.height,
           blendImageBytes: Uint8List.fromList(img.encodePng(blend)),
         ),
       );
@@ -49,22 +45,6 @@ void main() {
         'rssDeltaMb',
       ]) {
         expect(json[key], isA<num>(), reason: 'missing metric $key');
-      }
-    });
-
-    test('editor disposes long-lived native/GPU resources', () {
-      final source =
-          File('lib/features/editor/editor_page.dart').readAsStringSync();
-      for (final call in [
-        '_segmenter?.dispose()',
-        '_depthEstimator?.dispose()',
-        '_gpuSourceImage?.dispose()',
-        '_gpuLutAtlas?.dispose()',
-        '_gpuCurve1D?.dispose()',
-        '_gpuLumCurve?.dispose()',
-        '_transformCtrl.dispose()',
-      ]) {
-        expect(source, contains(call), reason: 'missing dispose call: $call');
       }
     });
   });
@@ -114,8 +94,6 @@ EditorRenderRecipe _integratedRecipe() => EditorRenderRecipe(
       portrait: const PortraitParams(
         smooth: 16,
         spotlight: 18,
-        skinTone: SkinTone.medium,
-        skinToneStrength: 18,
       ),
       creative: const CreativeParams(
         blendImagePath: 'memory://blend',
@@ -149,24 +127,6 @@ img.Image _solidImage(int width, int height, int r, int g, int b) {
     }
   }
   return image;
-}
-
-Float32List _centerMask(int width, int height) {
-  final mask = Float32List(width * height);
-  final cx = (width - 1) / 2;
-  final cy = (height - 1) / 2;
-  final rx = width * 0.30;
-  final ry = height * 0.36;
-  for (var y = 0; y < height; y++) {
-    for (var x = 0; x < width; x++) {
-      final dx = (x - cx) / rx;
-      final dy = (y - cy) / ry;
-      if (dx * dx + dy * dy <= 1) {
-        mask[y * width + x] = 1;
-      }
-    }
-  }
-  return mask;
 }
 
 double _meanAbsoluteDelta(img.Image a, img.Image b) {

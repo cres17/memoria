@@ -233,10 +233,11 @@ extension _EditorRuntimeActions on _EditorPageState {
     if (created != null && mounted) await _chooseFilter(created);
   }
 
-  void _debouncedPreview() {
-    _previewScheduler.debounce(
+  /// 손가락을 따라 다시 그린다. 움직이는 동안에도 다 그린 것부터 보여 준다.
+  void _followPreview() {
+    _previewScheduler.throttle(
       const Duration(milliseconds: 32),
-      () => unawaited(_renderPreview()),
+      () => unawaited(_renderPreview(following: true)),
     );
   }
 
@@ -274,6 +275,10 @@ extension _EditorRuntimeActions on _EditorPageState {
       if (mounted) _mutate(() => _isSliding = true);
       return;
     }
+    // 화면에서 바로 그린 색이 저장한 색과 다를 수 있으면 그림을 새로 만드는 쪽에 맡긴다.
+    if (!_currentRenderRecipe().isColorOnly || !await GpuImageView.load()) {
+      return;
+    }
 
     try {
       final decoded = await _decodedSourceImage();
@@ -288,32 +293,10 @@ extension _EditorRuntimeActions on _EditorPageState {
           targetGeometry: EditorTargetGeometry(
               width: preview.width, height: preview.height),
           frameIndex: _frameIndex,
-          blendImagePath: _blendImagePath,
-          preparePortraitMask: _portraitActive,
-          prepareTextOverlay: true,
+          blendImagePath: null,
+          faceSource: _portrait.isZero ? null : preview,
+          prepareTextOverlay: false,
         ),
-      );
-
-      // Keep only effects that require neighbour samples or multiple passes.
-      // Everything else is applied exactly once by the live GPU shader.
-      final onlyCpuParams = AdjustParams(
-        sharpen: _params.sharpen,
-        structure: _params.structure,
-        clarity: _params.clarity,
-        luminanceNR: _params.luminanceNR,
-        colourNR: _params.colourNR,
-        nrDetail: _params.nrDetail,
-        glowStrength: _params.glowStrength,
-        glowSaturation: _params.glowSaturation,
-        glowWarmth: _params.glowWarmth,
-        hdrStrength: _params.hdrStrength,
-        hdrSaturation: _params.hdrSaturation,
-        lightLeakStrength: _params.lightLeakStrength,
-        lightLeakAngle: _params.lightLeakAngle,
-        lightLeakWarmth: _params.lightLeakWarmth,
-        halationStrength: _params.halationStrength,
-        halationThreshold: _params.halationThreshold,
-        halationWarmth: _params.halationWarmth,
       );
 
       final gpuContext = GpuIsolateContext.capture(
@@ -325,7 +308,7 @@ extension _EditorRuntimeActions on _EditorPageState {
         height: preview.height,
         imageBytes: preview.getBytes(order: img.ChannelOrder.rgba),
         recipe: _currentRenderRecipe(
-          adjustParams: onlyCpuParams,
+          adjustParams: AdjustParams.zero,
           lutBytes: null,
           overrideLutBytes: true,
           intensity: 0,
@@ -339,14 +322,12 @@ extension _EditorRuntimeActions on _EditorPageState {
         final uiImg = await _imgToUiImage(renderedImg);
         final lutAtlas = await buildLutAtlas(_lutBytes);
         final curve1D = await buildCurve1DTexture(_params);
-        final lumCurve = await buildLumCurveTexture(_params);
         if (!mounted ||
             !_slideGestureActive ||
             prepareToken != _livePrepareToken) {
           uiImg.dispose();
           lutAtlas?.dispose();
           curve1D.dispose();
-          lumCurve.dispose();
           return;
         }
         _mutate(() {
@@ -354,7 +335,6 @@ extension _EditorRuntimeActions on _EditorPageState {
           _liveBaseCacheImage = uiImg;
           _liveLutAtlas = lutAtlas;
           _liveCurve1D = curve1D;
-          _liveLumCurve = lumCurve;
           _isSliding = true;
         });
       }
@@ -390,12 +370,10 @@ extension _EditorRuntimeActions on _EditorPageState {
       _liveBaseCacheImage,
       _liveLutAtlas,
       _liveCurve1D,
-      _liveLumCurve,
     ];
     _liveBaseCacheImage = null;
     _liveLutAtlas = null;
     _liveCurve1D = null;
-    _liveLumCurve = null;
 
     void disposeImages() {
       for (final image in images) {
@@ -600,11 +578,10 @@ extension _EditorRuntimeActions on _EditorPageState {
         _lensActive = json['lensActive'] as bool? ?? false;
         _lensFocusDepth = _doubleFromJson(json['lensFocusDepth'], 0.0);
         _lensMaxRadius = _doubleFromJson(json['lensMaxRadius'], 8.0);
-        _portraitSmooth = _doubleFromJson(json['portraitSmooth'], 0.0);
-        _portraitSpotlight = _doubleFromJson(json['portraitSpotlight'], 0.0);
-        _skinTone = _enumByName(
-            SkinTone.values, json['skinTone'] as String?, SkinTone.none);
-        _skinToneStrength = _doubleFromJson(json['skinToneStrength'], 50.0);
+        _portrait = PortraitParams(
+          smooth: _doubleFromJson(json['portraitSmooth'], 0.0),
+          spotlight: _doubleFromJson(json['portraitSpotlight'], 0.0),
+        );
         _blendImagePath = json['blendImagePath'] as String?;
         _blendMode = _enumByName(bm.BlendMode.values,
             json['blendMode'] as String?, bm.BlendMode.lighten);
@@ -728,9 +705,7 @@ extension _EditorRuntimeActions on _EditorPageState {
         _lensActive, _lensFocusDepth.toStringAsFixed(3),
         _lensMaxRadius.toStringAsFixed(2),
         // Portrait
-        _portraitSmooth.toStringAsFixed(2),
-        _portraitSpotlight.toStringAsFixed(2),
-        _skinTone.name, _skinToneStrength.toStringAsFixed(2),
+        ..._portrait.toJson().values,
         // Creative
         _blendImagePath ?? '', _blendMode.name,
         _blendOpacity.toStringAsFixed(2),
@@ -948,64 +923,58 @@ extension _EditorRuntimeActions on _EditorPageState {
         p.colourNR == 0 &&
         _effect == ArtisticEffect.none &&
         !_lensActive &&
-        !_portraitActive &&
         _blendImagePath == null &&
         _frameIndex < 0 &&
         _overlayText.isEmpty;
   }
 
-  bool get _portraitActive =>
-      _portraitSmooth > 0 ||
-      _portraitSpotlight > 0 ||
-      _skinTone != SkinTone.none;
-
-  /// Lazily loads SelfieSegmenter when Portrait effects are in use.
-  Future<void> _ensureSegmenter() async {
-    if (_segmenter != null || _segmenterLoading) return;
-    if (!AiManager.instance.selfieReady) return;
-    _segmenterLoading = true;
+  /// 얼굴을 찾는다. 같은 사진은 다시 찾지 않는다.
+  Future<List<Float32List>> _findFaces(img.Image source) async {
+    final known = _faces;
+    if (known != null && identical(_facesIn, source)) return known;
+    List<Float32List> faces;
     try {
-      final path = AiManager.instance.pathOf(kModelSelfie.key);
-      if (path != null) {
-        _segmenter = await SelfieSegmenter.load(path);
-      }
-    } finally {
-      _segmenterLoading = false;
+      faces = await FaceFinder.find(source);
+    } catch (error, stackTrace) {
+      // 얼굴 보정만 빠지고 나머지 편집은 이어진다.
+      ErrorLogger.log('Face finding failed', error.runtimeType, stackTrace);
+      faces = const [];
+    }
+    _facesIn = source;
+    if (mounted) {
+      _mutate(() => _faces = faces);
+    } else {
+      _faces = faces;
+    }
+    return faces;
+  }
+
+  /// 인물 도구를 열면 바로 찾아, 얼굴이 없는 사진이면 조절하기 전에 알린다.
+  Future<void> _lookForFaces() async {
+    final decoded = await _decodedSourceImage();
+    if (decoded != null && mounted) {
+      await _findFaces(_previewBaseImage(decoded));
     }
   }
 
-  /// Returns a segmentation mask for [preview], using a cached result when the
-  /// base image hasn't changed. If the on-device model is unavailable, return
-  /// an empty mask rather than guessing a face-shaped area in the middle of
-  /// every photo.
-  Future<Float32List> _getSegmentMask(img.Image preview, String baseKey) async {
-    if (_segmentMaskBaseKey == baseKey && _segmentMask != null) {
-      return _segmentMask!;
-    }
-    await _ensureSegmenter();
-    final seg = _segmenter;
-    // SelfieSegmenter.segment() is synchronous (TFLite runs on this isolate).
-    // We run it on the main isolate so the interpreter stays alive; the result
-    // Float32List is then passed as plain data into compute().
-    final mask = seg != null
-        ? seg.segment(preview).data
-        : Float32List(preview.width * preview.height);
-    _segmentMask = mask;
-    _segmentMaskBaseKey = baseKey;
-    return mask;
-  }
-
-  Future<void> _renderPreview({bool detail = false}) async {
+  ///
+  /// [following]이면 그리던 그림을 버리지 않고 보여 준 다음 새로 그린다. 계속 끄는 동안 매번
+  /// 버리면 손을 멈출 때까지 사진이 바뀌지 않는다.
+  Future<void> _renderPreview({
+    bool detail = false,
+    bool following = false,
+  }) async {
     if (widget.imagePath == null) return;
     _zoomDetailTimer?.cancel();
     // 미리보기를 다시 그린다는 것은 편집이 바뀌었다는 뜻이다. 앱이 갑자기 꺼져도
     // 이어서 편집할 수 있게 바로 저장을 예약한다.
     if (!detail) _scheduleDraftSave();
-    final renderToken = _previewScheduler.beginRequest();
     if (_processingPreview) {
+      if (!following) _previewScheduler.beginRequest();
       _previewPending = true;
       return;
     }
+    final renderToken = _previewScheduler.beginRequest();
     _previewPending = false;
     _mutate(() => _processingPreview = true);
 
@@ -1065,11 +1034,12 @@ extension _EditorRuntimeActions on _EditorPageState {
           recipe: recipe,
           maskSource: preview,
           maskSourceKey: detail ? '$baseKey|detail' : baseKey,
+          // 크게 본 사진도 구도가 같아 얼굴 자리는 그대로다.
+          faceSource: _portrait.isZero ? null : base,
           targetGeometry: EditorTargetGeometry(
               width: preview.width, height: preview.height),
           frameIndex: spatial ? -1 : _frameIndex,
           blendImagePath: _blendImagePath,
-          preparePortraitMask: _portraitActive,
           prepareTextOverlay: !hideOverlays,
           prepareSkyMask: _skyModelWanted,
         ),
@@ -1164,18 +1134,6 @@ extension _EditorRuntimeActions on _EditorPageState {
       );
       return null;
     }
-  }
-
-  Future<EditorPortraitMaskResource?> _preparePortraitMask(
-    img.Image source,
-    String sourceKey,
-  ) async {
-    final mask = await _getSegmentMask(source, sourceKey);
-    return EditorPortraitMaskResource(
-      data: mask,
-      width: source.width,
-      height: source.height,
-    );
   }
 
   Future<void> _export({bool share = false}) async {
@@ -1321,6 +1279,14 @@ extension _EditorRuntimeActions on _EditorPageState {
               maskSource: fullDecoded,
               maskSourceKey:
                   'export:${widget.imagePath}:${attempt.maxDimension ?? 'full'}',
+              // 저장할 구도로 자르고 돌린 사진에서 찾아야 얼굴 자리가 맞는다.
+              faceSource: _portrait.isZero
+                  ? null
+                  : EditorRenderer.preparePreviewSource(
+                      _editedSource(fullDecoded),
+                      recipe,
+                      skipHeal: true,
+                    ),
               targetGeometry: EditorSpatialRenderer.outputGeometry(
                 fullDecoded.width,
                 fullDecoded.height,
@@ -1329,7 +1295,6 @@ extension _EditorRuntimeActions on _EditorPageState {
               ),
               frameIndex: _frameIndex,
               blendImagePath: _blendImagePath,
-              preparePortraitMask: _portraitActive,
               prepareTextOverlay: true,
               prepareSkyMask: _skyModelWanted,
             ),
@@ -1342,9 +1307,7 @@ extension _EditorRuntimeActions on _EditorPageState {
       quality: attempt.quality,
       maxDimension: attempt.maxDimension,
       recipe: recipe,
-      segmentMask: resources.renderResources.segmentMask,
-      segmentMaskWidth: resources.renderResources.segmentMaskWidth,
-      segmentMaskHeight: resources.renderResources.segmentMaskHeight,
+      faces: resources.renderResources.faces,
       skyMask: resources.renderResources.skyMask,
       skyMaskWidth: resources.renderResources.skyMaskWidth,
       skyMaskHeight: resources.renderResources.skyMaskHeight,
@@ -1855,7 +1818,7 @@ extension _EditorRuntimeActions on _EditorPageState {
         _selRadius = 0.3;
       });
     }
-    _debouncedPreview();
+    _followPreview();
   }
 
   void _removeCurrentSelectivePoint() {

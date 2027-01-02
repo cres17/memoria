@@ -6,20 +6,19 @@ import 'package:image/image.dart' as img;
 import 'package:memoria/engine/artistic_effects.dart';
 import 'package:memoria/engine/blend_modes.dart' as bm;
 import 'package:memoria/engine/blur_engine.dart';
+import 'package:memoria/engine/face_retouch.dart';
 import 'package:memoria/engine/frame_overlay.dart';
 import 'package:memoria/engine/local_adjust.dart';
 import 'package:memoria/engine/lut_engine.dart';
 import 'package:memoria/engine/photo_decode.dart';
-import 'package:memoria/engine/portrait_engine.dart';
 import 'package:memoria/engine/reference_blur.dart';
 import 'package:memoria/engine/sky_mask.dart';
 import 'package:memoria/features/editor/editor_render_recipe.dart';
 import 'package:memoria/features/editor/editor_spatial_renderer.dart';
 
 class EditorRenderResources {
-  final Float32List? segmentMask;
-  final int segmentMaskWidth;
-  final int segmentMaskHeight;
+  /// 얼굴마다의 468개 점. 자르고 돌린 뒤의 사진에서 찾은 것이라 좌표를 옮기지 않는다.
+  final List<Float32List> faces;
 
   /// 하늘 분할 모델이 만든 마스크(정규화 좌표). 없으면 색 기반 [detectSky]를 쓴다.
   final Float32List? skyMask;
@@ -31,9 +30,7 @@ class EditorRenderResources {
   final Uint8List? textOverlayBytes;
 
   const EditorRenderResources({
-    this.segmentMask,
-    this.segmentMaskWidth = 0,
-    this.segmentMaskHeight = 0,
+    this.faces = const [],
     this.skyMask,
     this.skyMaskWidth = 0,
     this.skyMaskHeight = 0,
@@ -44,17 +41,12 @@ class EditorRenderResources {
   });
 
   EditorRenderResources copyWith({
-    Float32List? segmentMask,
-    int? segmentMaskWidth,
-    int? segmentMaskHeight,
     Float32List? skyMask,
     int? skyMaskWidth,
     int? skyMaskHeight,
   }) {
     return EditorRenderResources(
-      segmentMask: segmentMask ?? this.segmentMask,
-      segmentMaskWidth: segmentMaskWidth ?? this.segmentMaskWidth,
-      segmentMaskHeight: segmentMaskHeight ?? this.segmentMaskHeight,
+      faces: faces,
       skyMask: skyMask ?? this.skyMask,
       skyMaskWidth: skyMaskWidth ?? this.skyMaskWidth,
       skyMaskHeight: skyMaskHeight ?? this.skyMaskHeight,
@@ -182,13 +174,11 @@ class EditorRenderer {
     return applyVisual(
       prepared,
       recipe,
-      _prepareSpatialMask(
+      _alignSkyMask(
         resources,
         recipe,
         sourceWidth: source.width,
         sourceHeight: source.height,
-        targetWidth: prepared.width,
-        targetHeight: prepared.height,
       ),
       gpu: gpu,
     );
@@ -215,69 +205,41 @@ class EditorRenderer {
     return applyVisual(
       prepared,
       recipe,
-      _prepareSpatialMask(
+      _alignSkyMask(
         resources,
         recipe,
         sourceWidth: sourceForSpatial.width,
         sourceHeight: sourceForSpatial.height,
-        targetWidth: prepared.width,
-        targetHeight: prepared.height,
       ),
       onProgress: onProgress,
       gpu: gpu,
     );
   }
 
-  static EditorRenderResources _prepareSpatialMask(
+  static EditorRenderResources _alignSkyMask(
     EditorRenderResources resources,
     EditorRenderRecipe recipe, {
     required int sourceWidth,
     required int sourceHeight,
-    required int targetWidth,
-    required int targetHeight,
   }) {
-    var out = resources;
-
-    final data = resources.segmentMask;
-    final sourceMask = EditorSpatialMask(
-      data ?? Float32List(0),
-      resources.segmentMaskWidth,
-      resources.segmentMaskHeight,
-    );
-    if (data != null && sourceMask.isValid) {
-      final aligned = EditorSpatialRenderer.applyMask(
-        sourceMask.resize(sourceWidth, sourceHeight),
-        recipe,
-      ).resize(targetWidth, targetHeight);
-      out = out.copyWith(
-        segmentMask: aligned.data,
-        segmentMaskWidth: aligned.width,
-        segmentMaskHeight: aligned.height,
-      );
-    }
-
     final sky = resources.skyMask;
     final skySource = EditorSpatialMask(
       sky ?? Float32List(0),
       resources.skyMaskWidth,
       resources.skyMaskHeight,
     );
-    if (sky != null && skySource.isValid) {
-      // 하늘 마스크는 부드러운 큰 영역이라 긴 변 640 안에서 맞추면 충분하다(12MP 크기로 키우지 않는다).
-      final scale = math.min(1.0, 640 / math.max(sourceWidth, sourceHeight));
-      final w = math.max(1, (sourceWidth * scale).round());
-      final h = math.max(1, (sourceHeight * scale).round());
-      final aligned = EditorSpatialRenderer.applyMask(
-        skySource.resize(w, h),
-        recipe,
-      );
-      out = out.copyWith(
-        skyMask: aligned.data,
-        skyMaskWidth: aligned.width,
-        skyMaskHeight: aligned.height,
-      );
-    }
-    return out;
+    if (sky == null || !skySource.isValid) return resources;
+    // 하늘 마스크는 부드러운 큰 영역이라 긴 변 640 안에서 맞추면 충분하다(12MP 크기로 키우지 않는다).
+    final scale = math.min(1.0, 640 / math.max(sourceWidth, sourceHeight));
+    final w = math.max(1, (sourceWidth * scale).round());
+    final h = math.max(1, (sourceHeight * scale).round());
+    final aligned =
+        EditorSpatialRenderer.applyMask(skySource.resize(w, h), recipe);
+    return resources.copyWith(
+      skyMask: aligned.data,
+      skyMaskWidth: aligned.width,
+      skyMaskHeight: aligned.height,
+    );
   }
 
   static Future<img.Image> applyVisual(
@@ -312,9 +274,10 @@ class EditorRenderer {
     void Function(double progress)? onProgress,
     GpuOps gpu = const GpuOps(),
   }) async {
+    // 얼굴은 색을 바꾸기 전에 다듬는다. 피부색을 알아보기 쉽고, 나중에 얹는 필름 입자도 남는다.
     var out = await applyImagePipelineAsync(
       gpu: gpu,
-      image: image,
+      image: retouchFaces(image, resources.faces, recipe.portrait.retouch),
       params: recipe.adjustParams,
       lutBytes: recipe.lutBytes,
       intensity: recipe.intensity,
@@ -405,54 +368,7 @@ class EditorRenderer {
     }
     onProgress?.call(0.70);
 
-    var segmentMask = resources.segmentMask;
-    if (segmentMask != null &&
-        resources.segmentMaskWidth > 0 &&
-        resources.segmentMaskHeight > 0) {
-      final sourceMask = EditorSpatialMask(
-        segmentMask,
-        resources.segmentMaskWidth,
-        resources.segmentMaskHeight,
-      );
-      segmentMask = sourceMask.isValid
-          ? sourceMask.resize(out.width, out.height).data
-          : null;
-    }
-    out = _applyPortrait(out, recipe, segmentMask);
     return _applyCreative(out, recipe, resources);
-  }
-
-  static img.Image _applyPortrait(
-    img.Image image,
-    EditorRenderRecipe recipe,
-    Float32List? segmentMask,
-  ) {
-    final portrait = recipe.portrait;
-    if (portrait.smooth <= 0 &&
-        portrait.spotlight <= 0 &&
-        portrait.skinTone == SkinTone.none) {
-      return image;
-    }
-    if (segmentMask == null ||
-        segmentMask.length != image.width * image.height) {
-      return image;
-    }
-    var out = image;
-    if (portrait.smooth > 0) {
-      out = applySkinSmoothing(out, segmentMask, portrait.smooth);
-    }
-    if (portrait.spotlight > 0) {
-      out = applyFaceSpotlight(out, segmentMask, portrait.spotlight);
-    }
-    if (portrait.skinTone != SkinTone.none) {
-      out = applySkinToning(
-        out,
-        segmentMask,
-        portrait.skinTone,
-        portrait.skinToneStrength,
-      );
-    }
-    return out;
   }
 
   static Future<img.Image> _applyCreative(

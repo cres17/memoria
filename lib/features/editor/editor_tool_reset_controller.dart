@@ -1,8 +1,8 @@
+import 'package:memoria/domain/models/edit_operation.dart';
 import 'package:memoria/domain/models/adjust_params.dart';
 import 'package:memoria/domain/models/crop_ratio_preset.dart';
 import 'package:memoria/engine/artistic_effects.dart';
 import 'package:memoria/engine/blend_modes.dart' as bm;
-import 'package:memoria/engine/portrait_engine.dart';
 import 'package:memoria/features/editor/editor_edit_state.dart';
 
 class EditorToolResetResult {
@@ -191,11 +191,7 @@ class EditorToolResetController {
         );
         break;
       case 'portrait':
-        state
-          ..portraitSmooth = 0
-          ..portraitSpotlight = 0
-          ..skinTone = SkinTone.none
-          ..skinToneStrength = 50;
+        state.portrait = PortraitParams.zero;
         break;
       case 'double_exposure':
         state
@@ -211,7 +207,7 @@ class EditorToolResetController {
           ..overlayText = ''
           ..textSize = 32
           ..textColorValue = 0xFFFFFFFF
-          ..textFontFamily = 'Montserrat'
+          ..textFontFamily = 'GothicA1'
           ..textX = 0.5
           ..textY = 0.82
           ..textRotation = 0;

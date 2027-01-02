@@ -13,7 +13,6 @@ import 'core/remote_config/remote_config.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/system_bars.dart';
 import 'ai/ai_manager.dart';
-import 'engine/gpu_image_view.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,6 +24,10 @@ void main() async {
     yield LicenseEntryWithLineBreaks(
       const ['SFHQ dataset'],
       await rootBundle.loadString('assets/examples/SFHQ-LICENSE.txt'),
+    );
+    yield LicenseEntryWithLineBreaks(
+      const ['MediaPipe face models'],
+      await rootBundle.loadString('assets/models/MEDIAPIPE-LICENSE.txt'),
     );
   });
   final defaultFlutterErrorHandler = FlutterError.onError;
@@ -104,10 +107,6 @@ Future<void> _initializeAfterFirstFrame() async {
         await RemoteConfigService.instance.loadCached();
         unawaited(RemoteConfigService.instance.refresh());
       }),
-      StartupTask('portrait_model', () {
-        unawaited(AiManager.instance.preload(kModelSelfie));
-      }),
-      const StartupTask('gpu_fallbacks', initGpuFallbacks),
       StartupTask(
         'preferred_orientations',
         () => SystemChrome.setPreferredOrientations([

@@ -1,12 +1,8 @@
-import 'dart:typed_data';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:memoria/domain/models/adjust_params.dart';
 import 'package:memoria/domain/models/curve_data.dart';
-import 'package:memoria/engine/blend_modes.dart' as bm;
 import 'package:memoria/engine/lut_engine.dart';
-import 'package:memoria/engine/portrait_engine.dart';
 
 void main() {
   group('integrated edit pipeline', () {
@@ -57,37 +53,7 @@ void main() {
       expect((px.g - px.b).abs(), lessThanOrEqualTo(1),
           reason: 'B&W must be preserved after all tonal operations');
     });
-
-    test('portrait effects can be combined with a blend layer', () {
-      final src = _solidImage(12, 12, 150, 110, 90);
-      final mask = Float32List(src.width * src.height)..fillRange(0, 144, 1);
-
-      final smooth = applySkinSmoothing(src, mask, 70);
-      final spotlight = applyFaceSpotlight(smooth, mask, 60);
-      final toned = applySkinToning(spotlight, mask, SkinTone.fair, 80);
-      final overlay = _solidImage(12, 12, 40, 120, 220);
-      final blended = bm.blendImages(
-        dst: toned,
-        src: overlay,
-        mode: bm.BlendMode.overlay,
-        opacity: 0.35,
-      );
-
-      expect(blended.width, src.width);
-      expect(blended.height, src.height);
-      expect(_imageDiff(src, blended), greaterThan(0));
-    });
   });
-}
-
-img.Image _solidImage(int w, int h, int r, int g, int b) {
-  final out = img.Image(width: w, height: h);
-  for (var y = 0; y < h; y++) {
-    for (var x = 0; x < w; x++) {
-      out.setPixelRgb(x, y, r, g, b);
-    }
-  }
-  return out;
 }
 
 img.Image _gradientImage(int w, int h) {

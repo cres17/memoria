@@ -3,24 +3,17 @@
 // ── Samplers ────────────────────────────────────────────────
 uniform sampler2D uTexture;     // source photo (ui.Image → ImageShader)
 
-// 3D LUT: 65×65×65 packed into a 2D atlas (4225 × 65 RGBA8).
-// Slice s lays out as row s, columns [0..64].
-// Atlas width  W = 65 * 65 = 4225
-// Atlas height H = 65
-// uLutEnabled == 0.0 → skip LUT lookup
+// 3D LUT: 65×65×65를 65×65 칸 65개로 나눠 가로 8칸 · 세로 9칸(520 × 585)에 담는다.
+// 한 줄로 늘어놓으면 4225픽셀이라 그만큼 큰 그림을 못 쓰는 기기가 있다.
 uniform sampler2D uLut;
 uniform float     uLutEnabled;  // 0.0 or 1.0
 uniform float     uLutDim;      // 65.0
 uniform float     uIntensity;   // 0.0 – 1.0  (filter strength)
 
-// 1D curve LUTs (256 × 1 RGBA8, packed as: R=rgb, G=red, B=green, A=blue)
-// uCurveEnabled == 0.0 → skip curve application
+// 1D curve LUTs (256 × 2). 윗줄은 R=rgb G=red B=green, 아랫줄은 blue.
+// 알파에 값을 담으면 색이 알파로 눌리므로 쓰지 않는다.
 uniform sampler2D uCurve1D;
 uniform float     uCurveEnabled;
-
-// Luminance curve: 256 × 1 R8 texture (delta encoded: value − 0.5 maps to [-0.5,+0.5])
-uniform sampler2D uLumCurve;
-uniform float     uLumCurveEnabled;
 
 // ── Adjust uniforms ─────────────────────────────────────────
 uniform float uExposure;      // –2.0 … +2.0  (stops)
@@ -66,11 +59,6 @@ uniform vec3 uSplitHighlight; // (hue, sat, unused)
 uniform float uSplitBalance;  // -100 .. +100
 uniform float uSplitEnabled;  // 0 or 1
 
-// Film Grain (Sprint 3)
-uniform float uGrainStrength; // 0 .. 100
-uniform float uGrainSize;     // 0.5 .. 3.0
-uniform float uGrainSeed;     // integer seed cast to float
-
 // Resolution (pixels) — passed from Dart
 uniform vec2  uResolution;
 uniform vec2  uOrigin;
@@ -84,32 +72,27 @@ float luminance(vec3 c) {
 }
 
 // Apply 3D LUT via trilinear interpolation on the 2D atlas.
-// Atlas layout: dim=65, atlasW = dim*dim, atlasH = dim
-// texel (r_idx + b_idx*dim,  g_idx) / (atlasW, atlasH)
+vec3 lutAt(float r, float g, float b) {
+  vec2 tile = vec2(mod(b, 8.0), floor(b / 8.0));
+  return texture(uLut, (tile * uLutDim + vec2(r, g) + 0.5) / (uLutDim * vec2(8.0, 9.0))).rgb;
+}
+
 vec3 applyLut(vec3 c) {
-  float dim    = uLutDim;
-  float maxIdx = dim - 1.0;
-  float atlasW = dim * dim;
-  float atlasH = dim;
+  float maxIdx = uLutDim - 1.0;
 
   vec3 scaled = clamp(c, 0.0, 1.0) * maxIdx;
   vec3 lo     = floor(scaled);
   vec3 hi     = min(lo + 1.0, maxIdx);
   vec3 f      = scaled - lo;
 
-  // Atlas UV for a lattice point (r, g, b):
-  //   u = (r + b * dim + 0.5) / atlasW
-  //   v = (g             + 0.5) / atlasH
-  #define LUT_UV(r,g,b) vec2((r + b*dim + 0.5)/atlasW, (g + 0.5)/atlasH)
-
-  vec3 c000 = texture(uLut, LUT_UV(lo.r, lo.g, lo.b)).rgb;
-  vec3 c100 = texture(uLut, LUT_UV(hi.r, lo.g, lo.b)).rgb;
-  vec3 c010 = texture(uLut, LUT_UV(lo.r, hi.g, lo.b)).rgb;
-  vec3 c110 = texture(uLut, LUT_UV(hi.r, hi.g, lo.b)).rgb;
-  vec3 c001 = texture(uLut, LUT_UV(lo.r, lo.g, hi.b)).rgb;
-  vec3 c101 = texture(uLut, LUT_UV(hi.r, lo.g, hi.b)).rgb;
-  vec3 c011 = texture(uLut, LUT_UV(lo.r, hi.g, hi.b)).rgb;
-  vec3 c111 = texture(uLut, LUT_UV(hi.r, hi.g, hi.b)).rgb;
+  vec3 c000 = lutAt(lo.r, lo.g, lo.b);
+  vec3 c100 = lutAt(hi.r, lo.g, lo.b);
+  vec3 c010 = lutAt(lo.r, hi.g, lo.b);
+  vec3 c110 = lutAt(hi.r, hi.g, lo.b);
+  vec3 c001 = lutAt(lo.r, lo.g, hi.b);
+  vec3 c101 = lutAt(hi.r, lo.g, hi.b);
+  vec3 c011 = lutAt(lo.r, hi.g, hi.b);
+  vec3 c111 = lutAt(hi.r, hi.g, hi.b);
 
   vec3 c00 = mix(c000, c100, f.r);
   vec3 c10 = mix(c010, c110, f.r);
@@ -120,39 +103,14 @@ vec3 applyLut(vec3 c) {
   return mix(c0, c1, f.b);
 }
 
-// Curve 1D lookup — texture row 0, 256 columns.
-// Packed: R channel = rgb master, G = red, B = green, A = blue
-vec3 applyCurves(vec3 c) {
-  float u_r = (clamp(c.r, 0.0, 1.0) * 255.0 + 0.5) / 256.0;
-  float u_g = (clamp(c.g, 0.0, 1.0) * 255.0 + 0.5) / 256.0;
-  float u_b = (clamp(c.b, 0.0, 1.0) * 255.0 + 0.5) / 256.0;
-
-  // RGB master curve (R channel of texture)
-  vec4 rgb_r = texture(uCurve1D, vec2(u_r, 0.5));
-  vec4 rgb_g = texture(uCurve1D, vec2(u_g, 0.5));
-  vec4 rgb_b = texture(uCurve1D, vec2(u_b, 0.5));
-  c.r = rgb_r.r;
-  c.g = rgb_g.r;
-  c.b = rgb_b.r;
-
-  // Per-channel curves (G=red, B=green, A=blue)
-  float u2_r = (clamp(c.r, 0.0, 1.0) * 255.0 + 0.5) / 256.0;
-  float u2_g = (clamp(c.g, 0.0, 1.0) * 255.0 + 0.5) / 256.0;
-  float u2_b = (clamp(c.b, 0.0, 1.0) * 255.0 + 0.5) / 256.0;
-  c.r = texture(uCurve1D, vec2(u2_r, 0.5)).g;
-  c.g = texture(uCurve1D, vec2(u2_g, 0.5)).b;
-  c.b = texture(uCurve1D, vec2(u2_b, 0.5)).a;
-
-  return c;
+// 곡선 하나를 읽는다. 값 0~255가 칸의 한가운데에 놓인다.
+vec3 curveAt(float v, float row) {
+  return texture(uCurve1D, vec2((floor(clamp(v, 0.0, 1.0) * 255.0 + 0.5) + 0.5) / 256.0, row)).rgb;
 }
 
-// Luminance curve: delta texture, value 0.5 → delta 0.0
-vec3 applyLumCurve(vec3 c) {
-  float lum = luminance(c);
-  float u   = (clamp(lum, 0.0, 1.0) * 255.0 + 0.5) / 256.0;
-  float raw = texture(uLumCurve, vec2(u, 0.5)).r; // [0,1]
-  float delta = raw - 0.5;                          // [–0.5, +0.5]
-  return clamp(c + delta, 0.0, 1.0);
+vec3 applyCurves(vec3 c) {
+  c = vec3(curveAt(c.r, 0.25).r, curveAt(c.g, 0.25).r, curveAt(c.b, 0.25).r);
+  return vec3(curveAt(c.r, 0.25).g, curveAt(c.g, 0.25).b, curveAt(c.b, 0.75).r);
 }
 
 // Gaussian weight for tonal zone
@@ -234,6 +192,13 @@ vec3 applyHslBands(vec3 c) {
   float dl = (w0*uHslRed.z + w1*uHslOrange.z + w2*uHslYellow.z + w3*uHslGreen.z
             + w4*uHslCyan.z + w5*uHslBlue.z  + w6*uHslPurple.z + w7*uHslMagenta.z) / totalW / 100.0;
 
+  // 회색에 가까우면 색상 값이 불안정하다. 색이 있는 만큼만 바꾼다(lut_engine.dart와 같은 식).
+  float chroma = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+  float colored = smoothstep(0.02, 0.12, chroma);
+  dh *= colored;
+  ds *= colored;
+  dl *= colored;
+
   float newH = mod(hsl.x + dh + 360.0, 360.0);
   float newS = clamp(hsl.y + ds, 0.0, 1.0);
   float newL = clamp(hsl.z + dl, 0.0, 1.0);
@@ -267,38 +232,12 @@ vec3 applySplitToning(vec3 c) {
   return c;
 }
 
-// ── Film Grain (screen-space, luma-weighted) ─────────────────
-// Hash-based value noise matching the CPU _applyGrainImage implementation.
-float grainHash(float x, float y, float seed) {
-  // Integer-style hash in float arithmetic.
-  float h = fract(sin(dot(vec2(x, y) + seed * 0.017, vec2(12.9898, 78.233))) * 43758.5453);
-  return h * 2.0 - 1.0; // [-1, +1]
-}
-
-vec3 applyGrain(vec3 c, vec2 fragCoord) {
-  float invSize = 1.0 / clamp(uGrainSize, 0.5, 3.0);
-  float tx = floor(fragCoord.x * invSize);
-  float ty = floor(fragCoord.y * invSize);
-
-  float noise = grainHash(tx, ty, uGrainSeed);
-
-  float lum = luminance(c);
-  float weight = 1.0 - (lum - 0.5) * (lum - 0.5) * 4.0;
-
-  float delta = noise * (uGrainStrength / 100.0) * weight * (25.0 / 255.0);
-  return clamp(c + delta, 0.0, 1.0);
-}
-
 // ── Main ─────────────────────────────────────────────────────
 void main() {
   vec2 uv = (FlutterFragCoord().xy - uOrigin) / uResolution;
   vec3 c  = texture(uTexture, uv).rgb;
 
-  // ── 1. 3D LUT (film simulation / custom filter) ──────────
-  vec3 base = (uLutEnabled > 0.5) ? applyLut(c) : c;
-
-  // Intensity mix: blend between original and LUT result
-  base = mix(c, base, clamp(uIntensity, 0.0, 1.0));
+  vec3 base = c;
 
   // ── 2. Exposure ──────────────────────────────────────────
   base *= pow(2.0, uExposure);
@@ -318,12 +257,12 @@ void main() {
 
   // ── 4b. HSL per-band ─────────────────────────────────────
   if (uHslEnabled > 0.5) {
-    base = applyHslBands(base);
+    base = applyHslBands(clamp(base, 0.0, 1.0));
   }
 
   // ── 4c. Split Toning ─────────────────────────────────────
   if (uSplitEnabled > 0.5) {
-    base = applySplitToning(base);
+    base = applySplitToning(clamp(base, 0.0, 1.0));
   }
 
   // ── 5. Temperature / Tint ────────────────────────────────
@@ -364,11 +303,6 @@ void main() {
     base = applyCurves(base);
   }
 
-  // ── 8. Luminance curve ───────────────────────────────────
-  if (uLumCurveEnabled > 0.5) {
-    base = applyLumCurve(base);
-  }
-
   // ── 9. Tonal contrast ────────────────────────────────────
   if (abs(uTonalShadows) > 0.01 || abs(uTonalMidtones) > 0.01 || abs(uTonalHighlights) > 0.01) {
     float lum = luminance(base);
@@ -377,12 +311,13 @@ void main() {
     float wh  = zonalWeight(lum, 0.85);
     float tot = ws + wm + wh + 1e-6;
 
-    float adjS = lum + (uTonalShadows    / 100.0) * (1.0 - lum) * 0.25;
-    float adjM = lum + (uTonalMidtones   / 100.0) * (lum - 0.5) * 0.25;
-    float adjH = lum + (uTonalHighlights / 100.0) * lum          * 0.25;
+    float curve = lum * (1.0 - lum) * 2.0;
+    float adjS = lum + uTonalShadows / 100.0 * curve;
+    float adjM = lum + uTonalMidtones / 100.0 * curve;
+    float adjH = lum + uTonalHighlights / 100.0 * curve;
 
     float newLum = (ws * adjS + wm * adjM + wh * adjH) / tot;
-    base += (newLum - lum);
+    base = clamp(base + (newLum - lum), 0.0, 1.0);
   }
 
   // ── 10. B&W mixer ────────────────────────────────────────
@@ -395,17 +330,16 @@ void main() {
     base = vec3(clamp(L, 0.0, 1.0));
   }
 
-  // ── 11. Vignette (elliptical, all edges) ─────────────────
-  if (uVignette > 0.01) {
-    vec2  dc   = (uv - 0.5) * 2.0;  // –1..1 on both axes
-    float dist = length(dc) / sqrt(2.0);
-    float mask = 1.0 - dist * dist * (uVignette / 100.0) * 1.2;
-    base *= clamp(mask, 0.0, 1.0);
-  }
+  // ── 11. 필터. 저장할 때와 같은 순서로 보정한 색에 입히고, 세기만큼 원본과 섞는다.
+  base = clamp(base, 0.0, 1.0);
+  if (uLutEnabled > 0.5) base = applyLut(base);
+  float amount = clamp(uIntensity, 0.0, 1.0);
+  base = mix(c, base, amount);
 
-  // ── 12. Film Grain ───────────────────────────────────────
-  if (uGrainStrength > 0.01) {
-    base = applyGrain(base, FlutterFragCoord().xy);
+  // ── 12. Vignette (elliptical, all edges) ─────────────────
+  if (uVignette > 0.01) {
+    float dist = length(uv - 0.5) / 0.707;
+    base *= clamp(1.0 - dist * dist * uVignette / 100.0 * 0.8 * amount, 0.0, 1.0);
   }
 
   fragColor = vec4(clamp(base, 0.0, 1.0), 1.0);

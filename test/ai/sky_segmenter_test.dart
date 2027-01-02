@@ -72,7 +72,8 @@ void main() {
     });
 
     test('출력 크기가 다르면 오류', () {
-      expect(() => SkySegmenter.postprocess(Float32List(10)), throwsArgumentError);
+      expect(
+          () => SkySegmenter.postprocess(Float32List(10)), throwsArgumentError);
     });
 
     test('가짜 추론기로 위쪽 절반만 하늘인 마스크를 만든다', () async {
@@ -142,7 +143,8 @@ void main() {
       final sky = img.Image(width: 64, height: 64, numChannels: 4);
       for (var y = 0; y < 64; y++) {
         for (var x = 0; x < 64; x++) {
-          sky.setPixelRgba(x, y, y < 32 ? 110 : 70, y < 32 ? 160 : 110, y < 32 ? 235 : 45, 255);
+          sky.setPixelRgba(x, y, y < 32 ? 110 : 70, y < 32 ? 160 : 110,
+              y < 32 ? 235 : 45, 255);
         }
       }
       final out = await EditorRenderer.renderExport(
@@ -169,7 +171,7 @@ void main() {
         EditorResourcePreparer(
           loadFrame: (_) async => null,
           loadBlend: (_) async => null,
-          loadPortraitMask: (_, __) async => null,
+          loadFaces: (_) async => const [],
           loadSkyMask: sky,
         );
 
@@ -181,7 +183,6 @@ void main() {
           targetGeometry: const EditorTargetGeometry(width: 8, height: 8),
           frameIndex: -1,
           blendImagePath: null,
-          preparePortraitMask: false,
           prepareTextOverlay: false,
           prepareSkyMask: sky,
         );
@@ -190,8 +191,7 @@ void main() {
       var calls = 0;
       final p = preparer(sky: (_, __) async {
         calls++;
-        return EditorSkyMaskResource(
-            data: _topHalf(1), width: _n, height: _n);
+        return EditorSkyMaskResource(data: _topHalf(1), width: _n, height: _n);
       });
       final off = await p.prepare(request(sky: false));
       expect(off.renderResources.skyMask, isNull);
@@ -231,7 +231,8 @@ void main() {
     });
 
     test('받은 파일이 없으면 준비 상태가 되지 않고 네트워크도 쓰지 않는다', () async {
-      expect(await AiManager.instance.restoreIfInstalled(kModelSkySeg), isFalse);
+      expect(
+          await AiManager.instance.restoreIfInstalled(kModelSkySeg), isFalse);
       expect(AiManager.instance.stateOf(kModelSkySeg.key).status,
           ModelStatus.notDownloaded);
     });
@@ -240,12 +241,14 @@ void main() {
       final f = File('${dir.path}/ai_models/${kModelSkySeg.key}.tflite');
       await f.parent.create(recursive: true);
       await f.writeAsBytes([1, 2, 3]);
-      expect(await AiManager.instance.restoreIfInstalled(kModelSkySeg), isFalse);
+      expect(
+          await AiManager.instance.restoreIfInstalled(kModelSkySeg), isFalse);
       expect(f.existsSync(), isFalse);
     });
 
     test('모델 정보: 고정된 릴리스 주소와 SHA-256', () {
-      expect(kModelSkySeg.url, startsWith('https://github.com/cres17/memoria/releases/download/'));
+      expect(kModelSkySeg.url,
+          startsWith('https://github.com/cres17/memoria/releases/download/'));
       expect(kModelSkySeg.sha256, matches(RegExp(r'^[0-9a-f]{64}$')));
       expect(kModelSkySeg.sizeBytes, greaterThan(50 * 1024 * 1024));
       // 해시 계산기 사용 확인(import 유지)

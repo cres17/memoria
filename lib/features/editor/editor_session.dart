@@ -11,7 +11,7 @@ import 'package:memoria/core/widgets/pressable.dart';
 /// 사진마다의 편집 내용은 초안으로 저장돼 있어 오가도 그대로 남는다.
 class EditorSession extends ChangeNotifier {
   /// 한 번에 고를 수 있는 장수. 남겨 두는 초안 수와 같다.
-  static const maxPhotos = 20;
+  static const maxPhotos = 50;
 
   final List<String> paths;
   final String? presetId;

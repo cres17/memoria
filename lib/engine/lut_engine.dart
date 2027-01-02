@@ -41,64 +41,9 @@ double _hue2rgb(double p, double q, double t) {
   return p;
 }
 
-RgbColor _hslToRgb(double h, double s, double l) {
-  final hNorm = h / 360.0;
-  if (s == 0.0) return RgbColor(l, l, l);
-  final q = l < 0.5 ? l * (1.0 + s) : l + s - l * s;
-  final p = 2.0 * l - q;
-  return RgbColor(
-    _hue2rgb(p, q, hNorm + 1.0 / 3.0),
-    _hue2rgb(p, q, hNorm),
-    _hue2rgb(p, q, hNorm - 1.0 / 3.0),
-  );
-}
-
 RgbColor _applyHslBands(RgbColor rgb, AdjustParams p) {
-  final hsl = _rgbToHsl(rgb.r, rgb.g, rgb.b);
-  final h = hsl.h;
-
-  const centers = [0.0, 30.0, 60.0, 120.0, 180.0, 240.0, 280.0, 320.0];
-  const bands = [
-    HslBand.red,
-    HslBand.orange,
-    HslBand.yellow,
-    HslBand.green,
-    HslBand.cyan,
-    HslBand.blue,
-    HslBand.purple,
-    HslBand.magenta
-  ];
-
-  double totalW = 0.0;
-  final weights = List<double>.filled(8, 0.0);
-  for (int i = 0; i < 8; i++) {
-    const double sigma = 35.0;
-    double d = (h - centers[i]).abs();
-    if (d > 180.0) d = 360.0 - d;
-    weights[i] = math.exp(-0.5 * d * d / (sigma * sigma));
-    totalW += weights[i];
-  }
-
-  if (totalW < 1e-6) return rgb;
-
-  double dh = 0.0;
-  double ds = 0.0;
-  double dl = 0.0;
-  for (int i = 0; i < 8; i++) {
-    final bp = p.hsl[bands[i]] ?? HslBandParams.zero;
-    dh += weights[i] * bp.hue;
-    ds += weights[i] * bp.saturation;
-    dl += weights[i] * bp.luminance;
-  }
-  dh /= totalW;
-  ds = (ds / totalW) / 100.0;
-  dl = (dl / totalW) / 100.0;
-
-  final newH = (h + dh + 360.0) % 360.0;
-  final newS = (hsl.s + ds).clamp(0.0, 1.0);
-  final newL = (hsl.l + dl).clamp(0.0, 1.0);
-
-  return _hslToRgb(newH, newS, newL);
+  final (r, g, b) = _applyHslBandsFlat(rgb.r, rgb.g, rgb.b, p);
+  return RgbColor(r, g, b);
 }
 
 (double, double, double) _applyHslBandsFlat(
@@ -139,9 +84,14 @@ RgbColor _applyHslBands(RgbColor rgb, AdjustParams p) {
     ds += weights[i] * bp.saturation;
     dl += weights[i] * bp.luminance;
   }
-  dh /= totalW;
-  ds = (ds / totalW) / 100.0;
-  dl = (dl / totalW) / 100.0;
+  // 회색에 가까우면 색상 값이 조금의 노이즈에도 크게 바뀐다. 색이 있는 만큼만 바꿔야 눈이나
+  // 벽에 네모난 얼룩이 생기지 않는다(adjust.frag와 같은 식).
+  final chroma = math.max(r, math.max(g, b)) - math.min(r, math.min(g, b));
+  final t = ((chroma - 0.02) / 0.1).clamp(0.0, 1.0);
+  final colored = t * t * (3 - 2 * t) / totalW;
+  dh *= colored;
+  ds *= colored / 100.0;
+  dl *= colored / 100.0;
 
   final newH = (h + dh + 360.0) % 360.0;
   final newS = (hsl.s + ds).clamp(0.0, 1.0);

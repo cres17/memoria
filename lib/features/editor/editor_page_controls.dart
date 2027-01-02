@@ -87,7 +87,7 @@ extension _EditorToolControls on _EditorPageState {
           if (!_isSliding) unawaited(_startLiveSliding());
           _mutate(() => _params = apply(v));
           _updateLiveSliding(_params);
-          if (!_isSliding) _debouncedPreview();
+          if (!_isSliding) _followPreview();
         },
         onChangeEnd: (_) => _endLiveSliding(),
       );
@@ -109,7 +109,7 @@ extension _EditorToolControls on _EditorPageState {
         max: max,
         onChanged: (v) {
           _mutate(() => _params = apply(v));
-          _debouncedPreview();
+          _followPreview();
         },
         onChangeEnd: (_) => _renderPreview(),
       );
@@ -135,9 +135,50 @@ extension _EditorToolControls on _EditorPageState {
         format: format,
         onChanged: (v) {
           _mutate(() => set(v));
-          _debouncedPreview();
+          _followPreview();
         },
       );
+
+  Widget _buildPortraitPanel() {
+    final p = _portrait;
+    AdjustSliderItem item(IconData icon, String key, double value,
+            PortraitParams Function(double value) change,
+            {double min = 0}) =>
+        _item(icon, S.get(key), value, min, 100, (v) => _portrait = change(v));
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (_faces?.isEmpty ?? false)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+            child: Text(
+              keepWords(S.get('editor.no_face')),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 15,
+                height: 1.4,
+                color: EditorColors.textDim,
+              ),
+            ),
+          ),
+        _itemPicker([
+          item(Icons.face_retouching_natural_rounded, 'portrait.smooth',
+              p.smooth, (v) => p.copyWith(smooth: v)),
+          item(Icons.auto_fix_high_rounded, 'portrait.blemish', p.blemish,
+              (v) => p.copyWith(blemish: v)),
+          item(Icons.light_mode_rounded, 'portrait.brighten', p.spotlight,
+              (v) => p.copyWith(spotlight: v)),
+          item(Icons.align_horizontal_center_rounded, 'portrait.slim', p.slim,
+              (v) => p.copyWith(slim: v)),
+          item(Icons.visibility_rounded, 'portrait.eyes', p.eyes,
+              (v) => p.copyWith(eyes: v)),
+          item(Icons.favorite_rounded, 'portrait.glow', p.glow,
+              (v) => p.copyWith(glow: v),
+              min: -100),
+        ]),
+      ],
+    );
+  }
 
   Widget _itemPicker(
     List<AdjustSliderItem> items, {
@@ -303,7 +344,7 @@ extension _EditorToolControls on _EditorPageState {
           params: _params,
           onChanged: (p) {
             _mutate(() => _params = p);
-            _debouncedPreview();
+            _followPreview();
           },
         );
       case 'curves':
@@ -322,7 +363,7 @@ extension _EditorToolControls on _EditorPageState {
                   blueCurve: _curves[CurveChannel.blue],
                 );
               });
-              _debouncedPreview();
+              _followPreview();
             },
           ),
         );
@@ -452,7 +493,7 @@ extension _EditorToolControls on _EditorPageState {
           params: _params,
           onChanged: (p) {
             _mutate(() => _params = p);
-            _debouncedPreview();
+            _followPreview();
           },
         );
       case 'selective':
@@ -703,7 +744,7 @@ extension _EditorToolControls on _EditorPageState {
           params: _params,
           onChanged: (p) {
             _mutate(() => _params = p);
-            _debouncedPreview();
+            _followPreview();
           },
         );
       case 'grain':
@@ -711,7 +752,7 @@ extension _EditorToolControls on _EditorPageState {
           params: _params,
           onChanged: (p) {
             _mutate(() => _params = p);
-            _debouncedPreview();
+            _followPreview();
           },
         );
       case 'split_toning':
@@ -719,7 +760,7 @@ extension _EditorToolControls on _EditorPageState {
           params: _params,
           onChanged: (p) {
             _mutate(() => _params = p);
-            _debouncedPreview();
+            _followPreview();
           },
         );
       case 'noise':
@@ -727,7 +768,7 @@ extension _EditorToolControls on _EditorPageState {
           params: _params,
           onChanged: (p) {
             _mutate(() => _params = p);
-            _debouncedPreview();
+            _followPreview();
           },
         );
       case 'glow':
@@ -735,32 +776,11 @@ extension _EditorToolControls on _EditorPageState {
           params: _params,
           onChanged: (p) {
             _mutate(() => _params = p);
-            _debouncedPreview();
+            _followPreview();
           },
         );
       case 'portrait':
-        return _PortraitPanel(
-          smooth: _portraitSmooth,
-          spotlight: _portraitSpotlight,
-          skinTone: _skinTone,
-          skinStrength: _skinToneStrength,
-          onSmooth: (v) {
-            _mutate(() => _portraitSmooth = v);
-            _debouncedPreview();
-          },
-          onSpotlight: (v) {
-            _mutate(() => _portraitSpotlight = v);
-            _debouncedPreview();
-          },
-          onSkinTone: (t) {
-            _mutate(() => _skinTone = t);
-            _renderPreview();
-          },
-          onSkinStrength: (v) {
-            _mutate(() => _skinToneStrength = v);
-            _debouncedPreview();
-          },
-        );
+        return _buildPortraitPanel();
       case 'double_exposure':
         return _CreativePanel(
           forceTab: _CreativeSubTab.doubleExposure,
@@ -779,7 +799,7 @@ extension _EditorToolControls on _EditorPageState {
           },
           onBlendOpacity: (o) {
             _mutate(() => _blendOpacity = o);
-            _debouncedPreview();
+            _followPreview();
           },
           onFrameIndex: (fi) {
             _mutate(() => _frameIndex = fi);
@@ -787,11 +807,11 @@ extension _EditorToolControls on _EditorPageState {
           },
           onText: (t) {
             _mutate(() => _overlayText = t);
-            _debouncedPreview();
+            _followPreview();
           },
           onTextSize: (ts) {
             _mutate(() => _textSize = ts);
-            _debouncedPreview();
+            _followPreview();
           },
           onTextColor: (tc) {
             _mutate(() => _textColor = tc);
@@ -820,7 +840,7 @@ extension _EditorToolControls on _EditorPageState {
           },
           onBlendOpacity: (o) {
             _mutate(() => _blendOpacity = o);
-            _debouncedPreview();
+            _followPreview();
           },
           onFrameIndex: (fi) {
             _mutate(() => _frameIndex = fi);
@@ -828,11 +848,11 @@ extension _EditorToolControls on _EditorPageState {
           },
           onText: (t) {
             _mutate(() => _overlayText = t);
-            _debouncedPreview();
+            _followPreview();
           },
           onTextSize: (ts) {
             _mutate(() => _textSize = ts);
-            _debouncedPreview();
+            _followPreview();
           },
           onTextColor: (tc) {
             _mutate(() => _textColor = tc);
@@ -861,7 +881,7 @@ extension _EditorToolControls on _EditorPageState {
           },
           onBlendOpacity: (o) {
             _mutate(() => _blendOpacity = o);
-            _debouncedPreview();
+            _followPreview();
           },
           onFrameIndex: (fi) {
             _mutate(() => _frameIndex = fi);
@@ -869,11 +889,11 @@ extension _EditorToolControls on _EditorPageState {
           },
           onText: (t) {
             _mutate(() => _overlayText = t);
-            _debouncedPreview();
+            _followPreview();
           },
           onTextSize: (ts) {
             _mutate(() => _textSize = ts);
-            _debouncedPreview();
+            _followPreview();
           },
           onTextColor: (tc) {
             _mutate(() => _textColor = tc);
@@ -889,7 +909,7 @@ extension _EditorToolControls on _EditorPageState {
           params: _params,
           onChanged: (p) {
             _mutate(() => _params = p);
-            _debouncedPreview();
+            _followPreview();
           },
         );
       case 'halation':
@@ -897,7 +917,7 @@ extension _EditorToolControls on _EditorPageState {
           params: _params,
           onChanged: (p) {
             _mutate(() => _params = p);
-            _debouncedPreview();
+            _followPreview();
           },
         );
       case 'drama':
@@ -912,7 +932,7 @@ extension _EditorToolControls on _EditorPageState {
           },
           onStrength: (v) {
             _mutate(() => _effectStrength = v);
-            _debouncedPreview();
+            _followPreview();
           },
         );
       case 'hdr_scape':
@@ -927,7 +947,7 @@ extension _EditorToolControls on _EditorPageState {
           },
           onStrength: (v) {
             _mutate(() => _effectStrength = v);
-            _debouncedPreview();
+            _followPreview();
           },
         );
       default:

@@ -7,7 +7,6 @@ import 'package:memoria/domain/models/filter_preset.dart';
 import 'package:memoria/engine/artistic_effects.dart';
 import 'package:memoria/engine/blend_modes.dart' as bm;
 import 'package:memoria/engine/local_adjust.dart';
-import 'package:memoria/engine/portrait_engine.dart';
 import 'package:memoria/features/editor/editor_edit_state.dart';
 import 'package:memoria/features/editor/editor_tool_catalog.dart';
 import 'package:memoria/features/editor/editor_tool_reset_controller.dart';
@@ -239,11 +238,7 @@ void _makeNonNeutral(String toolId, EditorEditState state) {
       );
       return;
     case 'portrait':
-      state
-        ..portraitSmooth = 20
-        ..portraitSpotlight = 30
-        ..skinTone = SkinTone.medium
-        ..skinToneStrength = 80;
+      state.portrait = const PortraitParams(smooth: 20, slim: 30, glow: -80);
       return;
     case 'double_exposure':
       state
@@ -438,9 +433,7 @@ void _expectNeutral(String toolId, EditorEditState state) {
       );
       return;
     case 'portrait':
-      expect([state.portraitSmooth, state.portraitSpotlight], everyElement(0));
-      expect(state.skinTone, SkinTone.none);
-      expect(state.skinToneStrength, 50);
+      expect(state.portrait.isZero, isTrue);
       return;
     case 'double_exposure':
       expect(state.blendImagePath, isNull);
@@ -454,7 +447,7 @@ void _expectNeutral(String toolId, EditorEditState state) {
       expect(state.overlayText, isEmpty);
       expect(state.textSize, 32);
       expect(state.textColorValue, 0xFFFFFFFF);
-      expect(state.textFontFamily, 'Montserrat');
+      expect(state.textFontFamily, 'GothicA1');
       expect(state.textX, 0.5);
       expect(state.textY, 0.82);
       expect(state.textRotation, 0);

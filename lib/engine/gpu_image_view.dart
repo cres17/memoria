@@ -19,16 +19,15 @@ const _kHslBandOrder = [
 ];
 
 // ── LUT atlas ────────────────────────────────────────────────────────────────
-// 65³ 3D LUT → 2D atlas: width = 65*65 = 4225, height = 65
-// Slice b occupies columns [b*65 .. b*65+64] on row g.
-// Pixel (b*65+r, g) = LUT[r, g, b].
-// Stored as RGBA8 (A = 255).
+// 65³ 3D LUT → 65×65 칸 65개를 가로 8칸 · 세로 9칸으로 놓은 그림(520 × 585).
+// 파랑 b가 칸을, 빨강과 초록이 칸 안의 자리를 정한다. Stored as RGBA8 (A = 255).
 
 const int _dim = customLutDim; // 65
-const int _atlasW = _dim * _dim; // 4225
-const int _atlasH = _dim; // 65
+const int _columns = 8;
+const int _atlasW = _dim * _columns;
+const int _atlasH = _dim * 9;
 
-/// Converts a decoded 65³ Float32List LUT into a [ui.Image] atlas (4225×65 RGBA8).
+/// Converts a decoded 65³ Float32List LUT into a [ui.Image] atlas (RGBA8).
 /// Returns null if lutBytes is empty/null (no LUT active).
 Future<ui.Image?> buildLutAtlas(Uint8List? lutBytes) async {
   if (lutBytes == null || lutBytes.isEmpty) return null;
@@ -42,8 +41,8 @@ Future<ui.Image?> buildLutAtlas(Uint8List? lutBytes) async {
     for (int g = 0; g < _dim; g++) {
       for (int r = 0; r < _dim; r++) {
         final srcIdx = (r + g * _dim + b * _dim * _dim) * 3;
-        final dstX = b * _dim + r;
-        final dstY = g;
+        final dstX = b % _columns * _dim + r;
+        final dstY = b ~/ _columns * _dim + g;
         final dstIdx = (dstY * _atlasW + dstX) * 4;
         pixels[dstIdx] = (values[srcIdx] * 255.0).round().clamp(0, 255);
         pixels[dstIdx + 1] = (values[srcIdx + 1] * 255.0).round().clamp(0, 255);
@@ -64,11 +63,10 @@ Future<ui.Image?> buildLutAtlas(Uint8List? lutBytes) async {
 }
 
 // ── Curve 1D texture ────────────────────────────────────────────────────────
-// 256×1 RGBA8 texture.
-// R = rgb master, G = red channel, B = green channel, A = blue channel.
-// A linear (identity) mapping is [0,1,2,...,255] in each channel.
+// 256×2 RGBA8 texture.
+// 윗줄: R = rgb master, G = red, B = green. 아랫줄: blue.
 
-/// Builds a 256×1 RGBA8 [ui.Image] encoding all four curve LUTs.
+/// Builds a 256×2 RGBA8 [ui.Image] encoding all four curve LUTs.
 /// Linear (identity) tables are used for channels with no active curve.
 Future<ui.Image> buildCurve1DTexture(AdjustParams p) async {
   final List<int> rgbLut = (p.rgbCurve != null && !p.rgbCurve!.isLinear)
@@ -84,57 +82,18 @@ Future<ui.Image> buildCurve1DTexture(AdjustParams p) async {
       ? p.blueCurve!.toLut()
       : List.generate(256, (i) => i);
 
-  final pixels = Uint8List(256 * 4);
+  final pixels = Uint8List(256 * 2 * 4)..fillRange(0, 256 * 2 * 4, 255);
   for (int i = 0; i < 256; i++) {
     pixels[i * 4] = rgbLut[i].clamp(0, 255);
     pixels[i * 4 + 1] = redLut[i].clamp(0, 255);
     pixels[i * 4 + 2] = greenLut[i].clamp(0, 255);
-    pixels[i * 4 + 3] = blueLut[i].clamp(0, 255);
+    pixels[(256 + i) * 4] = blueLut[i].clamp(0, 255);
   }
 
   final codec = await ui.ImageDescriptor.raw(
     await ui.ImmutableBuffer.fromUint8List(pixels),
     width: 256,
-    height: 1,
-    pixelFormat: ui.PixelFormat.rgba8888,
-  ).instantiateCodec();
-  final frame = await codec.getNextFrame();
-  return frame.image;
-}
-
-/// Builds a 256×1 R8-as-RGBA8 [ui.Image] for the luminance curve delta.
-/// Stored value = delta + 0.5  (so 0.5 = no change, range [0, 1]).
-Future<ui.Image> buildLumCurveTexture(AdjustParams p) async {
-  final pixels = Uint8List(256 * 4);
-  final bool active = p.luminanceCurve != null && !p.luminanceCurve!.isLinear;
-
-  if (active) {
-    final lut = p.luminanceCurve!.toLut(); // [0..255]
-    for (int i = 0; i < 256; i++) {
-      // delta = remapped(i/255) - i/255, stored as (delta + 0.5) * 255
-      final remapped = lut[i] / 255.0;
-      final original = i / 255.0;
-      final stored =
-          ((remapped - original + 0.5) * 255.0).round().clamp(0, 255);
-      pixels[i * 4] = stored;
-      pixels[i * 4 + 1] = stored;
-      pixels[i * 4 + 2] = stored;
-      pixels[i * 4 + 3] = 255;
-    }
-  } else {
-    // Identity: delta = 0 → stored = 128
-    for (int i = 0; i < 256; i++) {
-      pixels[i * 4] = 128;
-      pixels[i * 4 + 1] = 128;
-      pixels[i * 4 + 2] = 128;
-      pixels[i * 4 + 3] = 255;
-    }
-  }
-
-  final codec = await ui.ImageDescriptor.raw(
-    await ui.ImmutableBuffer.fromUint8List(pixels),
-    width: 256,
-    height: 1,
+    height: 2,
     pixelFormat: ui.PixelFormat.rgba8888,
   ).instantiateCodec();
   final frame = await codec.getNextFrame();
@@ -171,10 +130,8 @@ class GpuImageView extends StatefulWidget {
   final double intensity;
   final ui.Image? lutAtlas; // null when no LUT/filter active
   final ui.Image? curve1D; // null when no RGB/channel curves active
-  final ui.Image? lumCurve; // null when no luminance curve active
   final ValueNotifier<AdjustParams>? paramsNotifier;
   final ValueNotifier<double>? intensityNotifier;
-  final VoidCallback? onShaderError;
 
   const GpuImageView({
     super.key,
@@ -183,19 +140,35 @@ class GpuImageView extends StatefulWidget {
     required this.intensity,
     this.lutAtlas,
     this.curve1D,
-    this.lumCurve,
     this.paramsNotifier,
     this.intensityNotifier,
-    this.onShaderError,
   });
+
+  static ui.FragmentProgram? _program;
+
+  /// 셰이더를 읽어 둔다. 먼저 불러 두지 않으면 첫 순간에 보정하지 않은 사진이 비친다.
+  /// 이 기기에서 쓸 수 없으면 false이고, 그때는 그림을 새로 만들어 보여 주면 된다.
+  static Future<bool> load() async {
+    try {
+      _program ??=
+          await ui.FragmentProgram.fromAsset('assets/shaders/adjust.frag');
+      return true;
+    } catch (error, stackTrace) {
+      ErrorLogger.log(
+        'GPU adjustment shader failed to load; using CPU rendering',
+        error.runtimeType,
+        stackTrace,
+      );
+      return false;
+    }
+  }
 
   @override
   State<GpuImageView> createState() => _GpuImageViewState();
 }
 
 class _GpuImageViewState extends State<GpuImageView> {
-  ui.FragmentShader? _shader;
-  bool _shaderError = false;
+  final _shader = GpuImageView._program?.fragmentShader();
   late AdjustParams _currentParams;
   late double _currentIntensity;
 
@@ -204,7 +177,6 @@ class _GpuImageViewState extends State<GpuImageView> {
     super.initState();
     _currentParams = widget.params;
     _currentIntensity = widget.intensity;
-    _loadShader();
     widget.paramsNotifier?.addListener(_onParamsChanged);
     widget.intensityNotifier?.addListener(_onIntensityChanged);
   }
@@ -236,6 +208,7 @@ class _GpuImageViewState extends State<GpuImageView> {
   void dispose() {
     widget.paramsNotifier?.removeListener(_onParamsChanged);
     widget.intensityNotifier?.removeListener(_onIntensityChanged);
+    _shader?.dispose();
     super.dispose();
   }
 
@@ -255,31 +228,10 @@ class _GpuImageViewState extends State<GpuImageView> {
     }
   }
 
-  Future<void> _loadShader() async {
-    try {
-      final program =
-          await ui.FragmentProgram.fromAsset('assets/shaders/adjust.frag');
-      if (mounted) setState(() => _shader = program.fragmentShader());
-    } catch (error, stackTrace) {
-      ErrorLogger.log(
-        'GPU adjustment shader failed to load; using CPU rendering',
-        error.runtimeType,
-        stackTrace,
-      );
-      if (mounted) {
-        setState(() => _shaderError = true);
-        widget.onShaderError?.call();
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    if (_shaderError) {
-      // Shader unavailable (e.g. simulator without GPU): fall back to raw image.
-      return RawImage(image: widget.sourceImage, fit: BoxFit.contain);
-    }
-    if (_shader == null) {
+    final shader = _shader;
+    if (shader == null) {
       return RawImage(image: widget.sourceImage, fit: BoxFit.contain);
     }
     return LayoutBuilder(
@@ -289,13 +241,12 @@ class _GpuImageViewState extends State<GpuImageView> {
         return CustomPaint(
           size: Size(w, h),
           painter: _AdjustPainter(
-            shader: _shader!,
+            shader: shader,
             sourceImage: widget.sourceImage,
             params: _currentParams,
             intensity: _currentIntensity,
             lutAtlas: widget.lutAtlas,
             curve1D: widget.curve1D,
-            lumCurve: widget.lumCurve,
             viewSize: Size(w, h),
           ),
         );
@@ -313,7 +264,6 @@ class _AdjustPainter extends CustomPainter {
   final double intensity;
   final ui.Image? lutAtlas;
   final ui.Image? curve1D;
-  final ui.Image? lumCurve;
   final Size viewSize;
 
   const _AdjustPainter({
@@ -323,7 +273,6 @@ class _AdjustPainter extends CustomPainter {
     required this.intensity,
     required this.lutAtlas,
     required this.curve1D,
-    required this.lumCurve,
     required this.viewSize,
   });
 
@@ -344,11 +293,9 @@ class _AdjustPainter extends CustomPainter {
       dstH,
     );
 
-    // Source image as sampler — GPU holds it at full resolution.
-    // Fallback textures when LUT/curves are inactive.
-    final ui.Image lutImg = lutAtlas ?? _blank1x1;
-    final ui.Image curveImg = curve1D ?? _blankCurve;
-    final ui.Image lumImg = lumCurve ?? _blankLumCurve;
+    // 쓰지 않는 자리에도 그림이 있어야 셰이더가 그려진다. 꺼 두면 읽지 않으므로 사진을 넣는다.
+    final ui.Image lutImg = lutAtlas ?? sourceImage;
+    final ui.Image curveImg = curve1D ?? sourceImage;
 
     final p = params;
     int si = 0;
@@ -357,7 +304,6 @@ class _AdjustPainter extends CustomPainter {
     shader.setImageSampler(si++, sourceImage); // uTexture
     shader.setImageSampler(si++, lutImg); // uLut
     shader.setImageSampler(si++, curveImg); // uCurve1D
-    shader.setImageSampler(si++, lumImg); // uLumCurve
 
     int fi = 0;
     shader.setFloat(fi++, lutAtlas != null ? 1.0 : 0.0); // uLutEnabled
@@ -369,10 +315,6 @@ class _AdjustPainter extends CustomPainter {
         (p.greenCurve != null && !p.greenCurve!.isLinear) ||
         (p.blueCurve != null && !p.blueCurve!.isLinear);
     shader.setFloat(fi++, curveActive ? 1.0 : 0.0); // uCurveEnabled
-
-    final lumCurveActive =
-        p.luminanceCurve != null && !p.luminanceCurve!.isLinear;
-    shader.setFloat(fi++, lumCurveActive ? 1.0 : 0.0); // uLumCurveEnabled
 
     shader.setFloat(fi++, p.exposure); // uExposure
     shader.setFloat(fi++, p.contrast); // uContrast
@@ -408,10 +350,6 @@ class _AdjustPainter extends CustomPainter {
     shader.setFloat(fi++, 0.0); // uSplitHighlight.z (unused)
     shader.setFloat(fi++, p.splitBalance); // uSplitBalance
     shader.setFloat(fi++, p.hasSplitToning ? 1.0 : 0.0); // uSplitEnabled
-    // Film Grain
-    shader.setFloat(fi++, p.grainStrength); // uGrainStrength
-    shader.setFloat(fi++, p.grainSize); // uGrainSize
-    shader.setFloat(fi++, p.grainSeed.toDouble()); // uGrainSeed
     shader.setFloat(fi++, dstW); // uResolution.x
     shader.setFloat(fi++, dstH); // uResolution.y
     shader.setFloat(fi++, dstRect.left); // uOrigin.x
@@ -427,88 +365,6 @@ class _AdjustPainter extends CustomPainter {
       old.intensity != intensity ||
       old.lutAtlas != lutAtlas ||
       old.curve1D != curve1D ||
-      old.lumCurve != lumCurve ||
       old.sourceImage != sourceImage ||
       old.viewSize != viewSize;
-}
-
-// ── Blank fallback textures (lazy singletons) ────────────────────────────────
-
-ui.Image? __blank1x1;
-ui.Image? __blankCurve;
-ui.Image? __blankLumCurve;
-
-ui.Image get _blank1x1 {
-  assert(__blank1x1 != null,
-      'GpuImageView: call GpuImageView.initFallbacks() before use');
-  return __blank1x1!;
-}
-
-ui.Image get _blankCurve {
-  assert(__blankCurve != null,
-      'GpuImageView: call GpuImageView.initFallbacks() before use');
-  return __blankCurve!;
-}
-
-ui.Image get _blankLumCurve {
-  assert(__blankLumCurve != null,
-      'GpuImageView: call GpuImageView.initFallbacks() before use');
-  return __blankLumCurve!;
-}
-
-/// Must be called once at app startup (e.g. in main() after WidgetsFlutterBinding).
-Future<void> initGpuFallbacks() async {
-  __blank1x1 = await _make1x1(0, 0, 0, 0);
-  __blankCurve = await _makeIdentityCurve();
-  __blankLumCurve = await _makeNeutralLumCurve();
-}
-
-Future<ui.Image> _make1x1(int r, int g, int b, int a) async {
-  final pixels = Uint8List(4)
-    ..[0] = r
-    ..[1] = g
-    ..[2] = b
-    ..[3] = a;
-  final codec = await ui.ImageDescriptor.raw(
-    await ui.ImmutableBuffer.fromUint8List(pixels),
-    width: 1,
-    height: 1,
-    pixelFormat: ui.PixelFormat.rgba8888,
-  ).instantiateCodec();
-  return (await codec.getNextFrame()).image;
-}
-
-Future<ui.Image> _makeIdentityCurve() async {
-  final pixels = Uint8List(256 * 4);
-  for (int i = 0; i < 256; i++) {
-    pixels[i * 4] = i; // rgb master → identity
-    pixels[i * 4 + 1] = i; // red
-    pixels[i * 4 + 2] = i; // green
-    pixels[i * 4 + 3] = i; // blue
-  }
-  final codec = await ui.ImageDescriptor.raw(
-    await ui.ImmutableBuffer.fromUint8List(pixels),
-    width: 256,
-    height: 1,
-    pixelFormat: ui.PixelFormat.rgba8888,
-  ).instantiateCodec();
-  return (await codec.getNextFrame()).image;
-}
-
-Future<ui.Image> _makeNeutralLumCurve() async {
-  final pixels = Uint8List(256 * 4);
-  for (int i = 0; i < 256; i++) {
-    // delta = 0 → stored as 128
-    pixels[i * 4] = 128;
-    pixels[i * 4 + 1] = 128;
-    pixels[i * 4 + 2] = 128;
-    pixels[i * 4 + 3] = 255;
-  }
-  final codec = await ui.ImageDescriptor.raw(
-    await ui.ImmutableBuffer.fromUint8List(pixels),
-    width: 256,
-    height: 1,
-    pixelFormat: ui.PixelFormat.rgba8888,
-  ).instantiateCodec();
-  return (await codec.getNextFrame()).image;
 }

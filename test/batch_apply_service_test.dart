@@ -70,8 +70,7 @@ void main() {
     // ignore: avoid_print
     print('batch_2_photos_12mp_ms=${watch.elapsedMilliseconds}');
 
-    expect(results.map((r) => r.status),
-        everyElement(BatchItemStatus.done));
+    expect(results.map((r) => r.status), everyElement(BatchItemStatus.done));
     expect(events.where((e) => e == BatchItemStatus.running).length, 2);
 
     final outputs = saved.listSync().whereType<File>().toList()
@@ -123,7 +122,7 @@ void main() {
     final recipe = BatchApplyService.buildRecipe(
       const EditorLook(
         params: AdjustParams(exposure: 0.3),
-        portrait: PortraitParams(smooth: 90, bokeh: 50),
+        portrait: PortraitParams(smooth: 90, slim: 50),
       ),
       null,
       null,

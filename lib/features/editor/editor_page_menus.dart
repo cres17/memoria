@@ -550,7 +550,7 @@ extension _EditorPageMenus on _EditorPageState {
             onChanged: (v) {
               _mutate(() => _intensity = v);
               _liveIntensityNotifier.value = v;
-              if (!_isSliding) _debouncedPreview();
+              if (!_isSliding) _followPreview();
             },
             onChangeEnd: (_) {
               _commitFilter();

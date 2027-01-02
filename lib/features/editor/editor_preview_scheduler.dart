@@ -42,14 +42,14 @@ class EditorPreviewExecution<Result> {
   });
 }
 
-/// Owns preview debounce timing and latest-request-wins sequencing.
+/// Owns preview throttle timing and latest-request-wins sequencing.
 ///
 /// The clock and isolate worker are injectable so races can be reproduced
 /// deterministically without relying on wall-clock delays.
 class EditorPreviewScheduler<Request, Result> {
   final EditorPreviewWorker<Request, Result> _worker;
   final EditorPreviewClock _clock;
-  EditorPreviewScheduledTask? _debouncedTask;
+  EditorPreviewScheduledTask? _scheduledTask;
   int _latestToken = 0;
   bool _disposed = false;
 
@@ -66,11 +66,11 @@ class EditorPreviewScheduler<Request, Result> {
 
   bool isLatest(int token) => !_disposed && token == _latestToken;
 
-  void debounce(Duration delay, void Function() request) {
-    if (_disposed) return;
-    _debouncedTask?.cancel();
-    _debouncedTask = _clock.schedule(delay, () {
-      _debouncedTask = null;
+  /// [delay]마다 많아야 한 번 부른다. 이미 예약돼 있으면 그때의 최신 상태로 그리면 되므로 그냥 둔다.
+  void throttle(Duration delay, void Function() request) {
+    if (_disposed || _scheduledTask != null) return;
+    _scheduledTask = _clock.schedule(delay, () {
+      _scheduledTask = null;
       if (!_disposed) request();
     });
   }
@@ -87,7 +87,7 @@ class EditorPreviewScheduler<Request, Result> {
     if (_disposed) return;
     _disposed = true;
     _latestToken++;
-    _debouncedTask?.cancel();
-    _debouncedTask = null;
+    _scheduledTask?.cancel();
+    _scheduledTask = null;
   }
 }

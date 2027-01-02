@@ -8,6 +8,7 @@ tests=(
   integration_test/editor_features_device_test.dart
   integration_test/editor_performance_test.dart
   integration_test/editor_whitebox_device_test.dart
+  integration_test/face_retouch_device_test.dart
   integration_test/ios_native_webp_test.dart
   integration_test/settings_recovery_ui_test.dart
   integration_test/tone_filter_device_test.dart

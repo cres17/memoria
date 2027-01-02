@@ -19,22 +19,23 @@ void main() {
       expect(rt.params!.nrDetail, 12);
     });
 
-    test('portrait operation preserves head pose parameters', () {
+    test('portrait operation preserves every face setting', () {
       final op = _op(
         EditToolType.portrait,
         portrait: const PortraitParams(
           smooth: 12,
+          blemish: 70,
           spotlight: 8,
-          headYaw: 35,
-          headPitch: -20,
+          slim: 35,
+          eyes: 15,
+          glow: -20,
         ),
       );
 
       final rt = EditOperation.fromJsonString(op.toJsonString());
 
       expect(rt.tool, EditToolType.portrait);
-      expect(rt.portrait!.headYaw, 35);
-      expect(rt.portrait!.headPitch, -20);
+      expect(rt.portrait!.toJson(), op.portrait!.toJson());
       expect(rt.portrait!.isZero, isFalse);
     });
 

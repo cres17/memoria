@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:memoria/domain/models/adjust_params.dart';
 import 'package:memoria/domain/models/edit_operation.dart';
 import 'package:memoria/engine/artistic_effects.dart';
+import 'package:memoria/engine/camera_texture.dart';
 import 'package:memoria/engine/inpainting.dart';
 import 'package:memoria/engine/local_adjust.dart';
 import 'package:memoria/engine/sky_mask.dart';
@@ -93,4 +94,31 @@ class EditorRenderRecipe {
   })  : brushStrokes = List.unmodifiable(brushStrokes),
         selectiveExtras = List.unmodifiable(selectiveExtras),
         healStrokes = List.unmodifiable(healStrokes);
+
+  /// 점마다 색만 바꾸는 편집인지. 이때만 `adjust.frag`가 저장할 때와 같은 그림을 그린다.
+  /// 이웃한 점을 함께 보거나 색을 바꾼 뒤에 무언가를 더 얹으면 그림을 새로 만들어 보여 준다.
+  bool get isColorOnly {
+    final p = adjustParams;
+    return p.sharpen == 0 &&
+        p.structure == 0 &&
+        p.clarity == 0 &&
+        p.luminanceNR == 0 &&
+        p.colourNR == 0 &&
+        p.glowStrength == 0 &&
+        p.hdrStrength == 0 &&
+        p.lightLeakStrength == 0 &&
+        p.halationStrength == 0 &&
+        p.grainStrength == 0 &&
+        (p.luminanceCurve?.isLinear ?? true) &&
+        CameraTexture.attachedTo(lutBytes) == null &&
+        effect == ArtisticEffect.none &&
+        !selectiveActive &&
+        selectiveExtras.isEmpty &&
+        sky.isNeutral &&
+        !skyShowMask &&
+        !dodgeBurnActive &&
+        !tiltActive &&
+        !lensActive &&
+        creative.isZero;
+  }
 }

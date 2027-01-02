@@ -23,12 +23,7 @@ extension _EditorHistoryActions on _EditorPageState {
       if (toolId == 'tilt_shift' && _tiltMaxBlur > 0) _tiltActive = true;
       if (toolId == 'lens_blur' && _lensMaxRadius > 0) _lensActive = true;
     });
-    if (toolId == 'portrait') {
-      // Portrait is the only editor tool that needs this network model. Start
-      // preparing it on entry so launch and ordinary editing stay contention
-      // free, while the status panel can report download progress.
-      unawaited(AiManager.instance.preload(kModelSelfie));
-    }
+    if (toolId == 'portrait') unawaited(_lookForFaces());
     if (!_canZoom) _zoom.reset();
     // 도구마다 화면에 놓이는 사진이 다르다. 글자는 화면에서 바로 고치고,
     // 지우개·크롭·회전은 자르거나 돌리기 전 사진 위에서 다룬다.

@@ -23,27 +23,12 @@ class AiModelInfo {
 }
 
 // ─── Model registry ──────────────────────────────────────────────────────────
-// MediaPipe Selfie Segmenter (landscape, 256×144 in → 256×144 mask out)
-// Input : [1, 144, 256, 3] float32, RGB 0-1
-// Output: [1, 144, 256, 1] float32, sigmoid probability
-const kModelSelfie = AiModelInfo(
-  key: 'selfie_segmenter',
-  // latest가 아닌 버전 경로로 고정하고, 받은 파일은 크기와 SHA-256이 일치할 때만 쓴다.
-  url:
-      'https://storage.googleapis.com/mediapipe-models/'
-      'image_segmenter/selfie_segmenter_landscape/float16/1/'
-      'selfie_segmenter_landscape.tflite',
-  sha256: '490e9ea734313e0de10fa0cd9e3c6133e36ea4db2b7a49bde9ef019f72796b8e',
-  sizeBytes: 250177,
-);
-
 // 하늘 분할(U²-Net). 88MB라서 사용자가 하늘 도구에서 직접 내려받는다. 받기 전에는 색 기반 방식으로 동작한다.
 // 변환 절차와 출처: ml_pipeline/convert_skyseg.py, docs/sky-model.md
 // Input : [1, 3, 320, 320] float32 NCHW, RGB 0-1 / Output: [1, 1, 320, 320] 하늘 확률
 const kModelSkySeg = AiModelInfo(
   key: 'sky_segmenter',
-  url:
-      'https://github.com/cres17/memoria/releases/download/'
+  url: 'https://github.com/cres17/memoria/releases/download/'
       'model-sky-u2net-v1/skyseg_fp16.tflite',
   sha256: 'fa03dba927b81bc0bbe892a7bd3b2c084cd664e32a8d12c5b8cba8ccbe167c22',
   sizeBytes: 88107632,
@@ -85,17 +70,18 @@ class AiManager extends ChangeNotifier {
   AiManager._({
     http.Client Function()? clientFactory,
     Duration downloadTimeout = const Duration(seconds: 30),
-  }) : _clientFactory = clientFactory ?? http.Client.new,
-       _downloadTimeout = downloadTimeout;
+  })  : _clientFactory = clientFactory ?? http.Client.new,
+        _downloadTimeout = downloadTimeout;
 
   @visibleForTesting
   factory AiManager.forTesting({
     required http.Client Function() clientFactory,
     Duration downloadTimeout = const Duration(seconds: 30),
-  }) => AiManager._(
-    clientFactory: clientFactory,
-    downloadTimeout: downloadTimeout,
-  );
+  }) =>
+      AiManager._(
+        clientFactory: clientFactory,
+        downloadTimeout: downloadTimeout,
+      );
 
   static final AiManager instance = AiManager._();
 
@@ -111,7 +97,6 @@ class AiManager extends ChangeNotifier {
 
   String? pathOf(String key) => _paths[key];
 
-  bool get selfieReady => stateOf(kModelSelfie.key).status == ModelStatus.ready;
   bool get colorTransferReady =>
       stateOf(kModelColorTransfer.key).status == ModelStatus.ready;
 
@@ -294,9 +279,8 @@ class AiManager extends ChangeNotifier {
                 '${info.key}: downloaded model is larger than expected',
               );
             }
-            final progress = total > 0
-                ? (received / total).clamp(0.0, 1.0).toDouble()
-                : 0.0;
+            final progress =
+                total > 0 ? (received / total).clamp(0.0, 1.0).toDouble() : 0.0;
             _setState(
               info.key,
               ModelState(status: ModelStatus.downloading, progress: progress),

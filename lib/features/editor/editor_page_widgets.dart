@@ -513,124 +513,6 @@ class _EffectChipState extends State<_EffectChip> {
 
 // ── 탭 플레이스홀더 (Phase 5~9 도구용 자리 표시) ──────────
 
-// ── Portrait Panel ────────────────────────────────────────
-
-class _PortraitPanel extends StatelessWidget {
-  final double smooth, spotlight, skinStrength;
-  final SkinTone skinTone;
-  final ValueChanged<double> onSmooth, onSpotlight, onSkinStrength;
-  final ValueChanged<SkinTone> onSkinTone;
-
-  const _PortraitPanel({
-    required this.smooth,
-    required this.spotlight,
-    required this.skinTone,
-    required this.skinStrength,
-    required this.onSmooth,
-    required this.onSpotlight,
-    required this.onSkinTone,
-    required this.onSkinStrength,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _portraitModelStatus(),
-        _row(S.get('editor.portrait_smooth'), smooth, 0, 100, onSmooth),
-        _row(S.get('editor.portrait_brighten'), spotlight, 0, 100, onSpotlight),
-        SizedBox(
-          height: EditorChip.height,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            children: [
-              for (final tone in SkinTone.values)
-                EditorChip(
-                  label: S.get('skin.${tone.name}'),
-                  selected: tone == skinTone,
-                  onTap: () => onSkinTone(tone),
-                ),
-            ],
-          ),
-        ),
-        if (skinTone != SkinTone.none)
-          _row(S.get('editor.portrait_tone_strength'), skinStrength, 0, 100,
-              onSkinStrength),
-      ],
-    );
-  }
-
-  Widget _portraitModelStatus() {
-    return AnimatedBuilder(
-      animation: AiManager.instance,
-      builder: (context, _) {
-        final state = AiManager.instance.stateOf(kModelSelfie.key);
-        final isReady = state.status == ModelStatus.ready;
-        final isLoading = state.status == ModelStatus.downloading;
-        final message = isReady
-            ? S.get('editor.portrait_on_device')
-            : isLoading
-                ? S
-                    .get('editor.portrait_preparing')
-                    .replaceAll('{n}', '${(state.progress * 100).round()}')
-                : S.get('editor.portrait_unavailable');
-        return Container(
-          margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-          decoration: BoxDecoration(
-            color: EditorColors.control,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            children: [
-              if (isLoading) ...[
-                const SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-                const SizedBox(width: 8),
-              ],
-              Expanded(
-                child: Text(
-                  message,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    height: 1.35,
-                    color: EditorColors.textDim,
-                  ),
-                ),
-              ),
-              if (!isReady && !isLoading)
-                TextButton(
-                  onPressed: () =>
-                      unawaited(AiManager.instance.preload(kModelSelfie)),
-                  child: Text(S.get('editor.retry')),
-                ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _row(String label, double value, double min, double max,
-      ValueChanged<double> onChange) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: EditorSlider(
-        label: label,
-        value: value,
-        min: min,
-        max: max,
-        onChanged: onChange,
-      ),
-    );
-  }
-}
-
 // ── Creative Panel ────────────────────────────────────────
 
 // frame asset list (small thumbnails)
@@ -810,7 +692,7 @@ class _CreativePanelState extends State<_CreativePanel> {
               children: [
                 for (final mode in bm.BlendMode.values)
                   EditorChip(
-                    label: mode.label,
+                    label: S.get('blend.${mode.name}'),
                     selected: mode == widget.blendMode,
                     onTap: () => widget.onBlendMode(mode),
                   ),
@@ -961,32 +843,38 @@ class _CreativePanelState extends State<_CreativePanel> {
                     scrollDirection: Axis.horizontal,
                     children: TextRasterizer.presetFonts.map((font) {
                       final sel = widget.textFontFamily == font;
-                      return GestureDetector(
-                        onTap: () {
-                          hapticLight();
-                          widget.onTextFontFamily(font);
-                        },
-                        child: AnimatedContainer(
-                          duration:
-                              AppMotion.duration(context, AppMotion.panel),
-                          margin: const EdgeInsets.only(right: 6),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: sel
-                                ? EditorColors.accent
-                                : EditorColors.control,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            font,
-                            style: TextStyle(
-                              fontFamily: font,
-                              fontSize: 13,
+                      return Semantics(
+                        button: true,
+                        selected: sel,
+                        child: GestureDetector(
+                          onTap: () {
+                            hapticLight();
+                            widget.onTextFontFamily(font);
+                          },
+                          child: AnimatedContainer(
+                            duration:
+                                AppMotion.duration(context, AppMotion.panel),
+                            margin: const EdgeInsets.only(right: 6),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 4),
+                            decoration: BoxDecoration(
                               color: sel
-                                  ? EditorColors.onAccent
-                                  : EditorColors.text,
+                                  ? EditorColors.accent
+                                  : EditorColors.control,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              font == TextRasterizer.korean
+                                  ? S.get('editor.font_korean')
+                                  : font,
+                              style: TextStyle(
+                                fontFamily: font,
+                                fontSize: 15,
+                                color: sel
+                                    ? EditorColors.onAccent
+                                    : EditorColors.text,
+                              ),
                             ),
                           ),
                         ),
@@ -1062,9 +950,7 @@ Future<Uint8List> _previewWorker(_PreviewParams p) async {
       imageBytes: p.imageBytes,
       recipe: p.recipe,
       resources: EditorRenderResources(
-        segmentMask: p.resources.segmentMask,
-        segmentMaskWidth: p.resources.segmentMaskWidth,
-        segmentMaskHeight: p.resources.segmentMaskHeight,
+        faces: p.resources.faces,
         skyMask: p.resources.skyMask,
         skyMaskWidth: p.resources.skyMaskWidth,
         skyMaskHeight: p.resources.skyMaskHeight,

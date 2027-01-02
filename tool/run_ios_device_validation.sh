@@ -2,13 +2,12 @@
 set -euo pipefail
 
 if [ "$#" -ne 3 ]; then
-  echo 'Usage: tool/run_ios_device_validation.sh memory|share DEVICE_ID DEVICE_NAME' >&2
+  echo 'Usage: tool/run_ios_device_validation.sh share DEVICE_ID DEVICE_NAME' >&2
   exit 2
 fi
 case "$1" in
-  memory) target='integration_test/ios_portrait_memory_device_test.dart' ;;
   share) target='integration_test/ios_share_completion_device_test.dart' ;;
-  *) echo 'Choose memory or share.' >&2; exit 2 ;;
+  *) echo 'Choose share.' >&2; exit 2 ;;
 esac
 
 cd "$(dirname "$0")/.."
@@ -30,5 +29,4 @@ export MEMORIA_IOS_VALIDATION_COMMIT="$(git rev-parse HEAD)"
   --device-id "$2" \
   --dart-define=MEMORIA_PHYSICAL_DEVICE=true \
   --dart-define="MEMORIA_PERF_DEVICE_NAME=$3" \
-  --dart-define=MEMORIA_RSS_DELTA_LIMIT_MIB=500 \
   2>&1 | tee "build/device-validation/$1.log"

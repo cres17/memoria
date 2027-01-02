@@ -295,10 +295,8 @@ extension _EditorPageShell on _EditorPageState {
         intensity: _intensity,
         lutAtlas: _liveLutAtlas,
         curve1D: _liveCurve1D,
-        lumCurve: _liveLumCurve,
         paramsNotifier: _liveParamsNotifier,
         intensityNotifier: _liveIntensityNotifier,
-        onShaderError: _endLiveSliding,
       );
     }
     final spatial = _spatialImage;
@@ -397,7 +395,7 @@ extension _EditorPageShell on _EditorPageState {
                     ),
                   );
                 }),
-                onStrokeEnd: _debouncedPreview,
+                onStrokeEnd: _followPreview,
               ),
             ),
           ),
@@ -415,16 +413,16 @@ extension _EditorPageShell on _EditorPageState {
                   _tiltActive = true;
                   _tiltFocusCenter = v;
                 });
-                _debouncedPreview();
+                _followPreview();
               },
               onBandWidthChanged: (v) {
                 _mutate(() {
                   _tiltActive = true;
                   _tiltBandWidth = v;
                 });
-                _debouncedPreview();
+                _followPreview();
               },
-              onDragEnd: _debouncedPreview,
+              onDragEnd: _followPreview,
             ),
           ),
         ];
@@ -511,6 +509,7 @@ extension _EditorPageShell on _EditorPageState {
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: _textFontFamily,
+                    fontFamilyFallback: const [TextRasterizer.korean],
                     fontSize: visualSize,
                     height: 1.05,
                     color: _textColor,
@@ -554,7 +553,7 @@ extension _EditorPageShell on _EditorPageState {
               _selX = (details.localPosition.dx / size.width).clamp(0.0, 1.0);
               _selY = (details.localPosition.dy / size.height).clamp(0.0, 1.0);
             });
-            _debouncedPreview();
+            _followPreview();
           },
           child: Stack(
             clipBehavior: Clip.none,

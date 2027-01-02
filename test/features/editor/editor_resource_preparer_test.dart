@@ -65,12 +65,7 @@ void main() {
     final preparer = EditorResourcePreparer(
       loadFrame: (_) async => Uint8List.fromList(img.encodePng(frame)),
       loadBlend: (_) async => Uint8List.fromList(img.encodePng(blend)),
-      loadPortraitMask: (image, _) async => EditorPortraitMaskResource(
-        data: Float32List(image.width * image.height)
-          ..fillRange(0, image.width * image.height, 1),
-        width: image.width,
-        height: image.height,
-      ),
+      loadFaces: (_) async => [Float32List(936)],
     );
 
     final geometry = EditorSpatialRenderer.outputGeometry(
@@ -86,7 +81,7 @@ void main() {
         targetGeometry: geometry,
         frameIndex: 0,
         blendImagePath: 'memory://blend',
-        preparePortraitMask: true,
+        faceSource: source,
         prepareTextOverlay: true,
       ),
     );
@@ -101,8 +96,7 @@ void main() {
       resources: prepared.renderResources,
     );
 
-    expect(prepared.renderResources.segmentMaskWidth, 48);
-    expect(prepared.renderResources.segmentMaskHeight, 32);
+    expect(prepared.renderResources.faces.single, hasLength(936));
     expect(prepared.renderResources.textOverlayBytes, isNotNull);
     expect((preview.width, preview.height), (geometry.width, geometry.height));
     expect(preview.getBytes(), exported.getBytes());
@@ -112,7 +106,7 @@ void main() {
     final preparer = EditorResourcePreparer(
       loadFrame: (_) => Future<Uint8List?>.error(StateError('missing frame')),
       loadBlend: (_) async => null,
-      loadPortraitMask: (source, sourceKey) async => null,
+      loadFaces: (_) async => const [],
     );
 
     await expectLater(
@@ -123,7 +117,6 @@ void main() {
         targetGeometry: const EditorTargetGeometry(width: 4, height: 4),
         frameIndex: 0,
         blendImagePath: null,
-        preparePortraitMask: false,
         prepareTextOverlay: false,
       )),
       throwsA(

@@ -24,7 +24,6 @@ class DeviceTestSelectionTest(unittest.TestCase):
             "create_filter_blackbox_device_test",
             "direct_mvp_device_performance_test",
             "editor_4k_export_device_test",
-            "ios_portrait_memory_device_test",
             "ios_share_completion_device_test",
             "photo_permission_matrix_device_test",
             "ios_gpu_ops_test",

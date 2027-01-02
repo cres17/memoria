@@ -23,6 +23,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:memoria/core/l10n/keep_words.dart';
 import 'package:memoria/core/l10n/strings.dart';
 import 'package:memoria/core/services/media_permission_service.dart';
 import 'package:memoria/core/theme/app_colors.dart';
@@ -37,8 +38,7 @@ import 'package:memoria/data/repositories/filter_repository_impl.dart';
 import 'package:memoria/domain/models/custom_adjustment.dart';
 import 'package:memoria/engine/blend_modes.dart' as bm;
 import 'package:memoria/ai/ai_manager.dart';
-import 'package:memoria/ai/models/segmenter.dart';
-import 'package:memoria/engine/portrait_engine.dart';
+import 'package:memoria/ai/models/face_finder.dart';
 import 'package:memoria/engine/reference_blur.dart';
 import 'package:memoria/domain/models/adjust_params.dart';
 import 'package:memoria/domain/models/curve_data.dart';
@@ -260,14 +260,8 @@ class _EditorPageState extends State<EditorPage> {
   set _expandRight(double value) => _editState.expandRight = value;
   String get _expandMode => _editState.expandMode;
   set _expandMode(String value) => _editState.expandMode = value;
-  double get _portraitSmooth => _editState.portraitSmooth;
-  set _portraitSmooth(double value) => _editState.portraitSmooth = value;
-  double get _portraitSpotlight => _editState.portraitSpotlight;
-  set _portraitSpotlight(double value) => _editState.portraitSpotlight = value;
-  SkinTone get _skinTone => _editState.skinTone;
-  set _skinTone(SkinTone value) => _editState.skinTone = value;
-  double get _skinToneStrength => _editState.skinToneStrength;
-  set _skinToneStrength(double value) => _editState.skinToneStrength = value;
+  PortraitParams get _portrait => _editState.portrait;
+  set _portrait(PortraitParams value) => _editState.portrait = value;
   String? get _blendImagePath => _editState.blendImagePath;
   set _blendImagePath(String? value) => _editState.blendImagePath = value;
   bm.BlendMode get _blendMode => _editState.blendMode;
@@ -339,7 +333,6 @@ class _EditorPageState extends State<EditorPage> {
   ui.Image? _liveBaseCacheImage;
   ui.Image? _liveLutAtlas;
   ui.Image? _liveCurve1D;
-  ui.Image? _liveLumCurve;
   int _livePrepareToken = 0;
   late final ValueNotifier<AdjustParams> _liveParamsNotifier;
   late final ValueNotifier<double> _liveIntensityNotifier;
@@ -412,11 +405,9 @@ class _EditorPageState extends State<EditorPage> {
   final _favRepo = FavoritesRepository();
   final _adjRepo = CustomAdjustmentRepository();
 
-  // Portrait segmentation
-  SelfieSegmenter? _segmenter;
-  bool _segmenterLoading = false;
-  Float32List? _segmentMask; // cached mask for current preview base image
-  String? _segmentMaskBaseKey; // preview base key the mask was computed for
+  /// 지금 구도의 사진에서 찾은 얼굴. 구도가 바뀌면 다시 찾는다.
+  List<Float32List>? _faces;
+  img.Image? _facesIn;
 
   /// Isolate 전달용: 크롭 비율을 double?으로 변환.
   double? _currentCropRect() => _resolvedCropAspectRatio();
@@ -461,7 +452,7 @@ class _EditorPageState extends State<EditorPage> {
     _resourcePreparer = EditorResourcePreparer(
       loadFrame: _loadFrameBytes,
       loadBlend: _loadBlendImageBytesForPath,
-      loadPortraitMask: _preparePortraitMask,
+      loadFaces: _findFaces,
       loadSkyMask: _prepareSkyMask,
     );
     AiManager.instance.addListener(_onAiModelChanged);
@@ -479,7 +470,6 @@ class _EditorPageState extends State<EditorPage> {
     _draftSaveDebounce?.cancel();
     unawaited(_saveDraft().whenComplete(EditorDraftStore.notifyClosed));
     AiManager.instance.removeListener(_onAiModelChanged);
-    _segmenter?.dispose();
     _zoomDetailTimer?.cancel();
     _zoom.dispose();
     _spatialImage?.dispose();
@@ -487,14 +477,6 @@ class _EditorPageState extends State<EditorPage> {
     _liveParamsNotifier.dispose();
     _liveIntensityNotifier.dispose();
     _disposeLiveImages();
-    // Native/GPU disposes verified by regression tests:
-    // _segmenter?.dispose()
-    // _depthEstimator?.dispose()
-    // _gpuSourceImage?.dispose()
-    // _gpuLutAtlas?.dispose()
-    // _gpuCurve1D?.dispose()
-    // _gpuLumCurve?.dispose()
-    // _transformCtrl.dispose()
     super.dispose();
   }
 

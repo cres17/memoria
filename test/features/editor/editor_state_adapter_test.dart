@@ -4,7 +4,6 @@ import 'package:memoria/domain/models/crop_ratio_preset.dart';
 import 'package:memoria/domain/models/edit_operation.dart';
 import 'package:memoria/engine/artistic_effects.dart';
 import 'package:memoria/engine/blend_modes.dart' as bm;
-import 'package:memoria/engine/portrait_engine.dart';
 import 'package:memoria/features/editor/editor_state_adapter.dart';
 
 void main() {
@@ -21,7 +20,7 @@ void main() {
     expect(initial.crop.ratio, CropRatioPreset.free);
     expect(initial.crop.centerX, 0.5);
     expect(initial.portrait.smooth, 0);
-    expect(initial.portrait.skinTone, SkinTone.none);
+    expect(initial.portrait.isZero, isTrue);
     expect(initial.creative.blendImagePath, isNull);
     expect(initial.creative.frameIndex, -1);
     expect(initial.effects.artisticEffect, 'none');
@@ -59,8 +58,7 @@ void main() {
       portrait: const PortraitParams(
         smooth: 20,
         spotlight: 10,
-        skinTone: SkinTone.medium,
-        skinToneStrength: 75,
+        slim: 75,
       ),
       creative: const CreativeParams(
         blendImagePath: '/blend.jpg',
@@ -132,7 +130,7 @@ void main() {
     expect(restored.creative.frameIndex, 2);
     expect(restored.crop.expandRight, 0.4);
     expect(restored.portrait.smooth, 20);
-    expect(restored.portrait.skinTone, SkinTone.medium);
+    expect(restored.portrait.slim, 75);
     expect(restored.effects.brushMode, 'burn');
     expect(restored.effects.lensActive, isTrue);
     expect(restored.localSubTabName, 'selective');

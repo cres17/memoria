@@ -4,7 +4,11 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 class TextRasterizer {
+  /// 한글이 들어 있는 글꼴. 다른 글꼴에 없는 한글도 이 글꼴로 그려 화면과 저장본이 같다.
+  static const korean = 'GothicA1';
+
   static const List<String> presetFonts = [
+    korean,
     'Montserrat',
     'PlayfairDisplay',
     'AmaticSC',
@@ -51,6 +55,7 @@ class TextRasterizer {
 
     final textStyle = TextStyle(
       fontFamily: fontFamily,
+      fontFamilyFallback: const [korean],
       fontSize: finalFontSize,
       color: color,
     );

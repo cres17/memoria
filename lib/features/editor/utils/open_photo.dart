@@ -35,6 +35,14 @@ Future<void> pickPhotoAndEdit(
       if (path != null && !paths.contains(path)) paths.add(path);
     }
     if (paths.isEmpty || !context.mounted) return;
+    if (files.length > EditorSession.maxPhotos) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(S
+            .get('photo.too_many')
+            .replaceAll('{n}', '${EditorSession.maxPhotos}')),
+        behavior: SnackBarBehavior.floating,
+      ));
+    }
     final Object extra = paths.length > 1
         ? EditorSession(paths, presetId: presetId, lookId: lookId)
         : <String, String?>{

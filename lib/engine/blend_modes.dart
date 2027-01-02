@@ -15,23 +15,6 @@ enum BlendMode {
 }
 
 extension BlendModeX on BlendMode {
-  String get label {
-    switch (this) {
-      case BlendMode.normal:
-        return 'Normal';
-      case BlendMode.add:
-        return 'Add';
-      case BlendMode.lighten:
-        return 'Lighten';
-      case BlendMode.darken:
-        return 'Darken';
-      case BlendMode.overlay:
-        return 'Overlay';
-      case BlendMode.subtract:
-        return 'Subtract';
-    }
-  }
-
   double blend(double src, double dst) {
     switch (this) {
       case BlendMode.normal:

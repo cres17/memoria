@@ -3,7 +3,7 @@ import 'adjust_params.dart';
 import 'crop_ratio_preset.dart';
 import 'curve_data.dart';
 import 'package:memoria/engine/blend_modes.dart' as bm;
-import 'package:memoria/engine/portrait_engine.dart' show SkinTone;
+import 'package:memoria/engine/face_retouch.dart';
 
 // ??????????????????????????????????????????????????????????????????????????????????????????????????????????????????
 //  EditOperation ????쑵?녷꽴??紐꾩춿 ?臾믩씜 ??μ맄
@@ -179,55 +179,71 @@ class CropState {
 // ???? ?紐꺪?癰귣똻?????뵬沃섎챸苑?????????????????????????????????????????????????????????????????????????
 
 class PortraitParams {
-  final double smooth; // 0-100
-  final double spotlight; // 0-100
-  final SkinTone skinTone;
-  final double skinToneStrength; // 0-100
-  final double bokeh; // 0-100
-  final double headYaw; // -100..100
-  final double headPitch; // -100..100
+  /// 0~100.
+  final double smooth;
+  final double blemish;
+  final double spotlight;
+  final double slim;
+  final double eyes;
+
+  /// -100~100.
+  final double glow;
 
   const PortraitParams({
     this.smooth = 0.0,
+    this.blemish = 0.0,
     this.spotlight = 0.0,
-    this.skinTone = SkinTone.none,
-    this.skinToneStrength = 50.0,
-    this.bokeh = 0.0,
-    this.headYaw = 0.0,
-    this.headPitch = 0.0,
+    this.slim = 0.0,
+    this.eyes = 0.0,
+    this.glow = 0.0,
   });
 
   static const zero = PortraitParams();
 
-  bool get isZero =>
-      smooth == 0 &&
-      spotlight == 0 &&
-      skinTone == SkinTone.none &&
-      bokeh == 0 &&
-      headYaw == 0 &&
-      headPitch == 0;
+  bool get isZero => retouch.isNone;
+
+  PortraitParams copyWith({
+    double? smooth,
+    double? blemish,
+    double? spotlight,
+    double? slim,
+    double? eyes,
+    double? glow,
+  }) =>
+      PortraitParams(
+        smooth: smooth ?? this.smooth,
+        blemish: blemish ?? this.blemish,
+        spotlight: spotlight ?? this.spotlight,
+        slim: slim ?? this.slim,
+        eyes: eyes ?? this.eyes,
+        glow: glow ?? this.glow,
+      );
+
+  FaceRetouch get retouch => FaceRetouch(
+        smooth: smooth / 100,
+        blemish: blemish / 100,
+        brighten: spotlight / 100,
+        slim: slim / 100,
+        eyes: eyes / 100,
+        glow: glow / 100,
+      );
 
   Map<String, dynamic> toJson() => {
         'smooth': smooth,
+        'blemish': blemish,
         'spotlight': spotlight,
-        'skinTone': skinTone.name,
-        'skinToneStrength': skinToneStrength,
-        'bokeh': bokeh,
-        'headYaw': headYaw,
-        'headPitch': headPitch,
+        'slim': slim,
+        'eyes': eyes,
+        'glow': glow,
       };
 
   factory PortraitParams.fromJson(Map<String, dynamic> j) => PortraitParams(
         smooth: (j['smooth'] as num? ?? 0.0).toDouble(),
+        blemish: (j['blemish'] as num? ?? 0.0).toDouble(),
         spotlight: (j['spotlight'] as num? ?? 0.0).toDouble(),
-        skinTone: SkinTone.values.firstWhere(
-          (e) => e.name == (j['skinTone'] as String? ?? 'none'),
-          orElse: () => SkinTone.none,
-        ),
-        skinToneStrength: (j['skinToneStrength'] as num? ?? 50.0).toDouble(),
-        bokeh: (j['bokeh'] as num? ?? 0.0).toDouble(),
-        headYaw: (j['headYaw'] as num? ?? 0.0).toDouble(),
-        headPitch: (j['headPitch'] as num? ?? 0.0).toDouble(),
+        slim: (j['slim'] as num? ?? 0.0).toDouble(),
+        eyes: (j['eyes'] as num? ?? 0.0).toDouble(),
+        glow: (j['glow'] as num? ?? 0.0).toDouble(),
       );
 }
 

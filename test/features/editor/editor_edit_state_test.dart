@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:memoria/domain/models/adjust_params.dart';
 import 'package:memoria/domain/models/crop_ratio_preset.dart';
+import 'package:memoria/domain/models/edit_operation.dart';
 import 'package:memoria/domain/models/filter_preset.dart';
 import 'package:memoria/engine/artistic_effects.dart';
 import 'package:memoria/engine/blend_modes.dart' as bm;
 import 'package:memoria/engine/local_adjust.dart';
-import 'package:memoria/engine/portrait_engine.dart';
 import 'package:memoria/features/editor/editor_edit_state.dart';
 import 'package:memoria/features/editor/editor_state_adapter.dart';
 
@@ -29,13 +29,7 @@ void main() {
       ..flipH = true
       ..perspectiveV = -3
       ..expandRight = 0.2
-      ..portraitSmooth = 25
-      ..portraitSpotlight = 15
-      ..skinTone = SkinTone.medium
-      ..skinToneStrength = 70
-      ..portraitBokeh = 20
-      ..headYaw = -5
-      ..headPitch = 3
+      ..portrait = const PortraitParams(smooth: 25, slim: 15, glow: -5)
       ..blendImagePath = '/blend.jpg'
       ..blendMode = bm.BlendMode.overlay
       ..blendOpacity = 0.6
@@ -75,9 +69,8 @@ void main() {
     expect(restored.cropBottom, 0.8);
     expect(restored.perspectiveV, -3);
     expect(restored.expandRight, 0.2);
-    expect(restored.skinTone, SkinTone.medium);
-    expect(restored.portraitBokeh, 20);
-    expect(restored.headYaw, -5);
+    expect(restored.portrait.slim, 15);
+    expect(restored.portrait.glow, -5);
     expect(restored.blendMode, bm.BlendMode.overlay);
     expect(restored.textColorValue, 0xFF123456);
     expect(restored.textFontFamily, 'NotoSerif');
