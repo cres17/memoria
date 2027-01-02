@@ -43,7 +43,10 @@ Future<FilterPreset> _updateInBackground(
     Isolate.run(() => updateToneFilter(preset, tone, mix));
 
 class FiltersPage extends StatefulWidget {
-  const FiltersPage({super.key});
+  /// 처음부터 펼쳐 둘 묶음.
+  final FilterShelf? open;
+
+  const FiltersPage({super.key, this.open});
 
   @override
   State<FiltersPage> createState() => _FiltersPageState();
@@ -55,7 +58,7 @@ class _FiltersPageState extends State<FiltersPage> {
   final Map<String, Uint8List> _lookThumbnails = {};
   bool _showLooks = false;
   Set<String> _favorites = const {};
-  FilterShelf? _open;
+  late FilterShelf? _open = widget.open;
   FeatureFlagsService? _flags;
   bool _loading = true;
   bool _loadError = false;

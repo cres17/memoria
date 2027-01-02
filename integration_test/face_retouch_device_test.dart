@@ -22,8 +22,8 @@ void main() {
     expect(faces, hasLength(1));
     // 코끝과 턱 끝. 사진의 얼굴 자리를 눈으로 확인한 값이다.
     final points = faces.single;
-    expect((points[2], points[3]), _near(0.501, 0.644));
-    expect((points[304], points[305]), _near(0.498, 0.885));
+    expect((points[2], points[3]), _near(0.479, 0.445));
+    expect((points[304], points[305]), _near(0.484, 0.603));
 
     final large = img.copyResize(people, width: 3600);
     final retouching = Stopwatch()..start();

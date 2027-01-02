@@ -6,6 +6,7 @@ import '../../features/home/home_page.dart';
 import '../../features/editor/editor_page.dart';
 import '../../features/editor/editor_session.dart';
 import '../../features/filters/filters_page.dart';
+import '../widgets/filter_shelf.dart';
 import '../../features/create_filter/create_filter_page.dart';
 import '../../features/batch/batch_apply_page.dart';
 import '../remote_config/remote_config.dart';
@@ -50,7 +51,12 @@ final appRouter = GoRouter(
         GoRoute(
           path: '/filters',
           name: 'filters',
-          builder: (context, state) => const FiltersPage(),
+          builder: (context, state) => FiltersPage(
+            open: switch (state.extra) {
+              final FilterShelf shelf => shelf,
+              _ => null,
+            },
+          ),
         ),
       ],
     ),

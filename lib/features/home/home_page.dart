@@ -209,7 +209,9 @@ class _HomePageState extends State<HomePage> {
     final made = await context.pushNamed('createFilter');
     if (!mounted) return;
     // 만든 필터는 필터 탭에서 바로 보고 이름을 고치거나 지울 수 있다.
-    if (made != null) return context.goNamed('filters');
+    if (made != null) {
+      return context.goNamed('filters', extra: FilterShelf.custom);
+    }
     await _loadOwnFilters();
   }
 

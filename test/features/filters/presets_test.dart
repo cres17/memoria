@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:memoria/core/router/app_router.dart';
+import 'package:memoria/core/widgets/filter_shelf.dart';
 import 'package:memoria/core/l10n/app_locale.dart';
 import 'package:memoria/core/l10n/keep_words.dart';
 import 'package:memoria/core/l10n/strings.dart';
@@ -93,6 +95,16 @@ void main() {
     await tester.tap(find.text(item));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('홈에서 만들고 오면 커스텀 묶음이 펼쳐져 방금 만든 필터가 보인다', (tester) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp.router(routerConfig: appRouter));
+    appRouter.goNamed('filters', extra: FilterShelf.custom);
+    await waitFor(tester, () => find.byTooltip('필터 관리').evaluate().isNotEmpty);
+    expect(find.text('노을'), findsOneWidget);
+  });
 
   testWidgets('필터 탭에서 내 필터의 이름을 바꾼다', (tester) async {
     await openFilters(tester);

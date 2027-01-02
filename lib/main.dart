@@ -22,10 +22,6 @@ void main() async {
       await rootBundle.loadString('assets/fonts/GothicA1-OFL.txt'),
     );
     yield LicenseEntryWithLineBreaks(
-      const ['SFHQ dataset'],
-      await rootBundle.loadString('assets/examples/SFHQ-LICENSE.txt'),
-    );
-    yield LicenseEntryWithLineBreaks(
       const ['MediaPipe face models'],
       await rootBundle.loadString('assets/models/MEDIAPIPE-LICENSE.txt'),
     );

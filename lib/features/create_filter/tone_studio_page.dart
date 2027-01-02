@@ -18,7 +18,6 @@ import '../../core/utils/photo_pixels.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../engine/reference_tone.dart';
 import '../../engine/tone_preview.dart';
-import 'create_filter_services.dart' show kTonePreviewAsset;
 
 part 'tone_studio_controls.dart';
 part 'tone_studio_widgets.dart';
@@ -31,7 +30,7 @@ const int _stripSide = 128;
 
 /// 톤을 입혀 볼 예시 사진. 출처는 assets/examples/README.md에 있다.
 const _examples = [
-  ('nature', kTonePreviewAsset),
+  ('nature', 'assets/examples/nature.jpg'),
   ('city', 'assets/examples/city.jpg'),
   ('people', 'assets/examples/people.jpg'),
   ('food', 'assets/examples/food.jpg'),

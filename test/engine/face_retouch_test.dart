@@ -9,7 +9,7 @@ import 'package:memoria/engine/face_retouch.dart';
 
 /// 예시 사진(실제 인물이 아닌 만들어 낸 얼굴)과, 거기서 찾은 얼굴 점.
 final _photo = img
-    .decodeImage(File('assets/examples/people.jpg').readAsBytesSync())!
+    .decodeImage(File('test/fixtures/people_face.jpg').readAsBytesSync())!
     .convert(numChannels: 4);
 final _points = Float32List.fromList([
   for (final value

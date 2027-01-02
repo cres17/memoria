@@ -71,11 +71,11 @@ flutter:
     - assets/icons/memoria-logo.png
     - assets/icons/memoria-wordmark.png
     - assets/home/
+    - assets/examples/nature.jpg
     - assets/examples/city.jpg
     - assets/examples/people.jpg
     - assets/examples/food.jpg
     - assets/examples/night.jpg
-    - assets/examples/SFHQ-LICENSE.txt
     - assets/fonts/GothicA1-OFL.txt
     - assets/models/
 
