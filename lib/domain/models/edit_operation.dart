@@ -322,7 +322,6 @@ class CreativeParams {
 class EditorEffectState {
   final String artisticEffect;
   final double effectStrength;
-  final int grainVariant;
 
   final bool selectiveActive;
   final double selectiveX;
@@ -365,7 +364,6 @@ class EditorEffectState {
   const EditorEffectState({
     this.artisticEffect = 'none',
     this.effectStrength = 1.0,
-    this.grainVariant = 3,
     this.selectiveActive = false,
     this.selectiveX = 0.5,
     this.selectiveY = 0.5,
@@ -401,7 +399,6 @@ class EditorEffectState {
   Map<String, dynamic> toJson() => {
         'artisticEffect': artisticEffect,
         'effectStrength': effectStrength,
-        'grainVariant': grainVariant,
         'selectiveActive': selectiveActive,
         'selectiveX': selectiveX,
         'selectiveY': selectiveY,
@@ -436,7 +433,6 @@ class EditorEffectState {
       EditorEffectState(
         artisticEffect: json['artisticEffect'] as String? ?? 'none',
         effectStrength: (json['effectStrength'] as num? ?? 1.0).toDouble(),
-        grainVariant: json['grainVariant'] as int? ?? 3,
         selectiveActive: json['selectiveActive'] as bool? ?? false,
         selectiveX: (json['selectiveX'] as num? ?? 0.5).toDouble(),
         selectiveY: (json['selectiveY'] as num? ?? 0.5).toDouble(),

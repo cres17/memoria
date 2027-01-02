@@ -15,6 +15,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/tone_fixtures.dart';
 
+import '../../support/editor_tabs.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const pathProviderChannel = MethodChannel('plugins.flutter.io/path_provider');
@@ -68,7 +70,9 @@ void main() {
     }
 
     await tester.pumpWidget(const MaterialApp(home: FiltersPage()));
-    await waitFor(() => find.text('노을').evaluate().isNotEmpty);
+    await waitFor(() => find.text('커스텀').evaluate().isNotEmpty);
+    await openShelf(tester, 'custom');
+    await tester.pumpAndSettle();
     final before = (await tester
             .runAsync(() => FilterRepositoryImpl().getCustomPresets()))!
         .single;

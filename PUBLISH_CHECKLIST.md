@@ -8,7 +8,7 @@
 - [x] 전체 Flutter unit/widget test 통과.
 - [x] iPhone 17 Pro 시뮬레이터 EditorPage 화이트박스 3건 통과.
 - [x] 시뮬레이터 debug 성능 측정: frame p95 약 9.7ms, preview p95 약 33.7ms, export 첫 진행 약 188.6ms, 취소 약 280.1ms.
-- [x] Fuji 18종·Leica 5종 LUT/썸네일/브랜드가 실제 catalog와 editor에 연결됨.
+- [x] 기본 13종·Fuji 14종·Leica 5종 LUT/썸네일/브랜드가 실제 catalog와 editor에 연결됨.
 - [x] local/brush/blur/artistic state를 history schema v2, draft, preview, export에 포함.
 - [x] 커스텀 필터 생성 진입점과 화면에 `BETA` 표시.
 - [x] 사진 권한 거부, 이미지 decode 실패, export 취소/임시 파일 cleanup 경로 구현.
@@ -23,7 +23,7 @@
 - [ ] 제품 코드, `pubspec.lock`, `ios/Podfile.lock`, 테스트, 문서, 승인된 runtime asset만 allowlist commit.
 - [ ] clean checkout에서 analyze → full test → iOS build를 GitHub Actions로 통과.
 - [ ] 36MB Direct MVP 모델의 Git/LFS 정책과 라이선스 기록 확정.
-- [ ] CI runtime asset 검사에서 모델, 23개 브랜드 LUT, 24개 썸네일 확인.
+- [ ] CI runtime asset 검사에서 모델, 32개 LUT, 33개 썸네일 확인.
 
 ### 2. iPhone 실기기 승인
 

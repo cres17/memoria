@@ -23,6 +23,8 @@ dependencies:
 
   # Image handling
   image_picker: ^1.2.4
+  # .cube 필터 파일을 고르는 창
+  file_selector: ^1.0.3
   photo_manager: ^3.7.1
   image: ^4.12.0
 
@@ -76,12 +78,6 @@ flutter:
     - assets/examples/SFHQ-LICENSE.txt
     - assets/fonts/GothicA1-OFL.txt
     - assets/models/
-    - assets/overlays/
-    - assets/overlays/grain/
-    - assets/overlays/luts/
-    - assets/overlays/curves/
-    - assets/overlays/grunge/
-    - assets/frames/
 
   shaders:
     - assets/shaders/adjust.frag

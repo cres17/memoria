@@ -19,14 +19,14 @@ void main() {
 
   test('every built-in LUT is bundled at its required fp16 dimensions',
       () async {
-    for (final id in BuiltinPresets.ids.where((id) => id != 'original')) {
+    for (final id in BuiltinPresets.all.skip(1).map((preset) => preset.id)) {
       final asset = await rootBundle.load('assets/luts/$id.bin');
       expect(asset.lengthInBytes, 65 * 65 * 65 * 3 * 2, reason: id);
     }
   });
 
   test('every built-in thumbnail is bundled with a JPEG signature', () async {
-    for (final id in BuiltinPresets.ids) {
+    for (final id in BuiltinPresets.all.map((preset) => preset.id)) {
       final asset = await rootBundle.load('assets/images/${id}_thumb.jpg');
       final bytes =
           asset.buffer.asUint8List(asset.offsetInBytes, asset.lengthInBytes);

@@ -42,7 +42,8 @@ class BatchApplyService {
   BatchApplyService({
     EditorMediaExportCoordinator Function()? coordinatorFactory,
     Future<Uint8List?> Function(String? lutPath)? loadLut,
-  })  : _newCoordinator = coordinatorFactory ?? EditorMediaExportCoordinator.new,
+  })  : _newCoordinator =
+            coordinatorFactory ?? EditorMediaExportCoordinator.new,
         _loadLut = loadLut ?? loadLutBytes;
 
   /// 일괄 적용 대상에서 사진마다 달라지는 값을 뺀 룩.
@@ -52,7 +53,6 @@ class BatchApplyService {
         intensity: look.intensity,
         artisticEffect: look.artisticEffect,
         effectStrength: look.effectStrength,
-        grainVariant: look.grainVariant,
         portrait: PortraitParams.zero,
       );
 

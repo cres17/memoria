@@ -32,7 +32,6 @@ class EditorExportRequest {
   final int skyMaskWidth;
   final int skyMaskHeight;
   final Uint8List? blendImageBytes;
-  final Uint8List? frameBytes;
   final Uint8List? textOverlayBytes;
 
   const EditorExportRequest({
@@ -47,7 +46,6 @@ class EditorExportRequest {
     this.skyMaskWidth = 0,
     this.skyMaskHeight = 0,
     this.blendImageBytes,
-    this.frameBytes,
     this.textOverlayBytes,
   });
 }
@@ -351,7 +349,6 @@ Future<void> _editorExportWorker(EditorExportWorkerContext context) async {
         skyMaskWidth: request.skyMaskWidth,
         skyMaskHeight: request.skyMaskHeight,
         blendImageBytes: request.blendImageBytes,
-        frameBytes: request.frameBytes,
         textOverlayBytes: request.textOverlayBytes,
       ),
       onProgress: context.sendPort.send,

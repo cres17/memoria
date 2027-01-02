@@ -68,7 +68,6 @@ void main() {
         effectState: const EditorEffectState(
           artisticEffect: 'drama',
           effectStrength: 0.72,
-          grainVariant: 5,
           selectiveActive: true,
           selectiveX: 0.2,
           selectiveY: 0.8,
@@ -109,7 +108,6 @@ void main() {
       expect(rt.schemaVersion, 2);
       expect(state.artisticEffect, 'drama');
       expect(state.effectStrength, 0.72);
-      expect(state.grainVariant, 5);
       expect(state.selectiveActive, isTrue);
       expect(state.selectiveX, 0.2);
       expect(state.selectiveY, 0.8);

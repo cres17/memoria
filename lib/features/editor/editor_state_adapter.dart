@@ -128,7 +128,6 @@ class EditorStateSnapshot {
           orElse: () => ArtisticEffect.none,
         ),
         effectStrength: effects.effectStrength,
-        grainVariant: effects.grainVariant,
         selectiveActive: effects.selectiveActive,
         selectiveX: effects.selectiveX,
         selectiveY: effects.selectiveY,

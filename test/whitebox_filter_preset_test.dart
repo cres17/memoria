@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:memoria/domain/models/adjust_params.dart';
 import 'package:memoria/domain/models/curve_data.dart';
+import 'package:memoria/core/widgets/filter_shelf.dart';
 import 'package:memoria/domain/models/filter_preset.dart';
 
 void main() {
@@ -184,11 +185,6 @@ void main() {
       expect(ids.toSet().length, equals(ids.length));
     });
 
-    test('ids list matches all list order', () {
-      final ids = BuiltinPresets.all.map((p) => p.id).toList();
-      expect(BuiltinPresets.ids, equals(ids));
-    });
-
     test('every preset has non-empty id and name', () {
       for (final p in BuiltinPresets.all) {
         expect(p.id, isNotEmpty, reason: 'id empty');
@@ -224,19 +220,29 @@ void main() {
       expect(BuiltinPresets.original.params.isZero, isTrue);
     });
 
-    test('catalog exposes Original plus approved Fujifilm and Leica LUTs', () {
-      expect(BuiltinPresets.all.length, equals(24));
-      expect(BuiltinPresets.all.map((p) => p.id), equals(BuiltinPresets.ids));
-      expect(BuiltinPresets.all.first.brand, isNull);
+    test('원본 다음에 기본, 후지필름, 라이카 순서로 놓인다', () {
+      expect(BuiltinPresets.all.first.id, BuiltinPresets.originalId);
       expect(
-        BuiltinPresets.all.skip(1).every((preset) => preset.brand != null),
-        isTrue,
+        [
+          for (final shelf in FilterShelf.values)
+            (shelf, shelf.pick(BuiltinPresets.all, const {}).length),
+        ],
+        [
+          (FilterShelf.favorites, 0),
+          (FilterShelf.custom, 0),
+          (FilterShelf.basic, 13),
+          (FilterShelf.fujifilm, 14),
+          (FilterShelf.leica, 5),
+        ],
       );
-      expect(
-        BuiltinPresets.all.skip(1).every((preset) =>
-            preset.id.startsWith('fuji_') || preset.id.startsWith('leica_')),
-        isTrue,
-      );
+      for (final preset in BuiltinPresets.all.skip(1)) {
+        final start = switch (FilterShelf.of(preset)) {
+          FilterShelf.basic => 'basic_',
+          FilterShelf.fujifilm => 'fuji_',
+          _ => 'leica_',
+        };
+        expect(preset.id, startsWith(start));
+      }
       expect(
         BuiltinPresets.all.skip(1).every((preset) => preset.params.isZero),
         isTrue,

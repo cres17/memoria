@@ -59,7 +59,6 @@ EditorRenderRecipe _recipe({
       cropAspectRatio: null,
       effect: effect,
       effectStrength: 1,
-      grainVariant: 0,
       selectiveActive: false,
       selectiveX: 0.5,
       selectiveY: 0.5,

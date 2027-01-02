@@ -325,6 +325,9 @@ class _AdjustPainter extends CustomPainter {
     shader.setFloat(fi++, p.shadows); // uShadows
     shader.setFloat(fi++, p.ambiance); // uAmbiance
     shader.setFloat(fi++, p.vignette); // uVignette
+    shader.setFloat(fi++, p.vignetteX); // uVignetteShape
+    shader.setFloat(fi++, p.vignetteY);
+    shader.setFloat(fi++, p.vignetteReach);
     shader.setFloat(fi++, p.bnwEnabled ? 1.0 : 0.0); // uBnwEnabled
     shader.setFloat(fi++, p.bnwRed); // uBnwRed
     shader.setFloat(fi++, p.bnwGreen); // uBnwGreen
@@ -344,10 +347,10 @@ class _AdjustPainter extends CustomPainter {
     // Split Toning
     shader.setFloat(fi++, p.splitShadowHue); // uSplitShadow.x
     shader.setFloat(fi++, p.splitShadowSat); // uSplitShadow.y
-    shader.setFloat(fi++, 0.0); // uSplitShadow.z (unused)
+    shader.setFloat(fi++, p.splitMidHue); // uSplitShadow.z
     shader.setFloat(fi++, p.splitHighHue); // uSplitHighlight.x
     shader.setFloat(fi++, p.splitHighSat); // uSplitHighlight.y
-    shader.setFloat(fi++, 0.0); // uSplitHighlight.z (unused)
+    shader.setFloat(fi++, p.splitMidSat); // uSplitHighlight.z
     shader.setFloat(fi++, p.splitBalance); // uSplitBalance
     shader.setFloat(fi++, p.hasSplitToning ? 1.0 : 0.0); // uSplitEnabled
     shader.setFloat(fi++, dstW); // uResolution.x

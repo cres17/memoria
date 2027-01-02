@@ -22,7 +22,6 @@ class EditorRenderRecipe {
   final double? cropAspectRatio;
   final ArtisticEffect effect;
   final double effectStrength;
-  final int grainVariant;
   final bool selectiveActive;
   final double selectiveX;
   final double selectiveY;
@@ -62,7 +61,6 @@ class EditorRenderRecipe {
     required this.cropAspectRatio,
     required this.effect,
     required this.effectStrength,
-    required this.grainVariant,
     required this.selectiveActive,
     required this.selectiveX,
     required this.selectiveY,

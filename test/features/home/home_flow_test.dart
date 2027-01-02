@@ -316,12 +316,12 @@ void main() {
 
   testWidgets('필터를 먼저 고르면 그 필터를 입힌 채로 편집이 열린다', (tester) async {
     await openHome(tester);
-    await tester.ensureVisible(find.text('Provia'));
+    await tester.ensureVisible(find.text('맑음'));
     await tester.pump();
-    await tester.tap(find.text('Provia'));
+    await tester.tap(find.text('맑음'));
     await settle(tester);
     final editor = tester.widget<EditorPage>(find.byType(EditorPage));
-    expect(editor.initialPresetId, 'fuji_provia');
+    expect(editor.initialPresetId, 'basic_clear');
     await close(tester);
   });
 
@@ -353,7 +353,7 @@ void main() {
     expect(editor().imagePath, photo);
     expect(find.bySemanticsLabel('사진 2, 편집 전'), findsOneWidget);
 
-    await tester.tap(find.text('Provia'));
+    await tapFilter(tester, 'fujifilm', 'Provia');
     await settle(tester, 6);
     expect(find.bySemanticsLabel('사진 1, 편집 중'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('editor-session-1')));
@@ -416,6 +416,7 @@ void main() {
     await openHome(tester);
     await tester.tap(find.byKey(const ValueKey('home-start')));
     await settle(tester);
+    await openShelf(tester, 'custom');
     await tester.tap(find.byKey(const ValueKey('filter-import-tone')));
     await settle(tester);
     final page = tester.widget<CreateFilterPage>(find.byType(CreateFilterPage));

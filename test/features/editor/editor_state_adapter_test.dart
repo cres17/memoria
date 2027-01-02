@@ -76,7 +76,6 @@ void main() {
       effects: const EditorEffectState(
         artisticEffect: 'dramaBright1',
         effectStrength: 0.8,
-        grainVariant: 5,
         selectiveActive: true,
         selectiveX: 0.2,
         selectiveY: 0.8,

@@ -208,12 +208,6 @@ class _EffectsPanel extends StatelessWidget {
 
   static const _groups = [
     _EffectGroup('effect.none', [ArtisticEffect.none]),
-    _EffectGroup('effect.film', [
-      ArtisticEffect.grain,
-      ArtisticEffect.grainyFilm,
-      ArtisticEffect.vintage,
-      ArtisticEffect.retrolux
-    ]),
     _EffectGroup('effect.drama', [
       ArtisticEffect.drama1,
       ArtisticEffect.drama2,
@@ -228,8 +222,6 @@ class _EffectsPanel extends StatelessWidget {
       ArtisticEffect.hdrPeople,
       ArtisticEffect.hdrStrong
     ]),
-    _EffectGroup(
-        'effect.other', [ArtisticEffect.glamourGlow, ArtisticEffect.grunge]),
   ];
 
   @override
@@ -485,12 +477,6 @@ class _EffectChipState extends State<_EffectChip> {
     switch (e) {
       case ArtisticEffect.none:
         return Icons.block_rounded;
-      case ArtisticEffect.grain:
-      case ArtisticEffect.grainyFilm:
-        return Icons.grain_rounded;
-      case ArtisticEffect.vintage:
-      case ArtisticEffect.retrolux:
-        return Icons.camera_rounded;
       case ArtisticEffect.drama1:
       case ArtisticEffect.drama2:
       case ArtisticEffect.dramaBright1:
@@ -503,10 +489,6 @@ class _EffectChipState extends State<_EffectChip> {
       case ArtisticEffect.hdrPeople:
       case ArtisticEffect.hdrStrong:
         return Icons.hdr_on_rounded;
-      case ArtisticEffect.glamourGlow:
-        return Icons.light_mode_rounded;
-      case ArtisticEffect.grunge:
-        return Icons.texture_rounded;
     }
   }
 }
@@ -515,22 +497,19 @@ class _EffectChipState extends State<_EffectChip> {
 
 // ── Creative Panel ────────────────────────────────────────
 
-// frame asset list (small thumbnails)
-const _frameAssets = [
-  'assets/frames/hp_frame_00_overlay.png',
-  'assets/frames/hp_frame_01_overlay.png',
-  'assets/frames/hp_frame_02_overlay.png',
-  'assets/frames/hp_frame_03_overlay.png',
-  'assets/frames/hp_frame_04_overlay.png',
-  'assets/frames/hp_frame_05_overlay.png',
-  'assets/frames/hp_frame_06_overlay.png',
-  'assets/frames/hp_frame_07_overlay.png',
-  'assets/frames/hp_frame_08_overlay.png',
-  'assets/frames/hp_frame_09_overlay.png',
-  'assets/frames/hp_frame_10_overlay.png',
-  'assets/frames/hp_frame_11_overlay.png',
-  'assets/frames/hp_frame_12_overlay.png',
-];
+final _frameSamples = <PhotoFrame, Uint8List>{};
+
+/// 테의 생김새만 보이도록 노을빛 바탕에 두른 작은 견본.
+Uint8List _frameSample(PhotoFrame frame) =>
+    _frameSamples.putIfAbsent(frame, () {
+      const size = 150;
+      final photo = img.Image(width: size, height: size, numChannels: 4);
+      for (final pixel in photo) {
+        final t = pixel.y / size;
+        pixel.setRgba(232 - 120 * t, 150 - 60 * t, 96 + 40 * t, 255);
+      }
+      return img.encodePng(applyPhotoFrame(photo, frame));
+    });
 
 enum _CreativeSubTab { doubleExposure, frame, text }
 
@@ -722,69 +701,69 @@ class _CreativePanelState extends State<_CreativePanel> {
 
   Widget _buildFrame() {
     return SizedBox(
-      height: 80,
-      child: ListView.builder(
+      height: 64 + 8 + (MediaQuery.textScalerOf(context).scale(13) * 1.35),
+      child: ListView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: _frameAssets.length + 1,
-        itemBuilder: (_, i) {
-          if (i == 0) {
-            // "없음" option
-            final sel = widget.frameIndex == -1;
-            return GestureDetector(
-              onTap: () {
-                hapticLight();
-                widget.onFrameIndex(-1);
-              },
-              child: AnimatedContainer(
-                duration: AppMotion.duration(context, AppMotion.panel),
-                width: 64,
-                margin: const EdgeInsets.only(right: 8),
-                decoration: BoxDecoration(
-                  color: sel ? EditorColors.accent : EditorColors.control,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                      color: sel ? EditorColors.accent : EditorColors.line),
-                ),
-                child: Center(
-                    child: Text(S.get('editor.none'),
-                        style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: sel
-                                ? EditorColors.onAccent
-                                : EditorColors.text))),
-              ),
-            );
-          }
-          final idx = i - 1;
-          final sel = widget.frameIndex == idx;
-          return GestureDetector(
-            onTap: () {
-              hapticLight();
-              widget.onFrameIndex(idx);
-            },
-            child: AnimatedContainer(
+        children: [
+          _frameTile(null),
+          for (final frame in PhotoFrame.values) _frameTile(frame),
+        ],
+      ),
+    );
+  }
+
+  Widget _frameTile(PhotoFrame? frame) {
+    final selected = widget.frameIndex == (frame?.index ?? -1);
+    final name = S.get(frame == null ? 'editor.none' : 'frame.${frame.name}');
+    return Pressable(
+      label: name,
+      selected: selected,
+      onTap: () {
+        hapticLight();
+        widget.onFrameIndex(frame?.index ?? -1);
+      },
+      child: Container(
+        width: 76,
+        margin: const EdgeInsets.only(right: 8),
+        child: Column(
+          children: [
+            AnimatedContainer(
               duration: AppMotion.duration(context, AppMotion.panel),
               width: 64,
-              margin: const EdgeInsets.only(right: 8),
+              height: 64,
+              padding: const EdgeInsets.all(3),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(14),
+                color: EditorColors.control,
                 border: Border.all(
-                  color: sel ? EditorColors.accent : Colors.transparent,
-                  width: 2,
+                  color: selected ? EditorColors.accent : EditorColors.control,
+                  width: 2.5,
                 ),
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Image.asset(_frameAssets[idx],
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) =>
-                        Container(color: EditorColors.line)),
+                borderRadius: BorderRadius.circular(8),
+                child: frame == null
+                    ? const Icon(Icons.block_rounded,
+                        color: EditorColors.textDim, size: 26)
+                    : Image.memory(_frameSample(frame),
+                        fit: BoxFit.cover, gaplessPlayback: true),
               ),
             ),
-          );
-        },
+            const SizedBox(height: 4),
+            Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.35,
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                color: selected ? EditorColors.accent : EditorColors.text,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -955,7 +934,7 @@ Future<Uint8List> _previewWorker(_PreviewParams p) async {
         skyMaskWidth: p.resources.skyMaskWidth,
         skyMaskHeight: p.resources.skyMaskHeight,
         blendImageBytes: p.resources.blendImageBytes,
-        frameBytes: p.resources.frameBytes,
+        hideFrame: p.resources.hideFrame,
         overlayTextOverride: p.overlayTextOverride,
         textOverlayBytes: p.resources.textOverlayBytes,
       ),
@@ -1048,6 +1027,7 @@ const List<_ToolGroup> _toolGroups = [
   _ToolGroup('editor.group_adjust', [
     'tune',
     'details',
+    'dehaze',
     'curves',
     'white_balance',
     'hsl',

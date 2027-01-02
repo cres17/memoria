@@ -2,6 +2,7 @@ import '../../engine/gpu_ops.dart';
 import 'package:memoria/ai/models/sky_segmenter.dart';
 import 'package:memoria/domain/models/editor_look.dart';
 import 'package:memoria/features/batch/batch_apply_page.dart' show BatchLook;
+import 'package:memoria/core/widgets/filter_tile.dart';
 import 'package:memoria/core/widgets/name_dialog.dart';
 import 'package:memoria/features/editor/editor_look_clipboard.dart';
 import 'package:memoria/core/remote_config/remote_config.dart';
@@ -82,7 +83,6 @@ import 'widgets/filter_strip.dart';
 import 'widgets/details_panel.dart';
 import 'widgets/noise_panel.dart';
 import 'widgets/split_toning_panel.dart';
-import 'widgets/vignette_panel.dart';
 import 'widgets/glow_panel.dart';
 import 'widgets/grain_panel.dart';
 import 'widgets/m6_effects_panel.dart';
@@ -96,6 +96,7 @@ import 'package:memoria/features/editor/utils/text_rasterizer.dart';
 import 'package:memoria/core/error/error_handler.dart';
 import 'package:memoria/core/widgets/app_dialog.dart';
 import 'package:memoria/core/widgets/pressable.dart';
+import 'package:memoria/engine/photo_frame.dart';
 
 part 'editor_page_history.dart';
 part 'editor_page_controls.dart';
@@ -136,7 +137,6 @@ class _EditorUiState {
     'heal',
     'curves',
   ];
-  bool showFavoriteTip = true;
 }
 
 class EditorPage extends StatefulWidget {
@@ -210,8 +210,6 @@ class _EditorPageState extends State<EditorPage> {
   set _pickingBlendImage(bool value) => _uiState.pickingBlendImage = value;
   List<String> get _favoriteToolIds => _uiState.favoriteToolIds;
   set _favoriteToolIds(List<String> value) => _uiState.favoriteToolIds = value;
-  bool get _showFavoriteTip => _uiState.showFavoriteTip;
-  set _showFavoriteTip(bool value) => _uiState.showFavoriteTip = value;
 
   AdjustParams get _params => _editState.params;
   set _params(AdjustParams value) => _editState.params = value;
@@ -224,8 +222,6 @@ class _EditorPageState extends State<EditorPage> {
   set _effect(ArtisticEffect value) => _editState.effect = value;
   double get _effectStrength => _editState.effectStrength;
   set _effectStrength(double value) => _editState.effectStrength = value;
-  int get _grainVariant => _editState.grainVariant;
-  set _grainVariant(int value) => _editState.grainVariant = value;
   CropRatioPreset get _cropRatio => _editState.cropRatio;
   set _cropRatio(CropRatioPreset value) => _editState.cropRatio = value;
   double get _cropCenterX => _editState.cropCenterX;
@@ -450,7 +446,6 @@ class _EditorPageState extends State<EditorPage> {
     );
     _draftStore = EditorDraftStore();
     _resourcePreparer = EditorResourcePreparer(
-      loadFrame: _loadFrameBytes,
       loadBlend: _loadBlendImageBytesForPath,
       loadFaces: _findFaces,
       loadSkyMask: _prepareSkyMask,

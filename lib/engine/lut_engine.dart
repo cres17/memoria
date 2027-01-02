@@ -112,34 +112,7 @@ RgbColor _applyHslBands(RgbColor rgb, AdjustParams p) {
 // ── Split Toning ─────────────────────────────────────────────
 
 RgbColor _applySplitToning(RgbColor rgb, AdjustParams p) {
-  final lum = 0.2126 * rgb.r + 0.7152 * rgb.g + 0.0722 * rgb.b;
-  final splitPoint = 0.5 + p.splitBalance / 200.0;
-
-  final double denomShadow = splitPoint > 1e-4 ? splitPoint : 1e-4;
-  final shadowW = 1.0 - (lum / denomShadow).clamp(0.0, 1.0);
-
-  final double denomHigh =
-      (1.0 - splitPoint) > 1e-4 ? (1.0 - splitPoint) : 1e-4;
-  final highW = ((lum - splitPoint) / denomHigh).clamp(0.0, 1.0);
-
-  var r = rgb.r;
-  var g = rgb.g;
-  var b = rgb.b;
-
-  if (p.splitShadowSat > 0.0 && shadowW > 1e-4) {
-    final hRad = p.splitShadowHue * math.pi / 180.0;
-    final str = p.splitShadowSat / 100.0 * shadowW;
-    r = (r + str * math.cos(hRad) * 0.5).clamp(0.0, 1.0);
-    g = (g + str * math.cos(hRad - 2.094) * 0.5).clamp(0.0, 1.0);
-    b = (b + str * math.cos(hRad + 2.094) * 0.5).clamp(0.0, 1.0);
-  }
-  if (p.splitHighSat > 0.0 && highW > 1e-4) {
-    final hRad = p.splitHighHue * math.pi / 180.0;
-    final str = p.splitHighSat / 100.0 * highW;
-    r = (r + str * math.cos(hRad) * 0.5).clamp(0.0, 1.0);
-    g = (g + str * math.cos(hRad - 2.094) * 0.5).clamp(0.0, 1.0);
-    b = (b + str * math.cos(hRad + 2.094) * 0.5).clamp(0.0, 1.0);
-  }
+  final (r, g, b) = _applySplitToningFlat(rgb.r, rgb.g, rgb.b, p);
   return RgbColor(r, g, b);
 }
 
@@ -162,6 +135,15 @@ RgbColor _applySplitToning(RgbColor rgb, AdjustParams p) {
   if (p.splitShadowSat > 0.0 && shadowW > 1e-4) {
     final hRad = p.splitShadowHue * math.pi / 180.0;
     final str = p.splitShadowSat / 100.0 * shadowW;
+    r = (r + str * math.cos(hRad) * 0.5).clamp(0.0, 1.0);
+    g = (g + str * math.cos(hRad - 2.094) * 0.5).clamp(0.0, 1.0);
+    b = (b + str * math.cos(hRad + 2.094) * 0.5).clamp(0.0, 1.0);
+  }
+  // 중간 톤은 나뉘는 밝기에서 가장 진하고 양 끝으로 갈수록 옅어진다.
+  final midW = 1.0 - shadowW - highW;
+  if (p.splitMidSat > 0.0 && midW > 1e-4) {
+    final hRad = p.splitMidHue * math.pi / 180.0;
+    final str = p.splitMidSat / 100.0 * midW;
     r = (r + str * math.cos(hRad) * 0.5).clamp(0.0, 1.0);
     g = (g + str * math.cos(hRad - 2.094) * 0.5).clamp(0.0, 1.0);
     b = (b + str * math.cos(hRad + 2.094) * 0.5).clamp(0.0, 1.0);
@@ -355,7 +337,9 @@ Iterable<ImageOperation> _imagePipelineSteps({
     output = state.image;
   }
   final effVignette = params.vignette * intensity;
-  if (effVignette > 0) output = _applyVignetteImage(output, effVignette);
+  if (effVignette > 0) {
+    output = _applyVignetteImage(output, effVignette, params);
+  }
 
   // Several image-level filters use RGB scratch buffers. Reattach the source
   // alpha once at the pipeline boundary so transparent overlays and text keep
@@ -553,8 +537,10 @@ Iterable<ImageOperation> _applyClarityImageSteps(
 }
 
 // ── Vignette: Radial Gradient Multiply ───────────────────
-img.Image _applyVignetteImage(img.Image image, double vignetteValue) {
+img.Image _applyVignetteImage(
+    img.Image image, double vignetteValue, AdjustParams params) {
   final strength = vignetteValue / 100.0 * 0.8;
+  final reach = params.vignetteReach;
   final result = img.Image(width: image.width, height: image.height);
   final W = image.width.toDouble();
   final H = image.height.toDouble();
@@ -562,10 +548,14 @@ img.Image _applyVignetteImage(img.Image image, double vignetteValue) {
   for (int y = 0; y < image.height; y++) {
     for (int x = 0; x < image.width; x++) {
       final px = image.getPixel(x, y);
-      final dx = x / W - 0.5;
-      final dy = y / H - 0.5;
-      final dist = math.sqrt(dx * dx + dy * dy) / 0.707;
-      final mask = (1.0 - dist * dist * strength).clamp(0.0, 1.0);
+      final dx = x / W - params.vignetteX;
+      final dy = y / H - params.vignetteY;
+      final dist = math.sqrt(dx * dx + dy * dy) / 0.707 * reach;
+      // 가운데를 옮기거나 줄여도 먼 쪽이 까맣게 닫히지 않도록 끝에서 완만해진다.
+      final fall = dist <= 1.0
+          ? dist * dist
+          : 1.25 - 0.25 * math.exp(-8.0 * (dist - 1.0));
+      final mask = (1.0 - fall * strength).clamp(0.0, 1.0);
       result.setPixelRgb(
         x,
         y,

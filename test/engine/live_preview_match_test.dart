@@ -30,6 +30,8 @@ void main() {
     'highlights and shadows': const AdjustParams(highlights: -60, shadows: 60),
     'ambiance': const AdjustParams(ambiance: 60),
     'vignette': const AdjustParams(vignette: 70),
+    'vignette moved': const AdjustParams(
+        vignette: 80, vignetteX: 0.2, vignetteY: 0.7, vignetteSize: 15),
     'black and white': const AdjustParams(bnwEnabled: true, bnwRed: 40),
     'details by tone': const AdjustParams(
         tonalShadows: 50, tonalMidtones: -30, tonalHighlights: 40),
@@ -40,6 +42,8 @@ void main() {
     'split toning': const AdjustParams(
         splitShadowHue: 210,
         splitShadowSat: 50,
+        splitMidHue: 120,
+        splitMidSat: 45,
         splitHighHue: 40,
         splitHighSat: 40),
     'curves':

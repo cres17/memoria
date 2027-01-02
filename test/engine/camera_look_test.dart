@@ -44,7 +44,14 @@ void main() {
 
   test('이름은 앱의 기본 필터와 같고, 표준을 뺀 톤마다 표가 있다', () {
     final presets = {for (final p in BuiltinPresets.all) p.name};
-    expect(presets, containsAll([for (final l in CameraLook.values) l.label]));
+    // 흑백 필름 시뮬레이션의 Monochrome 계열은 ACROS와 거의 같아 필터로는 두지 않는다.
+    expect(
+      presets,
+      containsAll([
+        for (final look in CameraLook.values)
+          if (!look.name.startsWith('mono')) look.label,
+      ]),
+    );
     expect(CameraLook.sepia.isMonochrome, isTrue);
     expect(CameraLook.proNegHi.isMonochrome, isFalse);
     final tables = CameraLook.values.length - 1;

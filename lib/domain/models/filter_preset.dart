@@ -1,18 +1,12 @@
 import 'dart:convert';
 
+import '../../core/l10n/strings.dart';
 import 'adjust_params.dart';
 import 'filter_recipe.dart';
 
 enum FilterPresetType { builtin, custom }
 
 enum FilterBrand { fujifilm, leica }
-
-extension FilterBrandPresentation on FilterBrand {
-  String get wordmark => switch (this) {
-        FilterBrand.fujifilm => 'FUJIFILM',
-        FilterBrand.leica => 'LEICA',
-      };
-}
 
 FilterBrand? _filterBrandFromName(Object? raw) {
   if (raw is! String) return null;
@@ -134,41 +128,16 @@ class FilterPreset {
 
 /// Product-visible built-in filters.
 ///
-/// Only the approved Fujifilm and Leica LUT families are exposed, plus an
-/// Original reset entry. Each thumbnail is generated from one fixed scene with
+/// '기본' 묶음은 tool/make_basic_filters.py가 만들고, 나머지는 Fujifilm과 Leica 계열이다.
+/// 맨 앞의 Original은 필터를 벗기는 칸이다. Each thumbnail is generated from one fixed scene with
 /// the preset LUT applied so users compare color intent instead of scene content.
 class BuiltinPresets {
-  static const List<String> ids = [
-    'original',
-    'fuji_provia',
-    'fuji_velvia',
-    'fuji_astia',
-    'fuji_classic_chrome',
-    'fuji_classic_neg',
-    'fuji_nostalgic_neg',
-    'fuji_pro_neg_hi',
-    'fuji_pro_neg_std',
-    'fuji_eterna',
-    'fuji_acros',
-    'fuji_acros_ye',
-    'fuji_acros_r',
-    'fuji_acros_g',
-    'fuji_mono',
-    'fuji_mono_ye',
-    'fuji_mono_r',
-    'fuji_mono_g',
-    'fuji_sepia',
-    'leica_m8',
-    'leica_m8_bw',
-    'leica_chocolate',
-    'leica_chocolate_hc',
-    'leica_chocolate_ehc',
-  ];
+  static const originalId = 'original';
 
   static FilterPreset _lut({
     required String id,
     required String name,
-    required FilterBrand brand,
+    FilterBrand? brand,
     double intensity = 0.9,
   }) =>
       FilterPreset(
@@ -185,7 +154,7 @@ class BuiltinPresets {
       );
 
   static FilterPreset get original => FilterPreset(
-        id: 'original',
+        id: originalId,
         name: 'Original',
         type: FilterPresetType.builtin,
         lutPath: '',
@@ -195,6 +164,28 @@ class BuiltinPresets {
         createdAt: DateTime(2026, 5, 3),
         updatedAt: DateTime(2026, 5, 3),
       );
+
+  static const _basicIds = [
+    'clear',
+    'vivid',
+    'warm',
+    'pastel',
+    'pink',
+    'faded',
+    'cinema',
+    'calm',
+    'sunset',
+    'dawn',
+    'food',
+    'night',
+    'mono',
+  ];
+
+  /// 어떤 사진에나 쓰는 필터. 이름은 앱의 언어를 따른다.
+  static List<FilterPreset> get basic => [
+        for (final id in _basicIds)
+          _lut(id: 'basic_$id', name: S.get('filter.$id')),
+      ];
 
   static FilterPreset get fujiProvia =>
       _lut(id: 'fuji_provia', name: 'Provia', brand: FilterBrand.fujifilm);
@@ -245,26 +236,6 @@ class BuiltinPresets {
       name: 'ACROS + G',
       brand: FilterBrand.fujifilm,
       intensity: 1);
-  static FilterPreset get fujiMonochrome => _lut(
-      id: 'fuji_mono',
-      name: 'Monochrome',
-      brand: FilterBrand.fujifilm,
-      intensity: 1);
-  static FilterPreset get fujiMonochromeYellow => _lut(
-      id: 'fuji_mono_ye',
-      name: 'Monochrome + Ye',
-      brand: FilterBrand.fujifilm,
-      intensity: 1);
-  static FilterPreset get fujiMonochromeRed => _lut(
-      id: 'fuji_mono_r',
-      name: 'Monochrome + R',
-      brand: FilterBrand.fujifilm,
-      intensity: 1);
-  static FilterPreset get fujiMonochromeGreen => _lut(
-      id: 'fuji_mono_g',
-      name: 'Monochrome + G',
-      brand: FilterBrand.fujifilm,
-      intensity: 1);
   static FilterPreset get fujiSepia => _lut(
       id: 'fuji_sepia',
       name: 'Sepia',
@@ -289,6 +260,7 @@ class BuiltinPresets {
 
   static List<FilterPreset> get all => [
         original,
+        ...basic,
         fujiProvia,
         fujiVelvia,
         fujiAstia,
@@ -302,10 +274,6 @@ class BuiltinPresets {
         fujiAcrosYellow,
         fujiAcrosRed,
         fujiAcrosGreen,
-        fujiMonochrome,
-        fujiMonochromeYellow,
-        fujiMonochromeRed,
-        fujiMonochromeGreen,
         fujiSepia,
         leicaM8,
         leicaM8BlackAndWhite,

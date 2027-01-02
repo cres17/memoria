@@ -40,7 +40,6 @@ class EditorEditState {
 
   ArtisticEffect effect = ArtisticEffect.none;
   double effectStrength = 1;
-  int grainVariant = 3;
 
   CropRatioPreset cropRatio = CropRatioPreset.free;
   double cropCenterX = 0.5;
@@ -242,7 +241,6 @@ class EditorEditState {
         effects: EditorEffectState(
           artisticEffect: effect.name,
           effectStrength: effectStrength,
-          grainVariant: grainVariant,
           selectiveActive: selectiveActive,
           selectiveX: selectiveX,
           selectiveY: selectiveY,
@@ -339,7 +337,6 @@ class EditorEditState {
       orElse: () => ArtisticEffect.none,
     );
     effectStrength = effects.effectStrength;
-    grainVariant = effects.grainVariant;
     selectiveActive = effects.selectiveActive;
     selectiveX = effects.selectiveX;
     selectiveY = effects.selectiveY;
@@ -393,7 +390,6 @@ class EditorEditState {
         intensity: intensity,
         artisticEffect: effect.name,
         effectStrength: effectStrength,
-        grainVariant: grainVariant,
         portrait: portrait,
       );
 
@@ -408,7 +404,6 @@ class EditorEditState {
       orElse: () => ArtisticEffect.none,
     );
     effectStrength = look.effectStrength;
-    grainVariant = look.grainVariant;
     portrait = look.portrait;
   }
 

@@ -12,9 +12,11 @@ import '../../core/services/media_permission_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../core/widgets/before_after_wipe.dart';
+import '../../core/widgets/filter_shelf.dart';
 import '../../core/widgets/filter_tile.dart';
 import '../../core/widgets/photo_access_row.dart';
 import '../../core/widgets/pressable.dart';
+import '../../data/repositories/favorites_repository.dart';
 import '../../data/repositories/filter_repository_impl.dart';
 import '../../domain/models/filter_preset.dart';
 import '../../monetization/banner_ad_widget.dart';
@@ -59,6 +61,7 @@ class _HomePageState extends State<HomePage> {
   final _drafts = EditorDraftStore();
   EditorDraftSummary? _resumable;
   List<FilterPreset> _ownFilters = const [];
+  Set<String> _favoriteIds = const {};
 
   @override
   void initState() {
@@ -144,7 +147,12 @@ class _HomePageState extends State<HomePage> {
   Future<void> _loadOwnFilters() async {
     try {
       final presets = await FilterRepositoryImpl().getCustomPresets();
-      if (mounted) setState(() => _ownFilters = presets);
+      final favorites = await FavoritesRepository().getFavoriteIds();
+      if (!mounted) return;
+      setState(() {
+        _ownFilters = presets;
+        _favoriteIds = favorites;
+      });
     } catch (error, stackTrace) {
       // 내 필터를 못 읽어도 기본 필터로 시작할 수 있다.
       ErrorLogger.log(
@@ -387,9 +395,13 @@ class _HomePageState extends State<HomePage> {
 
   /// 필터를 먼저 고르고 사진을 고르는 길. 내가 만든 필터가 앞에 온다.
   Widget _buildFilters() {
+    // 모두 늘어놓으면 너무 길어, 내 것과 어디에나 쓰는 것만 둔다. 나머지는 필터 탭에 있다.
+    final all = [..._ownFilters, ...BuiltinPresets.all];
     final presets = [
-      ..._ownFilters,
-      ...BuiltinPresets.all.where((preset) => preset.id != 'original'),
+      ...FilterShelf.favorites.pick(all, _favoriteIds),
+      for (final shelf in [FilterShelf.custom, FilterShelf.basic])
+        for (final preset in shelf.pick(all, const {}))
+          if (!_favoriteIds.contains(preset.id)) preset,
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

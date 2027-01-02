@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
@@ -19,6 +20,7 @@ import '../../domain/models/adjust_params.dart';
 import '../../domain/models/editor_look.dart';
 import '../../domain/models/filter_preset.dart';
 import '../../domain/models/filter_recipe.dart';
+import '../../engine/cube_lut.dart';
 import '../../engine/custom_lut_core.dart';
 import '../../engine/filter_code.dart';
 import '../../engine/lut_engine.dart';
@@ -155,10 +157,51 @@ Future<FilterPreset?> importFilter(BuildContext context) async {
   return _openShared(context, shared);
 }
 
+// 화면 상태를 함께 붙잡지 않도록 바깥 함수로 둔다.
+Future<Uint8List?> _readCube(Uint8List file) =>
+    Isolate.run(() => cubeToFilter(file));
+
+/// 다른 앱에서 내보낸 `.cube` 필터 파일을 골라 내 필터로 만든다.
+Future<FilterPreset?> importCubeFile(BuildContext context) async {
+  hapticLight();
+  try {
+    // 기기가 .cube의 종류를 몰라 고를 수 없게 막기도 하므로 모두 보여 주고, 연 뒤에 가려낸다.
+    final file = await openFile();
+    if (file == null || !context.mounted) return null;
+    final lut = await file.length() > _largestCube
+        ? null
+        : await _readCube(await file.readAsBytes());
+    if (!context.mounted) return null;
+    if (lut == null) {
+      _say(context, S.get('lut.unreadable'));
+      return null;
+    }
+    final name = file.name.replaceFirst(RegExp(r'\.[^.]*$'), '').trim();
+    return _openShared(
+      context,
+      SharedFilter(
+        name: name.isEmpty ? S.get('filters.custom') : name,
+        intensity: 1,
+        lut: lut,
+      ),
+      generator: 'cube_file',
+    );
+  } catch (error, stackTrace) {
+    ErrorLogger.log(
+        'Filter file could not be opened', error.runtimeType, stackTrace);
+    if (context.mounted) _say(context, S.get('lut.unreadable'));
+    return null;
+  }
+}
+
+/// 129칸 표를 글로 적어도 이보다 작다.
+const _largestCube = 90 * 1024 * 1024;
+
 Future<FilterPreset?> _openShared(
   BuildContext context,
-  SharedFilter shared,
-) async {
+  SharedFilter shared, {
+  String generator = 'shared_code',
+}) async {
   final repository = FilterRepositoryImpl();
   final transaction = CreateFilterCommitTransaction(
     repository: repository,
@@ -198,7 +241,7 @@ Future<FilterPreset?> _openShared(
               recipe: FilterRecipe(
                 lutDimension: customLutDim,
                 engineVersion: 'filter_code_v1',
-                generatorType: 'shared_code',
+                generatorType: generator,
                 lutStrength: 1,
                 referenceCount: 0,
               ),

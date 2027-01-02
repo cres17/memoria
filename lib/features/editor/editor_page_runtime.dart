@@ -1,7 +1,7 @@
 part of 'editor_page.dart';
 
 extension _EditorRuntimeActions on _EditorPageState {
-  Future<void> _loadFavoritesAndTip() async {
+  Future<void> _loadFavoriteTools() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final list = prefs.getStringList('favorite_tool_ids');
@@ -10,10 +10,6 @@ extension _EditorRuntimeActions on _EditorPageState {
           _favoriteToolIds = list;
         });
       }
-      final dismissed = prefs.getBool('favorite_tip_dismissed') ?? false;
-      _mutate(() {
-        _showFavoriteTip = !dismissed;
-      });
     } catch (error, stackTrace) {
       ErrorLogger.log(
         'Editor favorites could not be loaded; using defaults',
@@ -36,22 +32,9 @@ extension _EditorRuntimeActions on _EditorPageState {
     }
   }
 
-  Future<void> _saveFavoriteTipDismissed() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('favorite_tip_dismissed', true);
-    } catch (error, stackTrace) {
-      ErrorLogger.log(
-        'Editor favorite tip state could not be saved',
-        error.runtimeType,
-        stackTrace,
-      );
-    }
-  }
-
   Future<void> _loadEditorState() async {
     try {
-      await _loadFavoritesAndTip();
+      await _loadFavoriteTools();
       final flags = await FeatureFlagsService.create();
       // Each source is fetched independently so a failure in one does not
       // prevent the others from loading (favorites and saved adjustments
@@ -292,7 +275,6 @@ extension _EditorRuntimeActions on _EditorPageState {
           maskSourceKey: _previewBaseKey(),
           targetGeometry: EditorTargetGeometry(
               width: preview.width, height: preview.height),
-          frameIndex: _frameIndex,
           blendImagePath: null,
           faceSource: _portrait.isZero ? null : preview,
           prepareTextOverlay: false,
@@ -308,7 +290,8 @@ extension _EditorRuntimeActions on _EditorPageState {
         height: preview.height,
         imageBytes: preview.getBytes(order: img.ChannelOrder.rgba),
         recipe: _currentRenderRecipe(
-          adjustParams: AdjustParams.zero,
+          // 안개는 이웃한 점을 함께 보아야 걷을 수 있어 미리 걷어 둔다.
+          adjustParams: AdjustParams(dehaze: _params.dehaze),
           lutBytes: null,
           overrideLutBytes: true,
           intensity: 0,
@@ -519,7 +502,6 @@ extension _EditorRuntimeActions on _EditorPageState {
         _effect = _enumByName(ArtisticEffect.values, json['effect'] as String?,
             ArtisticEffect.none);
         _effectStrength = _doubleFromJson(json['effectStrength'], 1.0);
-        _grainVariant = (json['grainVariant'] as num?)?.toInt() ?? 3;
         _cropRatio = _enumByName(CropRatioPreset.values,
             json['cropRatio'] as String?, CropRatioPreset.free);
         _cropCenterX = _doubleFromJson(json['cropCenterX'], 0.5);
@@ -678,7 +660,6 @@ extension _EditorRuntimeActions on _EditorPageState {
         // Artistic effect
         _effect.name,
         _effectStrength.toStringAsFixed(2),
-        _grainVariant,
         // Selective adjust
         _selActive, _selX.toStringAsFixed(3), _selY.toStringAsFixed(3),
         _selBright.toStringAsFixed(2), _selContrast.toStringAsFixed(2),
@@ -1038,7 +1019,6 @@ extension _EditorRuntimeActions on _EditorPageState {
           faceSource: _portrait.isZero ? null : base,
           targetGeometry: EditorTargetGeometry(
               width: preview.width, height: preview.height),
-          frameIndex: spatial ? -1 : _frameIndex,
           blendImagePath: _blendImagePath,
           prepareTextOverlay: !hideOverlays,
           prepareSkyMask: _skyModelWanted,
@@ -1055,7 +1035,7 @@ extension _EditorRuntimeActions on _EditorPageState {
         height: preview.height,
         imageBytes: previewRaw,
         recipe: recipe,
-        resources: resources.renderResources,
+        resources: resources.renderResources.copyWith(hideFrame: spatial),
         overlayTextOverride: hideOverlays ? '' : null,
       );
       final execution = await _previewScheduler.execute(
@@ -1102,21 +1082,6 @@ extension _EditorRuntimeActions on _EditorPageState {
     }
   }
 
-  Future<Uint8List?> _loadFrameBytes(int frameIndex) async {
-    if (frameIndex < 0 || frameIndex >= _frameAssets.length) return null;
-    try {
-      final data = await rootBundle.load(_frameAssets[frameIndex]);
-      return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
-    } catch (e, stackTrace) {
-      ErrorLogger.log(
-          'Frame asset unavailable (index: $frameIndex)', e, stackTrace);
-      return null;
-    }
-  }
-
-  /// Loads the blend source before crossing a render isolate boundary.
-  /// The renderer only accepts bytes, never a local path, so preview and
-  /// export cannot diverge because one path happened to re-read the file.
   Future<Uint8List?> _loadBlendImageBytesForPath(String blendPath) async {
     if (_blendImageCachedPath == blendPath && _blendImageCachedBytes != null) {
       return _blendImageCachedBytes;
@@ -1293,7 +1258,6 @@ extension _EditorRuntimeActions on _EditorPageState {
                 recipe,
                 maxDimension: attempt.maxDimension,
               ),
-              frameIndex: _frameIndex,
               blendImagePath: _blendImagePath,
               prepareTextOverlay: true,
               prepareSkyMask: _skyModelWanted,
@@ -1312,7 +1276,6 @@ extension _EditorRuntimeActions on _EditorPageState {
       skyMaskWidth: resources.renderResources.skyMaskWidth,
       skyMaskHeight: resources.renderResources.skyMaskHeight,
       blendImageBytes: resources.renderResources.blendImageBytes,
-      frameBytes: resources.renderResources.frameBytes,
       textOverlayBytes: resources.renderResources.textOverlayBytes,
     );
   }
@@ -1912,6 +1875,8 @@ extension _EditorRuntimeActions on _EditorPageState {
             p.tonalMidtones != 0 ||
             p.tonalHighlights != 0 ||
             p.bnwEnabled;
+      case 'dehaze':
+        return p.dehaze != 0;
       case 'details':
         return p.sharpen != 0 || p.structure != 0 || p.clarity != 0;
       case 'curves':
@@ -1926,6 +1891,7 @@ extension _EditorRuntimeActions on _EditorPageState {
         return p.hsl.values.any((band) => !band.isZero);
       case 'split_toning':
         return p.splitShadowSat != 0 ||
+            p.splitMidSat != 0 ||
             p.splitHighSat != 0 ||
             p.splitBalance != 0;
       case 'noise':

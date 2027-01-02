@@ -30,6 +30,11 @@ const editorToolCatalog = <EditorToolDefinition>[
       icon: Icons.details_rounded,
       historyTool: EditToolType.details),
   EditorToolDefinition(
+      id: 'dehaze',
+      labelKey: 'tool.dehaze',
+      icon: Icons.foggy,
+      historyTool: EditToolType.details),
+  EditorToolDefinition(
       id: 'curves',
       labelKey: 'tool.curves',
       icon: Icons.show_chart_rounded,

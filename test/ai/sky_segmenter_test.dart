@@ -169,7 +169,6 @@ void main() {
   group('리소스 준비', () {
     EditorResourcePreparer preparer({EditorSkyMaskLoader? sky}) =>
         EditorResourcePreparer(
-          loadFrame: (_) async => null,
           loadBlend: (_) async => null,
           loadFaces: (_) async => const [],
           loadSkyMask: sky,
@@ -181,7 +180,6 @@ void main() {
           maskSource: img.Image(width: 8, height: 8),
           maskSourceKey: 'k',
           targetGeometry: const EditorTargetGeometry(width: 8, height: 8),
-          frameIndex: -1,
           blendImagePath: null,
           prepareTextOverlay: false,
           prepareSkyMask: sky,
@@ -269,7 +267,6 @@ EditorRenderRecipe _recipe({
       cropAspectRatio: null,
       effect: ArtisticEffect.none,
       effectStrength: 1,
-      grainVariant: 0,
       selectiveActive: false,
       selectiveX: 0.5,
       selectiveY: 0.5,

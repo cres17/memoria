@@ -25,6 +25,7 @@ uniform float uHighlights;    // –100 … +100
 uniform float uShadows;       // –100 … +100
 uniform float uAmbiance;      // –100 … +100
 uniform float uVignette;      // 0 … 100
+uniform vec3  uVignetteShape; // 가운데 x, y(사진에 대한 비율), 어두워지는 빠르기
 // sharpen/clarity/structure stay CPU-side (require neighbour samples / multi-pass)
 
 // B&W mixer
@@ -54,8 +55,8 @@ uniform float uHslEnabled; // 0 or 1
 
 // Split Toning (Sprint 3)
 // Shadow: x=hue(0..360), y=sat(0..100); Highlight: x=hue, y=sat; z=balance(-100..+100)
-uniform vec3 uSplitShadow;    // (hue, sat, unused)
-uniform vec3 uSplitHighlight; // (hue, sat, unused)
+uniform vec3 uSplitShadow;    // (hue, sat, 중간 톤의 hue)
+uniform vec3 uSplitHighlight; // (hue, sat, 중간 톤의 sat)
 uniform float uSplitBalance;  // -100 .. +100
 uniform float uSplitEnabled;  // 0 or 1
 
@@ -222,6 +223,14 @@ vec3 applySplitToning(vec3 c) {
     c.g = clamp(c.g + str * cos(hRad - 2.094) * 0.5, 0.0, 1.0);
     c.b = clamp(c.b + str * cos(hRad + 2.094) * 0.5, 0.0, 1.0);
   }
+  float midW = 1.0 - shadowW - highW;
+  if (uSplitHighlight.z > 0.0 && midW > 1e-4) {
+    float hRad = uSplitShadow.z * 3.14159265 / 180.0;
+    float str  = uSplitHighlight.z / 100.0 * midW;
+    c.r = clamp(c.r + str * cos(hRad) * 0.5, 0.0, 1.0);
+    c.g = clamp(c.g + str * cos(hRad - 2.094) * 0.5, 0.0, 1.0);
+    c.b = clamp(c.b + str * cos(hRad + 2.094) * 0.5, 0.0, 1.0);
+  }
   if (uSplitHighlight.y > 0.0 && highW > 1e-4) {
     float hRad = uSplitHighlight.x * 3.14159265 / 180.0;
     float str  = uSplitHighlight.y / 100.0 * highW;
@@ -338,8 +347,9 @@ void main() {
 
   // ── 12. Vignette (elliptical, all edges) ─────────────────
   if (uVignette > 0.01) {
-    float dist = length(uv - 0.5) / 0.707;
-    base *= clamp(1.0 - dist * dist * uVignette / 100.0 * 0.8 * amount, 0.0, 1.0);
+    float dist = length(uv - uVignetteShape.xy) / 0.707 * uVignetteShape.z;
+    float fall = dist <= 1.0 ? dist * dist : 1.25 - 0.25 * exp(-8.0 * (dist - 1.0));
+    base *= clamp(1.0 - fall * uVignette / 100.0 * 0.8 * amount, 0.0, 1.0);
   }
 
   fragColor = vec4(clamp(base, 0.0, 1.0), 1.0);

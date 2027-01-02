@@ -158,7 +158,15 @@ class EditorToolResetController {
           ..lensMaxRadius = 0;
         break;
       case 'vignette':
-        state.params = state.params.copyWith(vignette: 0);
+        state.params = state.params.copyWith(
+          vignette: 0,
+          vignetteX: 0.5,
+          vignetteY: 0.5,
+          vignetteSize: 50,
+        );
+        break;
+      case 'dehaze':
+        state.params = state.params.copyWith(dehaze: 0);
         break;
       case 'grain':
         state.params = state.params.copyWith(
@@ -171,6 +179,8 @@ class EditorToolResetController {
         state.params = state.params.copyWith(
           splitShadowHue: 0,
           splitShadowSat: 0,
+          splitMidHue: 0,
+          splitMidSat: 0,
           splitHighHue: 0,
           splitHighSat: 0,
           splitBalance: 0,

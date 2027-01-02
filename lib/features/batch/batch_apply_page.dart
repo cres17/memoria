@@ -13,6 +13,7 @@ import 'package:memoria/core/theme/app_theme.dart';
 import 'package:memoria/core/widgets/app_dialog.dart';
 import 'package:memoria/core/widgets/pressable.dart';
 import 'package:memoria/data/repositories/custom_adjustment_repository.dart';
+import 'package:memoria/data/repositories/favorites_repository.dart';
 import 'package:memoria/data/repositories/filter_repository_impl.dart';
 import 'package:memoria/domain/models/custom_adjustment.dart';
 import 'package:memoria/domain/models/editor_look.dart';
@@ -65,6 +66,7 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
   late final BatchApplyService _service = widget.service ?? BatchApplyService();
   List<CustomAdjustment> _saved = [];
   List<FilterPreset> _presets = [];
+  Set<String> _favorites = const {};
   List<String> _paths = [];
   List<BatchItemResult> _results = [];
   EditorLook? _copied;
@@ -114,8 +116,10 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
       final saved = await CustomAdjustmentRepository().getAll();
       final custom = await (widget.loadCustomPresets ??
           FilterRepositoryImpl().getCustomPresets)();
+      final favorites = await FavoritesRepository().getFavoriteIds();
       if (!mounted) return;
       setState(() {
+        _favorites = favorites;
         _saved = saved;
         _presets = [...custom, ...BuiltinPresets.all];
       });
@@ -431,6 +435,7 @@ class _BatchApplyPageState extends State<BatchApplyPage> {
                   if (preset.id != BuiltinPresets.original.id) preset,
               ],
               selectedId: _selectedFilter?.id,
+              favoriteIds: _favorites,
               thumbnails: _thumbnails,
               onThumbnailNeeded: _requestThumbnail,
               onSelect: (preset) {

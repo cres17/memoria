@@ -7,7 +7,6 @@ import 'package:image/image.dart' as img;
 import 'package:memoria/engine/gpu_image_view.dart';
 import 'package:memoria/features/editor/editor_geometry.dart';
 import 'package:memoria/features/editor/editor_page.dart';
-import 'package:memoria/features/editor/widgets/filter_strip.dart';
 import 'package:memoria/features/editor/widgets/photo_zoom_area.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -310,7 +309,9 @@ void main() {
 
     await tester.tap(find.text('필터'));
     await tester.pump();
-    await tester.tap(find.text('Provia'));
+    await tapFilter(tester, 'fujifilm', 'Provia');
+    await tester.pump();
+    await tester.ensureVisible(find.text('원본'));
     await tester.pump();
     await tester.tap(find.text('원본'));
     await tester.pump();
@@ -323,11 +324,13 @@ void main() {
 
   testWidgets('편집은 필터 탭으로 열리고, 필터는 누르는 즉시 적용된다', (tester) async {
     await pumpEditor(tester);
-    expect(find.text('Provia'), findsOneWidget);
+    // 처음에는 묶음만 보인다.
+    expect(find.text('후지필름'), findsOneWidget);
+    expect(find.text('Provia'), findsNothing);
     expect(find.byTooltip('사진 앱에 저장'), findsOneWidget);
     expect(canUndo(tester), isFalse);
 
-    await tester.tap(find.text('Provia'));
+    await tapFilter(tester, 'fujifilm', 'Provia');
     await tester.pump();
 
     // 확인을 따로 누르지 않아도 저장 단추가 그대로 있고 되돌릴 수 있다.
@@ -340,11 +343,7 @@ void main() {
   testWidgets('필터를 여러 개 눌러 봐도 실행 취소 한 번이면 처음으로 돌아간다', (tester) async {
     await pumpEditor(tester);
     for (final name in ['Provia', 'Velvia', 'Astia']) {
-      await tester.scrollUntilVisible(find.text(name), 90,
-          scrollable: find.descendant(
-              of: find.byType(FilterStrip), matching: find.byType(Scrollable)));
-      await tester.tap(find.text(name));
-      await tester.pump();
+      await tapFilter(tester, 'fujifilm', name);
     }
     var draft = await savedDraft(tester);
     expect(presetOf(draft), 'fuji_astia');
@@ -357,9 +356,9 @@ void main() {
     expect(presetOf(draft), isNull);
 
     // 골랐다가 원본으로 되돌리면 한 일이 없으므로 나갈 때 묻지 않는다.
-    await tester.drag(find.byType(FilterStrip), const Offset(600, 0));
+    await tapFilter(tester, 'fujifilm', 'Provia');
     await tester.pump();
-    await tester.tap(find.text('Provia'));
+    await tester.ensureVisible(find.text('원본'));
     await tester.pump();
     await tester.tap(find.text('원본'));
     await tester.pump();

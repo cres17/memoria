@@ -20,6 +20,8 @@ import 'package:memoria/features/editor/widgets/after_save_sheet.dart';
 import 'package:memoria/features/filters/filters_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/editor_tabs.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const pathProvider = MethodChannel('plugins.flutter.io/path_provider');
@@ -80,7 +82,9 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(const MaterialApp(home: FiltersPage()));
-    await waitFor(tester, () => shows('노을'));
+    await waitFor(tester, () => shows('커스텀'));
+    await openShelf(tester, 'custom');
+    await tester.pumpAndSettle();
   }
 
   Future<void> choose(WidgetTester tester, String item) async {
@@ -175,7 +179,7 @@ void main() {
     await tester.tap(find.text('프리셋'));
     await tester.pumpAndSettle();
     expect(find.text('바다'), findsOneWidget);
-    expect(find.text('FUJIFILM'), findsNothing);
+    expect(find.text('후지필름'), findsNothing);
 
     await choose(tester, '이름 바꾸기');
     await tester.enterText(find.byType(TextField), '겨울 바다');
@@ -238,7 +242,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('방금 저장한 사진의 보정'), findsOneWidget);
-    expect(find.text('Provia'), findsNothing, reason: '필터를 다시 고르게 하지 않는다');
+    expect(find.text('후지필름'), findsNothing, reason: '필터를 다시 고르게 하지 않는다');
     expect(
         tester
             .widget<FilledButton>(find.byKey(const ValueKey('batch-start')))
@@ -247,6 +251,6 @@ void main() {
 
     await tester.tap(find.text('바꾸기'));
     await tester.pumpAndSettle();
-    expect(find.text('Provia'), findsOneWidget);
+    expect(find.text('후지필름'), findsOneWidget);
   });
 }

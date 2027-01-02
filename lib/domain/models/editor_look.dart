@@ -9,7 +9,6 @@ class EditorLook {
   final double intensity;
   final String artisticEffect;
   final double effectStrength;
-  final int grainVariant;
   final PortraitParams portrait;
 
   const EditorLook({
@@ -18,7 +17,6 @@ class EditorLook {
     this.intensity = 1,
     this.artisticEffect = 'none',
     this.effectStrength = 1,
-    this.grainVariant = 3,
     this.portrait = PortraitParams.zero,
   });
 
@@ -35,7 +33,6 @@ class EditorLook {
         'intensity': intensity,
         'artisticEffect': artisticEffect,
         'effectStrength': effectStrength,
-        'grainVariant': grainVariant,
         'portrait': portrait.toJson(),
       };
 
@@ -45,7 +42,6 @@ class EditorLook {
         intensity: (json['intensity'] as num? ?? 1).toDouble(),
         artisticEffect: json['artisticEffect'] as String? ?? 'none',
         effectStrength: (json['effectStrength'] as num? ?? 1).toDouble(),
-        grainVariant: (json['grainVariant'] as num? ?? 3).toInt(),
         portrait: json['portrait'] is Map<String, dynamic>
             ? PortraitParams.fromJson(json['portrait'] as Map<String, dynamic>)
             : PortraitParams.zero,

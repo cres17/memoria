@@ -400,6 +400,13 @@ extension _EditorPageShell on _EditorPageState {
             ),
           ),
         ];
+      case 'vignette':
+        return [
+          Positioned.fromRect(
+            rect: photo,
+            child: _buildVignetteOverlay(photo.size),
+          ),
+        ];
       case 'tilt_shift':
         return [
           Positioned.fromRect(
@@ -522,6 +529,58 @@ extension _EditorPageShell on _EditorPageState {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// 비네팅의 밝은 가운데. 사진을 끌거나 눌러 옮긴다.
+  Widget _buildVignetteOverlay(Size size) {
+    void move(Offset at) {
+      if (size.isEmpty) return;
+      _mutate(() => _params = _params.copyWith(
+            vignetteX: (at.dx / size.width).clamp(0.0, 1.0),
+            vignetteY: (at.dy / size.height).clamp(0.0, 1.0),
+            vignette: _params.vignette == 0 ? 40 : null,
+          ));
+      _updateLiveSliding(_params);
+      if (!_isSliding) _followPreview();
+    }
+
+    return GestureDetector(
+      key: const ValueKey('vignette-center'),
+      behavior: HitTestBehavior.opaque,
+      dragStartBehavior: DragStartBehavior.down,
+      onTapUp: (details) {
+        hapticLight();
+        move(details.localPosition);
+      },
+      onPanStart: (_) => unawaited(_startLiveSliding()),
+      onPanUpdate: (details) => move(details.localPosition),
+      onPanEnd: (_) => _endLiveSliding(),
+      onPanCancel: _endLiveSliding,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: _params.vignetteX * size.width - 16,
+            top: _params.vignetteY * size.height - 16,
+            child: IgnorePointer(
+              child: Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 2.5),
+                  boxShadow: const [
+                    BoxShadow(color: Color(0x80000000), blurRadius: 6),
+                  ],
+                ),
+                child: const Icon(Icons.open_with_rounded,
+                    color: Colors.white, size: 18),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

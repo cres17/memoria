@@ -1,50 +1,41 @@
-import 'dart:io';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:memoria/domain/models/adjust_params.dart';
 import 'package:memoria/domain/models/edit_operation.dart';
 import 'package:memoria/engine/artistic_effects.dart';
 import 'package:memoria/engine/blend_modes.dart' as bm;
+import 'package:memoria/engine/photo_frame.dart';
 import 'package:memoria/features/editor/editor_render_recipe.dart';
 import 'package:memoria/features/editor/editor_renderer.dart';
 
 void main() {
-  test('every bundled frame stays above the photo without covering its centre',
-      () async {
+  test('모든 테는 사진의 크기와 가운데를 지키고 둘레만 바꾼다', () async {
     final source = _solid(96, 96, 19, 101, 173);
-    const paths = <String>[
-      'assets/frames/hp_frame_00_overlay.png',
-      'assets/frames/hp_frame_01_overlay.png',
-      'assets/frames/hp_frame_02_overlay.png',
-      'assets/frames/hp_frame_03_overlay.png',
-      'assets/frames/hp_frame_04_overlay.png',
-      'assets/frames/hp_frame_05_overlay.png',
-      'assets/frames/hp_frame_06_overlay.png',
-      'assets/frames/hp_frame_07_overlay.png',
-      'assets/frames/hp_frame_08_overlay.png',
-      'assets/frames/hp_frame_09_overlay.png',
-      'assets/frames/hp_frame_10_overlay.png',
-      'assets/frames/hp_frame_11_overlay.png',
-      'assets/frames/hp_frame_12_overlay.png',
-    ];
-
-    for (final path in paths) {
+    for (final frame in PhotoFrame.values) {
       final output = await EditorRenderer.applyVisual(
         source,
-        _recipe(),
-        EditorRenderResources(frameBytes: File(path).readAsBytesSync()),
+        _recipe(creative: CreativeParams(frameIndex: frame.index)),
+        const EditorRenderResources(),
       );
-      final center = output.getPixel(48, 48);
-      final edge = output.getPixel(0, 0);
+      expect((output.width, output.height), (96, 96));
+      final center = output.getPixel(48, 44);
       expect([center.r, center.g, center.b], <num>[19, 101, 173],
-          reason: '$path must not hide the centre photo');
-      expect(
-        [edge.r, edge.g, edge.b],
-        isNot(<num>[19, 101, 173]),
-        reason: '$path must remain above the photo at its border',
-      );
+          reason: frame.name);
+      final changed = [
+        for (var i = 0; i < 8; i++) output.getPixel(48, i),
+      ].any((pixel) => pixel.r != 19);
+      expect(changed, isTrue, reason: frame.name);
     }
+  });
+
+  test('자르고 돌리는 동안에는 테를 두르지 않는다', () async {
+    final source = _solid(32, 32, 19, 101, 173);
+    final output = await EditorRenderer.applyVisual(
+      source,
+      _recipe(creative: const CreativeParams(frameIndex: 0)),
+      const EditorRenderResources(hideFrame: true),
+    );
+    expect(output.getPixel(0, 0).r, 19);
   });
 
   test('blend and text raster resources composite at their expected positions',
@@ -90,7 +81,6 @@ EditorRenderRecipe _recipe({CreativeParams creative = CreativeParams.zero}) =>
       cropAspectRatio: null,
       effect: ArtisticEffect.none,
       effectStrength: 1,
-      grainVariant: 0,
       selectiveActive: false,
       selectiveX: 0.5,
       selectiveY: 0.5,

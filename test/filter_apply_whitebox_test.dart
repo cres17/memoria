@@ -14,7 +14,6 @@ void main() {
     final ids = presets.map((p) => p.id).toList();
 
     expect(ids.toSet(), hasLength(ids.length), reason: 'duplicate preset ids');
-    expect(BuiltinPresets.ids, ids, reason: 'ids order must match all presets');
 
     for (final preset in presets) {
       if (preset.lutPath.isNotEmpty) {

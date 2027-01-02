@@ -1,99 +1,95 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:memoria/core/l10n/app_locale.dart';
 import 'package:memoria/domain/models/filter_preset.dart';
 import 'package:memoria/features/editor/widgets/filter_strip.dart';
 
+import '../../support/editor_tabs.dart';
+
 void main() {
-  testWidgets('shows presets and selecting a preset invokes onSelect',
-      (tester) async {
-    FilterPreset? selected;
-    final preset1 = BuiltinPresets.fujiProvia;
-    final preset2 = BuiltinPresets.leicaM8;
+  setUp(() => localeNotifier.value = const Locale('ko'));
 
-    await tester.pumpWidget(
-      MaterialApp(
+  Future<void> pump(
+    WidgetTester tester, {
+    String? selected,
+    Set<String> favorites = const {},
+    ValueChanged<FilterPreset?>? onSelect,
+    ValueChanged<String>? onFavorite,
+  }) =>
+      tester.pumpWidget(MaterialApp(
         home: Material(
           color: Colors.black,
-          child: FilterStrip(
-            presets: [preset1, preset2],
-            selectedId: preset1.id,
-            favoriteIds: const {},
-            onSelect: (preset) => selected = preset,
-            onFavoriteToggle: (_) {},
+          child: Center(
+            child: SizedBox(
+              width: 390,
+              child: FilterStrip(
+                presets: BuiltinPresets.all,
+                selectedId: selected,
+                favoriteIds: favorites,
+                onSelect: onSelect ?? (_) {},
+                onFavoriteToggle: onFavorite ?? (_) {},
+                onImportTone: () {},
+              ),
+            ),
           ),
         ),
-      ),
-    );
+      ));
 
-    // Verify both presets are displayed by name
-    expect(find.text('Provia'), findsOneWidget);
-    expect(find.text('M8'), findsOneWidget);
-    expect(find.bySemanticsLabel('FUJIFILM Provia'), findsOneWidget);
-    expect(find.bySemanticsLabel('LEICA M8'), findsOneWidget);
+  testWidgets('원본과 네 묶음이 밀지 않아도 한눈에 들어온다', (tester) async {
+    await pump(tester);
+    await tester.pumpAndSettle();
+    final right = tester.getTopRight(find.byType(FilterStrip)).dx;
+    for (final name in ['원본', '커스텀', '기본', '후지필름', '라이카']) {
+      expect(find.text(name), findsOneWidget);
+      expect(tester.getTopRight(find.text(name)).dx, lessThanOrEqualTo(right));
+    }
+    expect(find.text('Provia'), findsNothing);
+    expect(find.text('맑음'), findsNothing);
+  });
 
-    // Tap the second preset (Smooth)
+  testWidgets('누른 묶음이 오른쪽으로 펼쳐지고, 다시 누르면 접힌다', (tester) async {
+    await pump(tester);
+    await openShelf(tester, 'fujifilm');
+    await tester.pumpAndSettle();
+    final handle = find.byKey(const ValueKey('shelf-fujifilm'));
+    expect(tester.getTopLeft(find.text('Provia')).dx,
+        greaterThanOrEqualTo(tester.getTopRight(handle).dx));
+    // 누른 묶음이 왼쪽 끝으로 와서 펼친 필터가 많이 보인다.
+    expect(tester.getTopLeft(handle).dx,
+        closeTo(tester.getTopLeft(find.byType(FilterStrip)).dx + 12, 1));
+
+    await tester.tap(handle);
+    await tester.pumpAndSettle();
+    expect(find.text('Provia'), findsNothing);
+  });
+
+  testWidgets('필터를 누르면 고르고, 고른 것을 다시 누르면 뺀다', (tester) async {
+    FilterPreset? chosen;
+    await pump(tester, onSelect: (preset) => chosen = preset);
+    await tapFilter(tester, 'leica', 'M8');
+    expect(chosen!.id, 'leica_m8');
+    expect(find.bySemanticsLabel('라이카 M8'), findsOneWidget);
+
+    await pump(tester, selected: 'leica_m8', onSelect: (p) => chosen = p);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('M8'));
-    await tester.pumpAndSettle();
-
-    // Verify callback was triggered with the Smooth preset
-    expect(selected, isNotNull);
-    expect(selected!.id, equals(preset2.id));
+    expect(chosen, isNull);
   });
 
-  testWidgets('tapping selected preset again triggers onSelect(null)',
-      (tester) async {
-    FilterPreset? selected = BuiltinPresets.fujiProvia;
-    final preset1 = BuiltinPresets.fujiProvia;
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Material(
-          color: Colors.black,
-          child: FilterStrip(
-            presets: [preset1],
-            selectedId: preset1.id,
-            favoriteIds: const {},
-            onSelect: (preset) => selected = preset,
-            onFavoriteToggle: (_) {},
-          ),
-        ),
-      ),
-    );
-
-    // Tap the selected preset
-    await tester.tap(find.text('Provia'));
+  testWidgets('고른 채로 열면 그 묶음이 펼쳐져 있다', (tester) async {
+    await pump(tester, selected: 'fuji_sepia');
     await tester.pumpAndSettle();
-
-    // Verify it was deselected (callback parameter is null)
-    expect(selected, isNull);
+    final strip = tester.getRect(find.byType(FilterStrip));
+    expect(strip.contains(tester.getCenter(find.text('Sepia'))), isTrue);
   });
 
-  testWidgets('favorite toggle is exposed via long press', (tester) async {
+  testWidgets('즐겨찾기가 있으면 앞에 모으고, 길게 누르면 넣고 뺀다', (tester) async {
     final toggled = <String>[];
-    final preset1 = BuiltinPresets.fujiProvia;
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Material(
-          color: Colors.black,
-          child: FilterStrip(
-            presets: [preset1],
-            selectedId: null,
-            favoriteIds: const {'fuji_provia'},
-            onSelect: (_) {},
-            onFavoriteToggle: toggled.add,
-          ),
-        ),
-      ),
-    );
-
-    // Verify the brand catalog entry can also be favorited.
-    expect(find.byIcon(Icons.star_rounded), findsOneWidget);
-
-    // Long press the preset to toggle favorite
-    await tester.longPress(find.text('Provia'));
+    await pump(tester, favorites: {'fuji_velvia'}, onFavorite: toggled.add);
+    await openShelf(tester, 'favorites');
     await tester.pumpAndSettle();
-
-    expect(toggled, ['fuji_provia']);
+    expect(find.text('Velvia'), findsOneWidget);
+    await tester.longPress(find.text('Velvia'));
+    expect(toggled, ['fuji_velvia']);
   });
 }

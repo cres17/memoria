@@ -10,6 +10,8 @@ import 'package:memoria/features/batch/batch_apply_service.dart';
 import 'package:memoria/features/editor/editor_look_clipboard.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/editor_tabs.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -36,7 +38,7 @@ void main() {
     await tester.pump();
     expect(start(tester), isNull, reason: '보정을 아직 고르지 않았다');
 
-    await tester.tap(find.text('Provia'));
+    await tapFilter(tester, 'fujifilm', 'Provia');
     await tester.pumpAndSettle();
     expect(start(tester), isNotNull);
     expect(find.text('2장 저장하기'), findsOneWidget);
@@ -58,7 +60,7 @@ void main() {
     // 홈에서 오면 사진 고르기가 바로 열린다.
     expect(find.text('사진 1장'), findsOneWidget);
 
-    await tester.tap(find.text('Velvia'));
+    await tapFilter(tester, 'fujifilm', 'Velvia');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('batch-start')));
     await tester.pumpAndSettle();
@@ -68,7 +70,7 @@ void main() {
 
     // 다 저장했으면 같은 사진을 또 저장하는 대신 끝내는 단추가 나온다.
     expect(find.text('완료'), findsOneWidget);
-    await tester.tap(find.text('Astia'));
+    await tapFilter(tester, 'fujifilm', 'Astia');
     await tester.pumpAndSettle();
     expect(find.text('1장 저장하기'), findsOneWidget);
   });

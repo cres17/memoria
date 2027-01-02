@@ -44,8 +44,6 @@ void main() {
   test('prepared resources keep preview and export pixels aligned', () async {
     final source = _solid(48, 32, 20, 40, 60);
     final blend = _solid(48, 32, 220, 120, 20);
-    final frame = img.Image(width: 48, height: 32, numChannels: 4)
-      ..setPixelRgba(0, 0, 255, 0, 0, 255);
     final recipe = _recipe(
       crop: const CropState(
         cropLeft: 0.1,
@@ -63,7 +61,6 @@ void main() {
       ),
     );
     final preparer = EditorResourcePreparer(
-      loadFrame: (_) async => Uint8List.fromList(img.encodePng(frame)),
       loadBlend: (_) async => Uint8List.fromList(img.encodePng(blend)),
       loadFaces: (_) async => [Float32List(936)],
     );
@@ -79,7 +76,6 @@ void main() {
         maskSource: source,
         maskSourceKey: 'source',
         targetGeometry: geometry,
-        frameIndex: 0,
         blendImagePath: 'memory://blend',
         faceSource: source,
         prepareTextOverlay: true,
@@ -104,26 +100,24 @@ void main() {
 
   test('loader errors are reported as typed preparation failures', () async {
     final preparer = EditorResourcePreparer(
-      loadFrame: (_) => Future<Uint8List?>.error(StateError('missing frame')),
-      loadBlend: (_) async => null,
+      loadBlend: (_) => Future<Uint8List?>.error(StateError('missing photo')),
       loadFaces: (_) async => const [],
     );
 
     await expectLater(
       preparer.prepare(EditorResourcePreparationRequest(
-        recipe: _recipe(),
+        recipe: _recipe(creative: const CreativeParams(blendOpacity: 0.5)),
         maskSource: _solid(4, 4, 0, 0, 0),
         maskSourceKey: 'failure',
         targetGeometry: const EditorTargetGeometry(width: 4, height: 4),
-        frameIndex: 0,
-        blendImagePath: null,
+        blendImagePath: 'memory://blend',
         prepareTextOverlay: false,
       )),
       throwsA(
         isA<EditorResourcePreparationFailure>().having(
           (failure) => failure.kind,
           'kind',
-          EditorResourceFailureKind.frame,
+          EditorResourceFailureKind.blend,
         ),
       ),
     );
@@ -149,7 +143,6 @@ EditorRenderRecipe _recipe({
       cropAspectRatio: null,
       effect: ArtisticEffect.none,
       effectStrength: 1,
-      grainVariant: 0,
       selectiveActive: false,
       selectiveX: 0.5,
       selectiveY: 0.5,

@@ -471,56 +471,11 @@ extension _EditorPageMenus on _EditorPageState {
           _buildActiveToolBottomBar(),
         ] else ...[
           switch (_mainNavTab) {
-            _MainNavTab.style => _buildFilterTab(),
+            _MainNavTab.style => _buildFilterStrip(),
             _MainNavTab.tools => _buildToolsGridView(),
           },
           _buildMainBottomNavigation(),
         ],
-      ],
-    );
-  }
-
-  Widget _buildFilterTab() {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _buildFilterStrip(),
-        if (_showFavoriteTip)
-          Container(
-            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            padding: const EdgeInsets.only(left: 12),
-            decoration: BoxDecoration(
-              color: EditorColors.control,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.lightbulb_outline_rounded,
-                    color: EditorColors.accent, size: 22),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    S.get('editor.favorite_tip'),
-                    style: const TextStyle(
-                      fontSize: 15,
-                      color: EditorColors.text,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: S.get('editor.got_it'),
-                  constraints:
-                      const BoxConstraints.tightFor(width: 48, height: 48),
-                  icon: const Icon(Icons.close_rounded,
-                      color: EditorColors.textDim, size: 22),
-                  onPressed: () {
-                    _mutate(() => _showFavoriteTip = false);
-                    _saveFavoriteTipDismissed();
-                  },
-                ),
-              ],
-            ),
-          ),
       ],
     );
   }
@@ -544,18 +499,29 @@ extension _EditorPageMenus on _EditorPageState {
               : null,
         ),
         if (preset != null && preset.lutPath.isNotEmpty)
-          IntensitySlider(
-            value: _intensity,
-            onChangeStart: (_) => unawaited(_startLiveSliding()),
-            onChanged: (v) {
-              _mutate(() => _intensity = v);
-              _liveIntensityNotifier.value = v;
-              if (!_isSliding) _followPreview();
-            },
-            onChangeEnd: (_) {
-              _commitFilter();
-              _isSliding ? _endLiveSliding() : _renderPreview();
-            },
+          Row(
+            children: [
+              Expanded(
+                child: IntensitySlider(
+                  value: _intensity,
+                  onChangeStart: (_) => unawaited(_startLiveSliding()),
+                  onChanged: (v) {
+                    _mutate(() => _intensity = v);
+                    _liveIntensityNotifier.value = v;
+                    if (!_isSliding) _followPreview();
+                  },
+                  onChangeEnd: (_) {
+                    _commitFilter();
+                    _isSliding ? _endLiveSliding() : _renderPreview();
+                  },
+                ),
+              ),
+              FavoriteButton(
+                on: _favoriteFilterIds.contains(preset.id),
+                onTap: () => unawaited(_toggleFavorite(preset.id)),
+              ),
+              const SizedBox(width: 4),
+            ],
           ),
       ],
     );

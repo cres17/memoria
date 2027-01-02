@@ -12,14 +12,12 @@ void main() {
       presetId: 'preset_a',
       intensity: 0.6,
       artisticEffect: 'none',
-      grainVariant: 2,
       portrait: const PortraitParams(smooth: 30),
     );
     final restored = EditorLook.fromJson(look.toJson());
     expect(restored.params.exposure, 12);
     expect(restored.presetId, 'preset_a');
     expect(restored.intensity, 0.6);
-    expect(restored.grainVariant, 2);
     expect(restored.portrait.smooth, 30);
   });
 

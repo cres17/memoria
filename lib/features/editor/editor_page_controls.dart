@@ -77,14 +77,16 @@ extension _EditorToolControls on _EditorPageState {
     double value,
     double min,
     double max,
-    AdjustParams Function(double value) apply,
-  ) =>
+    AdjustParams Function(double value) apply, {
+    double? neutral,
+  }) =>
       AdjustSliderItem(
         icon: icon,
         label: label,
         value: value,
         min: min,
         max: max,
+        neutral: neutral,
         onChangeStart: (_) => unawaited(_startLiveSliding()),
         onChanged: (v) {
           _mutate(() => _params = apply(v));
@@ -741,13 +743,33 @@ extension _EditorToolControls on _EditorPageState {
             }, neutral: 8)),
           ],
         );
+      case 'dehaze':
+        return _slider(_renderedItem(Icons.foggy, S.get('tool.dehaze'),
+            _params.dehaze, 0, 100, (v) => _params.copyWith(dehaze: v)));
       case 'vignette':
-        return VignettePanel(
-          params: _params,
-          onChanged: (p) {
-            _mutate(() => _params = p);
-            _followPreview();
-          },
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _hint(S.get('vignette.hint')),
+            _slider(_liveItem(
+                Icons.vignette_rounded,
+                S.get('vignette.strength'),
+                _params.vignette,
+                0,
+                100,
+                (v) => _params.copyWith(vignette: v))),
+            _slider(_liveItem(
+                Icons.zoom_out_map_rounded,
+                S.get('vignette.size'),
+                _params.vignetteSize,
+                0,
+                100,
+                // 아직 어둡지 않으면 크기를 바꿔도 보이지 않는다.
+                (v) => _params.copyWith(
+                    vignetteSize: v,
+                    vignette: _params.vignette == 0 ? 40 : null),
+                neutral: 50)),
+          ],
         );
       case 'grain':
         return GrainPanel(

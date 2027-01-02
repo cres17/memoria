@@ -7,7 +7,8 @@ import 'package:memoria/engine/artistic_effects.dart';
 import 'package:memoria/engine/blend_modes.dart' as bm;
 import 'package:memoria/engine/blur_engine.dart';
 import 'package:memoria/engine/face_retouch.dart';
-import 'package:memoria/engine/frame_overlay.dart';
+import 'package:memoria/engine/dehaze.dart';
+import 'package:memoria/engine/photo_frame.dart';
 import 'package:memoria/engine/local_adjust.dart';
 import 'package:memoria/engine/lut_engine.dart';
 import 'package:memoria/engine/photo_decode.dart';
@@ -25,9 +26,11 @@ class EditorRenderResources {
   final int skyMaskWidth;
   final int skyMaskHeight;
   final Uint8List? blendImageBytes;
-  final Uint8List? frameBytes;
   final String? overlayTextOverride;
   final Uint8List? textOverlayBytes;
+
+  /// 자르고 돌리는 동안에는 테를 두르지 않는다. 사진과 함께 돌아가 보이기 때문이다.
+  final bool hideFrame;
 
   const EditorRenderResources({
     this.faces = const [],
@@ -35,15 +38,16 @@ class EditorRenderResources {
     this.skyMaskWidth = 0,
     this.skyMaskHeight = 0,
     this.blendImageBytes,
-    this.frameBytes,
     this.overlayTextOverride,
     this.textOverlayBytes,
+    this.hideFrame = false,
   });
 
   EditorRenderResources copyWith({
     Float32List? skyMask,
     int? skyMaskWidth,
     int? skyMaskHeight,
+    bool? hideFrame,
   }) {
     return EditorRenderResources(
       faces: faces,
@@ -51,9 +55,9 @@ class EditorRenderResources {
       skyMaskWidth: skyMaskWidth ?? this.skyMaskWidth,
       skyMaskHeight: skyMaskHeight ?? this.skyMaskHeight,
       blendImageBytes: blendImageBytes,
-      frameBytes: frameBytes,
       overlayTextOverride: overlayTextOverride,
       textOverlayBytes: textOverlayBytes,
+      hideFrame: hideFrame ?? this.hideFrame,
     );
   }
 }
@@ -277,7 +281,10 @@ class EditorRenderer {
     // 얼굴은 색을 바꾸기 전에 다듬는다. 피부색을 알아보기 쉽고, 나중에 얹는 필름 입자도 남는다.
     var out = await applyImagePipelineAsync(
       gpu: gpu,
-      image: retouchFaces(image, resources.faces, recipe.portrait.retouch),
+      image: applyDehaze(
+        retouchFaces(image, resources.faces, recipe.portrait.retouch),
+        recipe.adjustParams.dehaze,
+      ),
       params: recipe.adjustParams,
       lutBytes: recipe.lutBytes,
       intensity: recipe.intensity,
@@ -290,7 +297,6 @@ class EditorRenderer {
         recipe.effect,
         gpu: gpu,
         strength: recipe.effectStrength,
-        grainVariant: recipe.grainVariant,
       );
     }
     onProgress?.call(0.55);
@@ -392,16 +398,9 @@ class EditorRenderer {
       }
     }
 
-    if (resources.frameBytes != null) {
-      final frame = img.decodeImage(resources.frameBytes!);
-      if (frame != null) {
-        out = img.compositeImage(
-          out,
-          buildFrameOverlay(frame),
-          dstW: out.width,
-          dstH: out.height,
-        );
-      }
+    if (PhotoFrame.at(creative.frameIndex) case final frame?
+        when !resources.hideFrame) {
+      out = applyPhotoFrame(out, frame);
     }
 
     if (resources.textOverlayBytes != null) {

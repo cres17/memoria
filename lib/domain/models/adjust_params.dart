@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'curve_data.dart';
 
 // ── HSL band model ────────────────────────────────────────
@@ -67,6 +68,12 @@ class AdjustParams {
   final double structure; // -100 ~ +100
   final double clarity; // -100 ~ +100
   final double ambiance; // -100 ~ +100
+  final double dehaze; // 0 ~ 100
+
+  // 비네팅의 밝은 가운데. 자리는 사진에 대한 비율이고, 크기는 50이 사진의 모서리까지다.
+  final double vignetteX; // 0 ~ 1
+  final double vignetteY; // 0 ~ 1
+  final double vignetteSize; // 0 ~ 100
 
   // Phase 2: Curves
   final CurveData? luminanceCurve;
@@ -100,6 +107,8 @@ class AdjustParams {
   // Split Toning
   final double splitShadowHue;
   final double splitShadowSat;
+  final double splitMidHue;
+  final double splitMidSat;
   final double splitHighHue;
   final double splitHighSat;
   final double splitBalance;
@@ -146,6 +155,10 @@ class AdjustParams {
     this.structure = 0.0,
     this.clarity = 0.0,
     this.ambiance = 0.0,
+    this.dehaze = 0.0,
+    this.vignetteX = 0.5,
+    this.vignetteY = 0.5,
+    this.vignetteSize = 50.0,
     this.luminanceCurve,
     this.rgbCurve,
     this.redCurve,
@@ -162,6 +175,8 @@ class AdjustParams {
     this.hsl = _kHslZero,
     this.splitShadowHue = 0.0,
     this.splitShadowSat = 0.0,
+    this.splitMidHue = 0.0,
+    this.splitMidSat = 0.0,
     this.splitHighHue = 0.0,
     this.splitHighSat = 0.0,
     this.splitBalance = 0.0,
@@ -199,6 +214,10 @@ class AdjustParams {
     double? structure,
     double? clarity,
     double? ambiance,
+    double? dehaze,
+    double? vignetteX,
+    double? vignetteY,
+    double? vignetteSize,
     CurveData? luminanceCurve,
     CurveData? rgbCurve,
     CurveData? redCurve,
@@ -215,6 +234,8 @@ class AdjustParams {
     HslMap? hsl,
     double? splitShadowHue,
     double? splitShadowSat,
+    double? splitMidHue,
+    double? splitMidSat,
     double? splitHighHue,
     double? splitHighSat,
     double? splitBalance,
@@ -249,6 +270,10 @@ class AdjustParams {
       structure: structure ?? this.structure,
       clarity: clarity ?? this.clarity,
       ambiance: ambiance ?? this.ambiance,
+      dehaze: dehaze ?? this.dehaze,
+      vignetteX: vignetteX ?? this.vignetteX,
+      vignetteY: vignetteY ?? this.vignetteY,
+      vignetteSize: vignetteSize ?? this.vignetteSize,
       luminanceCurve: luminanceCurve ?? this.luminanceCurve,
       rgbCurve: rgbCurve ?? this.rgbCurve,
       redCurve: redCurve ?? this.redCurve,
@@ -265,6 +290,8 @@ class AdjustParams {
       hsl: hsl ?? this.hsl,
       splitShadowHue: splitShadowHue ?? this.splitShadowHue,
       splitShadowSat: splitShadowSat ?? this.splitShadowSat,
+      splitMidHue: splitMidHue ?? this.splitMidHue,
+      splitMidSat: splitMidSat ?? this.splitMidSat,
       splitHighHue: splitHighHue ?? this.splitHighHue,
       splitHighSat: splitHighSat ?? this.splitHighSat,
       splitBalance: splitBalance ?? this.splitBalance,
@@ -307,6 +334,10 @@ class AdjustParams {
         'structure': structure,
         'clarity': clarity,
         'ambiance': ambiance,
+        'dehaze': dehaze,
+        'vignetteX': vignetteX,
+        'vignetteY': vignetteY,
+        'vignetteSize': vignetteSize,
         if (luminanceCurve != null) 'luminanceCurve': luminanceCurve!.toJson(),
         if (rgbCurve != null) 'rgbCurve': rgbCurve!.toJson(),
         if (redCurve != null) 'redCurve': redCurve!.toJson(),
@@ -325,6 +356,8 @@ class AdjustParams {
         },
         'splitShadowHue': splitShadowHue,
         'splitShadowSat': splitShadowSat,
+        'splitMidHue': splitMidHue,
+        'splitMidSat': splitMidSat,
         'splitHighHue': splitHighHue,
         'splitHighSat': splitHighSat,
         'splitBalance': splitBalance,
@@ -345,9 +378,7 @@ class AdjustParams {
         'halationStrength': halationStrength,
         'halationThreshold': halationThreshold,
         'halationWarmth': halationWarmth,
-      }..remove(
-          'glowWarmWarm'); // Clean up typo helper if any, wait, let's write it cleanly:
-  // 'glowWarmth': glowWarmth
+      };
 
   factory AdjustParams.fromJson(Map<String, dynamic> json) {
     HslMap decodedHsl = _kHslZero;
@@ -376,6 +407,10 @@ class AdjustParams {
       structure: (json['structure'] as num?)?.toDouble() ?? 0.0,
       clarity: (json['clarity'] as num?)?.toDouble() ?? 0.0,
       ambiance: (json['ambiance'] as num?)?.toDouble() ?? 0.0,
+      dehaze: (json['dehaze'] as num?)?.toDouble() ?? 0.0,
+      vignetteX: (json['vignetteX'] as num?)?.toDouble() ?? 0.5,
+      vignetteY: (json['vignetteY'] as num?)?.toDouble() ?? 0.5,
+      vignetteSize: (json['vignetteSize'] as num?)?.toDouble() ?? 50.0,
       luminanceCurve: json['luminanceCurve'] != null
           ? CurveData.fromJson(json['luminanceCurve'] as Map<String, dynamic>)
           : null,
@@ -402,6 +437,8 @@ class AdjustParams {
       hsl: decodedHsl,
       splitShadowHue: (json['splitShadowHue'] as num?)?.toDouble() ?? 0.0,
       splitShadowSat: (json['splitShadowSat'] as num?)?.toDouble() ?? 0.0,
+      splitMidHue: (json['splitMidHue'] as num?)?.toDouble() ?? 0.0,
+      splitMidSat: (json['splitMidSat'] as num?)?.toDouble() ?? 0.0,
       splitHighHue: (json['splitHighHue'] as num?)?.toDouble() ?? 0.0,
       splitHighSat: (json['splitHighSat'] as num?)?.toDouble() ?? 0.0,
       splitBalance: (json['splitBalance'] as num?)?.toDouble() ?? 0.0,
@@ -454,6 +491,14 @@ class AdjustParams {
       ..write(',')
       ..write(ambiance.toStringAsFixed(2))
       ..write(',')
+      ..write(dehaze.toStringAsFixed(1))
+      ..write(',')
+      ..write(vignetteX.toStringAsFixed(3))
+      ..write(',')
+      ..write(vignetteY.toStringAsFixed(3))
+      ..write(',')
+      ..write(vignetteSize.toStringAsFixed(1))
+      ..write(',')
       ..write(bnwEnabled ? '1' : '0')
       ..write(',')
       ..write(bnwRed.toStringAsFixed(2))
@@ -473,6 +518,10 @@ class AdjustParams {
       ..write(splitShadowHue.toStringAsFixed(1))
       ..write(',')
       ..write(splitShadowSat.toStringAsFixed(1))
+      ..write(',')
+      ..write(splitMidHue.toStringAsFixed(1))
+      ..write(',')
+      ..write(splitMidSat.toStringAsFixed(1))
       ..write(',')
       ..write(splitHighHue.toStringAsFixed(1))
       ..write(',')
@@ -549,7 +598,8 @@ class AdjustParams {
 
   bool get hasHsl => hsl.values.any((b) => !b.isZero);
 
-  bool get hasSplitToning => splitShadowSat > 0 || splitHighSat > 0;
+  bool get hasSplitToning =>
+      splitShadowSat > 0 || splitMidSat > 0 || splitHighSat > 0;
 
   bool get hasGrain => grainStrength > 0;
 
@@ -576,6 +626,7 @@ class AdjustParams {
       structure == 0 &&
       clarity == 0 &&
       ambiance == 0 &&
+      dehaze == 0 &&
       !hasCurves &&
       !bnwEnabled &&
       tonalShadows == 0 &&
@@ -589,4 +640,7 @@ class AdjustParams {
       !hasHdr &&
       !hasLightLeak &&
       !hasHalation;
+
+  /// 비네팅이 어두워지는 빠르기. 크기가 커지면 밝은 가운데가 넓어진다.
+  double get vignetteReach => math.pow(2, (50 - vignetteSize) / 40).toDouble();
 }

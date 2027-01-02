@@ -19,7 +19,6 @@ void main() {
       ..intensity = 0.65
       ..effect = ArtisticEffect.dramaBright1
       ..effectStrength = 0.75
-      ..grainVariant = 5
       ..cropRatio = CropRatioPreset.r4x3
       ..cropCenterX = 0.3
       ..cropCenterY = 0.7

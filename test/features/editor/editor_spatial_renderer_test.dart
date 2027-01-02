@@ -168,7 +168,6 @@ EditorRenderRecipe _recipe(CropState crop) => EditorRenderRecipe(
       cropAspectRatio: null,
       effect: ArtisticEffect.none,
       effectStrength: 1,
-      grainVariant: 0,
       selectiveActive: false,
       selectiveX: 0.5,
       selectiveY: 0.5,

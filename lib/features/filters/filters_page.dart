@@ -12,10 +12,12 @@ import '../../core/error/error_handler.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../core/widgets/app_dialog.dart';
+import '../../core/widgets/filter_shelf.dart';
 import '../../core/widgets/filter_tile.dart';
 import '../../core/widgets/name_dialog.dart';
 import '../../core/widgets/segment_bar.dart';
 import '../../data/repositories/custom_adjustment_repository.dart';
+import '../../data/repositories/favorites_repository.dart';
 import '../../data/repositories/filter_repository_impl.dart';
 import '../../domain/models/custom_adjustment.dart';
 import '../../domain/models/editor_look.dart';
@@ -31,6 +33,7 @@ import '../create_filter/tone_studio_page.dart';
 import '../editor/editor_draft_store.dart';
 import '../editor/utils/open_photo.dart';
 import 'filter_sharing.dart';
+import 'filter_shelf_row.dart';
 import 'filter_start_cards.dart';
 import 'look_thumbnails.dart';
 
@@ -51,6 +54,8 @@ class _FiltersPageState extends State<FiltersPage> {
   List<CustomAdjustment> _looks = [];
   final Map<String, Uint8List> _lookThumbnails = {};
   bool _showLooks = false;
+  Set<String> _favorites = const {};
+  FilterShelf? _open;
   FeatureFlagsService? _flags;
   bool _loading = true;
   bool _loadError = false;
@@ -83,12 +88,14 @@ class _FiltersPageState extends State<FiltersPage> {
       final repo = FilterRepositoryImpl();
       final presets = await repo.getCustomPresets();
       final looks = await CustomAdjustmentRepository().getAll();
+      final favorites = await FavoritesRepository().getFavoriteIds();
       final flags = await FeatureFlagsService.create();
       if (mounted) {
         setState(() {
           // 방금 만든 필터가 맨 앞에 보이게 한다.
           _customPresets = presets.reversed.toList();
           _looks = looks.reversed.toList();
+          _favorites = favorites;
           _flags = flags;
           _loading = false;
         });
@@ -162,7 +169,7 @@ class _FiltersPageState extends State<FiltersPage> {
                 else if (_showLooks)
                   ..._buildLooks()
                 else ...[
-                  _buildSectionTitle(S.get('filters.custom')),
+                  const SliverToBoxAdapter(child: SizedBox(height: 20)),
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -174,17 +181,18 @@ class _FiltersPageState extends State<FiltersPage> {
                       ),
                     ),
                   ),
-                  if (_customPresets.isNotEmpty) ...[
-                    const SliverToBoxAdapter(child: SizedBox(height: 16)),
-                    _buildGrid(_customPresets),
-                  ],
-                  for (final brand in FilterBrand.values) ...[
-                    _buildSectionTitle(brand.wordmark),
-                    _buildGrid([
-                      for (final preset in BuiltinPresets.all)
-                        if (preset.brand == brand) preset,
-                    ]),
-                  ],
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('filter-file'),
+                        onPressed: _importFile,
+                        icon: const Icon(Icons.folder_open_rounded),
+                        label: Text(S.get('lut.open')),
+                      ),
+                    ),
+                  ),
+                  ..._buildShelves(),
                   const SliverToBoxAdapter(child: SizedBox(height: 24)),
                 ],
               ],
@@ -234,25 +242,43 @@ class _FiltersPageState extends State<FiltersPage> {
     );
   }
 
-  Widget _buildSectionTitle(String title) {
-    return SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
-        child: Text(
-          title,
-          style: const TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.w800,
-            color: AppColors.textPrimary,
+  /// 즐겨찾기와 네 묶음. 한 번에 하나만 펼친다.
+  List<Widget> _buildShelves() {
+    final all = [..._customPresets, ...BuiltinPresets.all];
+    return [
+      for (final shelf in FilterShelf.values)
+        if (shelf.pick(all, _favorites) case final inside
+            when inside.isNotEmpty || shelf == FilterShelf.custom)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: FilterShelfRow(
+                shelf: shelf,
+                presets: inside,
+                open: _open == shelf && inside.isNotEmpty,
+                onTap: () => _toggleShelf(shelf, inside),
+                tile: _buildTile,
+              ),
+            ),
           ),
-        ),
-      ),
-    );
+    ];
   }
 
-  /// 세 칸짜리 필터 격자.
-  Widget _buildGrid(List<FilterPreset> presets) =>
-      _grid(presets.length, (index) => _buildTile(presets[index]));
+  void _toggleShelf(FilterShelf shelf, List<FilterPreset> inside) {
+    // 아직 만든 필터가 없으면 펼칠 것이 없으므로 만드는 화면을 연다.
+    if (inside.isEmpty) {
+      if (kPhotoFilterGenerationEnabled) _openCreateFilter();
+      return;
+    }
+    setState(() => _open = _open == shelf ? null : shelf);
+  }
+
+  Future<void> _toggleFavorite(String id) async {
+    setState(() => _favorites = _favorites.contains(id)
+        ? ({..._favorites}..remove(id))
+        : {..._favorites, id});
+    await FavoritesRepository().toggle(id);
+  }
 
   Widget _grid(int count, Widget Function(int index) tile) {
     const gap = 12.0;
@@ -287,6 +313,8 @@ class _FiltersPageState extends State<FiltersPage> {
         action: preset.isCustom
             ? _MoreButton(onTap: () => _showOwnFilterMenu(preset))
             : null,
+        favorite: _favorites.contains(preset.id),
+        onFavorite: () => unawaited(_toggleFavorite(preset.id)),
       );
 
   /// 프리셋의 견본. 예시 사진에 그 보정을 입혀 만든다.
@@ -471,11 +499,16 @@ class _FiltersPageState extends State<FiltersPage> {
     );
   }
 
-  Future<void> _importFilter() async {
-    final saved = await importFilter(context);
+  Future<void> _importFile() => _keep(importCubeFile(context));
+
+  Future<void> _importFilter() => _keep(importFilter(context));
+
+  Future<void> _keep(Future<FilterPreset?> importing) async {
+    final saved = await importing;
     if (saved == null || !mounted) return;
     await _load();
     if (!mounted) return;
+    setState(() => _open = FilterShelf.custom);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(S.get('create.saved').replaceAll('{name}', saved.name)),
       behavior: SnackBarBehavior.floating,
@@ -484,7 +517,10 @@ class _FiltersPageState extends State<FiltersPage> {
 
   void _openCreateFilter() {
     hapticMedium();
-    context.pushNamed('createFilter').then((_) => _load());
+    context.pushNamed<FilterPreset>('createFilter').then((made) async {
+      await _load();
+      if (made != null && mounted) setState(() => _open = FilterShelf.custom);
+    });
   }
 
   /// 사진으로 만든 필터는 참조 사진이 없어도 담는 정도를 다시 고를 수 있다.
@@ -554,6 +590,7 @@ class _FiltersPageState extends State<FiltersPage> {
     );
     if (!shouldDelete) return;
     await FilterRepositoryImpl().deletePreset(id);
+    await FavoritesRepository().remove(id);
     _lookThumbnails.clear();
     await _load();
   }
