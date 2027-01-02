@@ -69,7 +69,7 @@
 </p>
 <p align="center">
   <img src="docs/readme/screens/compare.webp" width="49%" alt="가운데 선을 끌어 원본과 비교. 전차 사진의 왼쪽은 원본, 오른쪽은 보정 후">
-  <img src="docs/readme/screens/strength.webp" width="49%" alt="필터를 누르면 바로 적용되고, 내 사진으로 만든 미리보기를 보며 강도를 조절한다. Velvia를 85%로 입힌 모습">
+  <img src="docs/readme/screens/strength.webp" width="49%" alt="필터 묶음 가운데 후지필름을 눌러 오른쪽으로 펼치고 Velvia를 85%로 입힌 모습. 강도 막대 옆의 하트로 즐겨찾기에 넣는다">
 </p>
 
 필터는 커스텀, 기본 13종, 후지필름 느낌 14종, 라이카 느낌 5종으로 묶여 있습니다. 묶음을 누르면 오른쪽으로 펼쳐지고, 하트를 누른 필터는 맨 앞 즐겨찾기에 모입니다. 전차 사진은 앱에서 필터를 하나씩 입힌 화면을, 공원 사진은 사진 한 장의 톤을 담는 정도만 바꾼 화면을 나란히 붙인 것입니다.

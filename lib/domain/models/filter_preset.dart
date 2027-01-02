@@ -184,7 +184,12 @@ class BuiltinPresets {
   /// 어떤 사진에나 쓰는 필터. 이름은 앱의 언어를 따른다.
   static List<FilterPreset> get basic => [
         for (final id in _basicIds)
-          _lut(id: 'basic_$id', name: S.get('filter.$id')),
+          _lut(
+            id: 'basic_$id',
+            name: S.get('filter.$id'),
+            // 덜 입힌 흑백은 색이 옅게 남아 흑백으로 보이지 않는다.
+            intensity: id == 'mono' ? 1.0 : 0.9,
+          ),
       ];
 
   static FilterPreset get fujiProvia =>
